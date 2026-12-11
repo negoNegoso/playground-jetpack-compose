@@ -2,7 +2,7 @@ package dev.playground.engine
 
 import java.nio.file.Path
 
-/** Um arquivo-fonte Kotlin a ser compilado. */
+/** Um arquivo-fonte Kotlin. [name] é o caminho relativo, com "/" (ex.: "telas/Home.kt"). */
 data class SourceFile(val name: String, val content: String)
 
 enum class Severity { ERROR, WARNING, INFO }

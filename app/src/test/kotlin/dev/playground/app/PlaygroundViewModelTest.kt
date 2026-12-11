@@ -1,12 +1,21 @@
 package dev.playground.app
 
+import androidx.compose.ui.text.input.TextFieldValue
+import dev.playground.app.examples.Example
+import dev.playground.app.presentation.CompileRequest
+import dev.playground.app.presentation.DiagnosticItem
 import dev.playground.app.presentation.PlaygroundViewModel
+import dev.playground.app.presentation.PreviewPipeline
 import dev.playground.app.presentation.PreviewState
+import dev.playground.app.workspace.InMemoryWorkspaceRepository
+import dev.playground.app.workspace.WorkspaceSnapshot
+import dev.playground.app.workspace.WorkspaceStore
 import dev.playground.engine.CompilationResult
 import dev.playground.engine.Diagnostic
 import dev.playground.engine.Severity
 import dev.playground.engine.SourceCompiler
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -15,63 +24,143 @@ import java.nio.file.Path
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PlaygroundViewModelTest {
 
-    private val generatedError = Diagnostic(Severity.ERROR, "interno", file = "PlaygroundGeneratedEntry.kt")
-    private val userError = Diagnostic(Severity.ERROR, "tipo errado", file = "Main.kt", line = 2, column = 5)
+    private val example = Example("contador", "Contador", "", mapOf("Main.kt" to "fun App() {}"))
+    private val compiled = mutableListOf<Set<String>>()
+    private var nextResult: CompilationResult = CompilationResult.Success(Path.of("."), emptyList(), 10)
 
-    @Test
-    fun `sucesso gera preview pronto`() = runTest {
-        var compilations = 0
-        val compiler = SourceCompiler { compilations++; CompilationResult.Success(Path.of("."), emptyList(), 10) }
-        val vm = PlaygroundViewModel("a", compiler, { Result.success({}) }, backgroundScope, debounceMillis = 100)
-
-        settle()
-
-        assertIs<PreviewState.Ready>(vm.state.value.preview)
-        assertEquals(1, compilations)
+    private val compiler = SourceCompiler { sources ->
+        compiled += sources.map { it.name }.filterNot { it.startsWith("PlaygroundGenerated") }.toSet()
+        nextResult
     }
 
-    @Test
-    fun `edicoes rapidas compilam uma vez so`() = runTest {
-        var compilations = 0
-        val compiler = SourceCompiler { compilations++; CompilationResult.Success(Path.of("."), emptyList(), 10) }
-        val vm = PlaygroundViewModel("a", compiler, { Result.success({}) }, backgroundScope, debounceMillis = 100)
-        settle()
-
-        vm.onCodeChange("ab"); vm.onCodeChange("abc"); vm.onCodeChange("abcd")
-        settle()
-
-        assertEquals(2, compilations)
-    }
-
-    @Test
-    fun `erro de compilacao esconde diagnosticos do arquivo gerado`() = runTest {
-        val compiler = SourceCompiler { CompilationResult.Failure(listOf(userError, generatedError), 10) }
-        val vm = PlaygroundViewModel("a", compiler, { error("não deveria carregar") }, backgroundScope, 100)
-
-        settle()
-
-        assertEquals(PreviewState.CompileError(1), vm.state.value.preview)
-        assertEquals(listOf(userError), vm.state.value.diagnostics)
-    }
-
-    @Test
-    fun `crash no preview vira erro de execucao`() = runTest {
-        val compiler = SourceCompiler { CompilationResult.Success(Path.of("."), emptyList(), 10) }
-        val vm = PlaygroundViewModel("a", compiler, { Result.success({}) }, backgroundScope, 100)
-        settle()
-
-        vm.onPreviewCrashed(IllegalStateException("boom"))
-
-        assertEquals(PreviewState.RuntimeError("IllegalStateException: boom"), vm.state.value.preview)
+    private fun TestScope.viewModel(initial: WorkspaceSnapshot = WorkspaceSnapshot()): Pair<PlaygroundViewModel, InMemoryWorkspaceRepository> {
+        val repository = InMemoryWorkspaceRepository(initial)
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val store = WorkspaceStore(repository, backgroundScope, ioDispatcher = dispatcher)
+        val pipeline = PreviewPipeline(compiler) { Result.success({}) }
+        return PlaygroundViewModel(store, pipeline, backgroundScope, example, debounceMillis = 100) to repository
     }
 
     /** O debounce roda no backgroundScope, que o advanceUntilIdle ignora: avançamos o relógio manualmente. */
     private fun TestScope.settle() {
         advanceTimeBy(1_000)
         runCurrent()
+    }
+
+    @Test
+    fun `workspace vazio recebe o exemplo padrao, aberto e compilado`() = runTest {
+        val (vm, repository) = viewModel()
+        settle()
+
+        assertEquals("contador/Main.kt", vm.state.value.activeTab)
+        assertEquals("contador", vm.state.value.activeProject)
+        assertIs<PreviewState.Ready>(vm.state.value.compilation.preview)
+        assertEquals(setOf("contador/Main.kt"), repository.snapshot.files.keys)
+    }
+
+    @Test
+    fun `compila so o projeto do arquivo ativo`() = runTest {
+        val (vm, _) = viewModel(
+            WorkspaceSnapshot(mapOf("a/Main.kt" to "1", "a/ui/Card.kt" to "2", "b/Main.kt" to "3")),
+        )
+        settle()
+        vm.openFile("b/Main.kt")
+        settle()
+
+        assertEquals(listOf(setOf("Main.kt", "ui/Card.kt"), setOf("Main.kt")), compiled)
+    }
+
+    @Test
+    fun `digitacao rapida compila uma vez e grava no repositorio`() = runTest {
+        val (vm, repository) = viewModel()
+        settle()
+
+        listOf("a", "ab", "abc").forEach { vm.onEditorChange(TextFieldValue(it)) }
+        settle()
+
+        assertEquals(2, compiled.size)
+        assertEquals("abc", repository.snapshot.files["contador/Main.kt"])
+    }
+
+    @Test
+    fun `criar arquivo usa a pasta selecionada e abre o arquivo`() = runTest {
+        val (vm, _) = viewModel()
+        vm.onTreeItemClick("contador")
+
+        assertNull(vm.createFile("Tela"))
+        settle()
+        assertEquals("contador/Tela.kt", vm.state.value.activeTab)
+        assertNotNull(vm.createFile("Tela"), "nome repetido deve dar erro")
+    }
+
+    @Test
+    fun `renomear pasta acompanha as abas abertas`() = runTest {
+        val (vm, _) = viewModel()
+        vm.onTreeItemClick("contador")
+
+        assertNull(vm.renameSelected("meu-app"))
+        settle()
+
+        assertEquals(listOf("meu-app/Main.kt"), vm.state.value.tabs)
+    }
+
+    @Test
+    fun `adicionar o mesmo exemplo duas vezes cria pastas diferentes`() = runTest {
+        val (vm, _) = viewModel()
+        vm.addExample(example)
+        settle()
+
+        assertEquals("contador-2/Main.kt", vm.state.value.activeTab)
+    }
+
+    @Test
+    fun `erro so no arquivo gerado indica que falta a funcao App`() = runTest {
+        nextResult = CompilationResult.Failure(
+            listOf(Diagnostic(Severity.ERROR, "Unresolved reference 'App'", file = "PlaygroundGeneratedEntry.kt")),
+            10,
+        )
+        val (vm, _) = viewModel()
+        settle()
+
+        assertEquals(PreviewState.MissingEntry, vm.state.value.compilation.preview)
+        assertEquals(emptyList(), vm.state.value.compilation.diagnostics)
+    }
+
+    @Test
+    fun `clique no erro abre o arquivo e posiciona o cursor na linha`() = runTest {
+        val (vm, _) = viewModel(WorkspaceSnapshot(mapOf("p/Main.kt" to "linha1\nlinha2", "p/Outro.kt" to "x\ny")))
+        settle()
+        val error = DiagnosticItem(Diagnostic(Severity.ERROR, "erro", "Outro.kt", line = 2, column = 1), "p/Outro.kt")
+
+        vm.onDiagnosticClick(error)
+        settle()
+
+        assertEquals("p/Outro.kt", vm.state.value.activeTab)
+        assertEquals(2, vm.state.value.editorValue!!.selection.start)
+        assertEquals(2, vm.state.value.navigation!!.line)
+    }
+
+    @Test
+    fun `crash no preview vira erro de execucao`() = runTest {
+        val (vm, _) = viewModel()
+        settle()
+
+        vm.onPreviewCrashed(IllegalStateException("boom"))
+        runCurrent()
+
+        assertEquals(PreviewState.RuntimeError("IllegalStateException: boom"), vm.state.value.compilation.preview)
+    }
+
+    @Test
+    fun `converte linha e coluna em posicao do texto`() {
+        assertEquals(0, PlaygroundViewModel.offsetOf("ab\ncd", 1, 1))
+        assertEquals(4, PlaygroundViewModel.offsetOf("ab\ncd", 2, 2))
+        assertEquals(5, PlaygroundViewModel.offsetOf("ab\ncd", 2, 99))
     }
 }

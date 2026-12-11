@@ -1,0 +1,36 @@
+package dev.playground.app.workspace
+
+import java.nio.file.Files
+import kotlin.io.path.exists
+import kotlin.io.path.readText
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+
+class FileSystemWorkspaceRepositoryTest {
+
+    private val root = Files.createTempDirectory("workspace-test")
+    private val repository = FileSystemWorkspaceRepository(root)
+
+    @Test
+    fun `grava, renomeia, exclui e recarrega do disco`() {
+        repository.writeFile("aula/Main.kt", "fun App() {}")
+        repository.createFolder("aula/vazia")
+        repository.rename("aula", "revisao")
+
+        assertEquals("fun App() {}", root.resolve("revisao/Main.kt").readText())
+        assertEquals(
+            WorkspaceSnapshot(mapOf("revisao/Main.kt" to "fun App() {}"), setOf("revisao", "revisao/vazia")),
+            repository.load(),
+        )
+
+        repository.delete("revisao")
+        assertFalse(root.resolve("revisao").exists())
+    }
+
+    @Test
+    fun `impede escrita fora da pasta do workspace`() {
+        assertFailsWith<IllegalArgumentException> { repository.writeFile("../fora.kt", "x") }
+    }
+}

@@ -1,0 +1,88 @@
+package dev.playground.app.workspace
+
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+/**
+ * Fonte da verdade dos arquivos. Mantém tudo em memória (resposta imediata ao
+ * digitar) e grava no [repository] em segundo plano.
+ */
+class WorkspaceStore(
+    private val repository: WorkspaceRepository,
+    private val scope: CoroutineScope,
+    /** Uma thread só: operações no disco acontecem na mesma ordem em que foram pedidas. */
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(1),
+    private val saveDelayMillis: Long = 300,
+) {
+    private val _snapshot = MutableStateFlow(repository.load())
+    val snapshot: StateFlow<WorkspaceSnapshot> = _snapshot.asStateFlow()
+
+    private val pendingSaves = mutableMapOf<String, Job>()
+
+    fun updateFile(path: String, content: String) {
+        if (_snapshot.value.files[path] == content) return
+        _snapshot.update { it.copy(files = it.files + (path to content)) }
+        pendingSaves.remove(path)?.cancel()
+        pendingSaves[path] = scope.launch(ioDispatcher) {
+            delay(saveDelayMillis)
+            repository.writeFile(path, content)
+        }
+    }
+
+    /** Cria arquivo (e pastas ancestrais). Retorna mensagem de erro ou null. */
+    fun createFile(path: String, content: String = ""): String? {
+        if (_snapshot.value.exists(path)) return "Já existe um item com esse nome."
+        _snapshot.update {
+            it.copy(files = it.files + (path to content), folders = WorkspaceOperations.withParents(it.folders, path))
+        }
+        persist { writeFile(path, content) }
+        return null
+    }
+
+    fun createFolder(path: String): String? {
+        if (_snapshot.value.exists(path)) return "Já existe um item com esse nome."
+        _snapshot.update { it.copy(folders = WorkspaceOperations.withParents(it.folders + path, path)) }
+        persist { createFolder(path) }
+        return null
+    }
+
+    fun rename(from: String, to: String): String? {
+        if (from == to) return null
+        if (_snapshot.value.exists(to)) return "Já existe um item com esse nome."
+        flushPendingUnder(from)
+        _snapshot.update { WorkspaceOperations.rename(it, from, to) }
+        persist { rename(from, to) }
+        return null
+    }
+
+    fun delete(path: String) {
+        cancelPendingUnder(path)
+        _snapshot.update { WorkspaceOperations.delete(it, path) }
+        persist { delete(path) }
+    }
+
+    private fun persist(action: WorkspaceRepository.() -> Unit) {
+        scope.launch(ioDispatcher) { repository.action() }
+    }
+
+    /** Grava já o que estava pendente antes de mover, para não perder digitação. */
+    private fun flushPendingUnder(folder: String) {
+        val snapshot = _snapshot.value
+        pendingSaves.keys.filter { WorkspacePaths.isSameOrInside(it, folder) }.forEach { path ->
+            pendingSaves.remove(path)?.cancel()
+            snapshot.files[path]?.let { content -> repository.writeFile(path, content) }
+        }
+    }
+
+    private fun cancelPendingUnder(folder: String) {
+        pendingSaves.keys.filter { WorkspacePaths.isSameOrInside(it, folder) }.forEach { pendingSaves.remove(it)?.cancel() }
+    }
+}

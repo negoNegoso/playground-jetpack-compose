@@ -29,6 +29,7 @@ tasks.test {
 compose.desktop {
     application {
         mainClass = "dev.playground.app.MainKt"
+        System.getProperty("playground.workspace")?.let { jvmArgs += "-Dplayground.workspace=$it" }
         // Roda e empacota com o JDK 21 do toolchain, mesmo que o Gradle rode em outro JDK.
         javaHome = javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(21)) }
             .get().metadata.installationPath.asFile.absolutePath

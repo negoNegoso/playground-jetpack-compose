@@ -17,6 +17,7 @@ import dev.playground.app.presentation.PreviewState
 @Composable
 fun PreviewPane(
     preview: PreviewState,
+    isCompiling: Boolean,
     onPreviewCrashed: (Throwable) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -25,7 +26,8 @@ fun PreviewPane(
             is PreviewState.Ready -> key(preview.version) {
                 IsolatedPreviewHost(content = preview.content, onCrash = onPreviewCrashed)
             }
-            PreviewState.Idle -> Placeholder("Compilando pela primeira vez…")
+            PreviewState.Idle -> Placeholder(if (isCompiling) "Compilando…" else "Abra um arquivo .kt para ver o preview.")
+            PreviewState.MissingEntry -> Placeholder("Crie a função de entrada do preview:\n\n@Composable\nfun App() { ... }")
             is PreviewState.CompileError -> Placeholder("O código tem ${preview.errorCount} erro(s). Veja o painel abaixo.")
             is PreviewState.RuntimeError -> Placeholder("O preview quebrou ao executar:\n${preview.message}")
         }

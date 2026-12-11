@@ -1,0 +1,20 @@
+package dev.playground.app.presentation
+
+import androidx.compose.ui.text.input.TextFieldValue
+import dev.playground.app.examples.Example
+import dev.playground.app.ui.PlaygroundActions
+
+/** Adapta o ViewModel à interface de eventos da tela (padrão Adapter). */
+class ViewModelActions(private val viewModel: PlaygroundViewModel) : PlaygroundActions {
+    override fun onItemClick(path: String) = viewModel.onTreeItemClick(path)
+    override fun createFile(name: String) = viewModel.createFile(name)
+    override fun createFolder(name: String) = viewModel.createFolder(name)
+    override fun renameSelected(newName: String) = viewModel.renameSelected(newName)
+    override fun deleteSelected() = viewModel.deleteSelected()
+    override fun onExampleSelected(example: Example) = viewModel.addExample(example)
+    override fun onTabSelected(path: String) = viewModel.openFile(path)
+    override fun onTabClosed(path: String) = viewModel.closeTab(path)
+    override fun onEditorChange(value: TextFieldValue) = viewModel.onEditorChange(value)
+    override fun onDiagnosticClick(item: DiagnosticItem) = viewModel.onDiagnosticClick(item)
+    override fun onPreviewCrashed(error: Throwable) = viewModel.onPreviewCrashed(error)
+}

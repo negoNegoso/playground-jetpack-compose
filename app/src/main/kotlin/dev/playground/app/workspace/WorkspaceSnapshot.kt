@@ -1,0 +1,20 @@
+package dev.playground.app.workspace
+
+/** Fotografia imutável do workspace: conteúdo de cada arquivo e pastas existentes. */
+data class WorkspaceSnapshot(
+    val files: Map<String, String> = emptyMap(),
+    val folders: Set<String> = emptySet(),
+) {
+    fun exists(path: String): Boolean = path in files || path in folders
+
+    fun isFolder(path: String): Boolean = path in folders
+
+    /** Arquivos .kt do projeto que contém [path], com caminhos relativos à pasta do projeto. */
+    fun projectSources(path: String): Map<String, String> {
+        val project = WorkspacePaths.projectOf(path)
+        return files
+            .filterKeys { WorkspacePaths.isKotlinFile(it) && WorkspacePaths.projectOf(it) == project }
+            .mapKeys { (key, _) -> if (project == null) key else key.removePrefix(project + WorkspacePaths.SEPARATOR) }
+            .toSortedMap()
+    }
+}

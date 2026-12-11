@@ -1,0 +1,38 @@
+package dev.playground.app.workspace
+
+/**
+ * Caminhos do workspace são sempre relativos à raiz e usam "/" (ex.: "aula1/telas/Home.kt"),
+ * independentemente do sistema operacional.
+ */
+object WorkspacePaths {
+    const val SEPARATOR = "/"
+    private const val KOTLIN_EXTENSION = ".kt"
+    private val INVALID_CHARS = Regex("""[\\/:*?"<>|]""")
+
+    fun join(parent: String?, name: String): String =
+        if (parent.isNullOrEmpty()) name else "$parent$SEPARATOR$name"
+
+    fun parentOf(path: String): String? = path.substringBeforeLast(SEPARATOR, "").ifEmpty { null }
+
+    fun nameOf(path: String): String = path.substringAfterLast(SEPARATOR)
+
+    /** Projeto = primeira pasta do caminho. Arquivos soltos na raiz formam o projeto raiz (null). */
+    fun projectOf(path: String): String? = path.substringBefore(SEPARATOR, "").ifEmpty { null }
+
+    fun isSameOrInside(path: String, folder: String): Boolean =
+        path == folder || path.startsWith(folder + SEPARATOR)
+
+    fun isKotlinFile(path: String): Boolean = path.endsWith(KOTLIN_EXTENSION)
+
+    /** Garante a extensão .kt em nomes de arquivo digitados pelo aluno. */
+    fun asKotlinFileName(name: String): String =
+        if (name.endsWith(KOTLIN_EXTENSION)) name else name + KOTLIN_EXTENSION
+
+    /** Retorna a mensagem de erro, ou null se o nome for válido. */
+    fun validateName(name: String): String? = when {
+        name.isBlank() -> "O nome não pode ficar vazio."
+        name.startsWith(".") -> "O nome não pode começar com ponto."
+        INVALID_CHARS.containsMatchIn(name) -> "O nome não pode ter \\ / : * ? \" < > |"
+        else -> null
+    }
+}
