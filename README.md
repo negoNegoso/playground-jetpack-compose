@@ -64,8 +64,10 @@ Requer JDK 17 ou mais novo para rodar o Gradle; o JDK 21 do projeto é baixado a
 ## Instaladores
 
 O workflow **Instaladores** (`.github/workflows/instaladores.yml`) gera, em
-máquinas do GitHub, um instalador por sistema. O JDK vai embutido, então o
-aluno não precisa instalar Java nem ter internet.
+máquinas do GitHub, um instalador por sistema para cada app: o
+**Compose Playground** (alunos) e o **Playground Professor**
+(`PlaygroundProfessor-<versão>-<sistema>`). O JDK vai embutido, então
+ninguém precisa instalar Java nem ter internet.
 
 | Sistema | Arquivo |
 |---------|---------|
@@ -76,13 +78,16 @@ aluno não precisa instalar Java nem ter internet.
 
 Como gerar:
 
+- **Versão de teste em PR:** a cada push num pull request aberto, o
+  workflow gera a versão `1.0.<número da execução>` e comenta no PR uma
+  tabela com os links de download (o comentário é atualizado a cada push).
 - **Teste rápido:** aba *Actions* > *Instaladores* > *Run workflow*. Os
   arquivos ficam em *Artifacts* no fim da execução.
 - **Versão para distribuir:** crie uma tag, por exemplo
   `git tag v1.0.0 && git push origin v1.0.0`. O workflow publica os
   instaladores numa *Release* com essa versão.
 
-Localmente: `./gradlew :app:packageDistributionForCurrentOS` (gera só o
+Localmente: `./gradlew :app:packageDistributionForCurrentOS` (ou `:teacher:`; gera só o
 instalador do sistema em que você está; o Linux precisa de `fakeroot`).
 
 ### Instalando nas máquinas dos alunos

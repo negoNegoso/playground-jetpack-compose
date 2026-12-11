@@ -1,21 +1,26 @@
 name: Instaladores
 
-# Gera os instaladores de Windows (.msi), Linux (.deb) e macOS (.dmg).
+# Gera os instaladores de Windows (.msi), Linux (.deb) e macOS (.dmg) dos dois apps:
+# Compose Playground (aluno) e Playground Professor.
+# - Pull request: a cada atualização gera uma versão de teste e comenta no PR
+#   os links para baixar (um comentário só, atualizado a cada push).
 # - Manual: aba Actions > Instaladores > Run workflow (arquivos ficam em "Artifacts").
 # - Release: criar uma tag "v1.2.3" publica os instaladores numa Release do GitHub.
 on:
   workflow_dispatch:
   push:
     tags: ["v*"]
-  # Confere que os instaladores continuam saindo quando o empacotamento muda.
   pull_request:
-    paths:
-      - "app/build.gradle.kts"
-      - "gradle/**"
-      - ".github/workflows/instaladores.yml"
+    types: [opened, synchronize, reopened]
 
 permissions:
   contents: write
+  pull-requests: write
+
+# Um push novo no PR cancela a versão de teste anterior, que ficou velha.
+concurrency:
+  group: instaladores-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
@@ -40,32 +45,104 @@ jobs:
           java-version: 21
       - uses: gradle/actions/setup-gradle@v4
 
+      # Tag v1.2.3 -> 1.2.3. PR -> 1.0.<execução> (versão de teste). Manual -> 1.0.0.
+      # MSI e DMG exigem números (x.y.z), então a versão de teste não leva texto.
       - name: Versão
         id: versao
         shell: bash
         run: |
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then echo "valor=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"; else echo "valor=1.0.0" >> "$GITHUB_OUTPUT"; fi
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            echo "valor=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          elif [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
+            echo "valor=1.0.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+          else
+            echo "valor=1.0.0" >> "$GITHUB_OUTPUT"
+          fi
 
-      - name: Gerar instalador
+      - name: Gerar instaladores
         shell: bash   # no PowerShell, "-PappVersion=1.0.0" vira "-PappVersion=1"
-        run: ./gradlew :app:packageDistributionForCurrentOS -PappVersion=${{ steps.versao.outputs.valor }} --console=plain
+        run: >
+          ./gradlew :app:packageDistributionForCurrentOS :teacher:packageDistributionForCurrentOS
+          -PappVersion=${{ steps.versao.outputs.valor }} --console=plain
 
-      - name: Renomear com o sistema
+      - name: Renomear com o app e o sistema
         shell: bash
         run: |
-          mkdir -p saida
-          for f in app/build/compose/binaries/main/*/*.{msi,deb,dmg}; do
-            [ -e "$f" ] || continue
-            ext="${f##*.}"
-            cp "$f" "saida/ComposePlayground-${{ steps.versao.outputs.valor }}-${{ matrix.nome }}.$ext"
-          done
-          ls -l saida
+          mkdir -p saida/aluno saida/professor
+          copiar() { # $1 = módulo, $2 = pasta de saída, $3 = nome do app
+            for f in "$1"/build/compose/binaries/main/*/*.{msi,deb,dmg}; do
+              [ -e "$f" ] || continue
+              ext="${f##*.}"
+              cp "$f" "saida/$2/$3-${{ steps.versao.outputs.valor }}-${{ matrix.nome }}.$ext"
+            done
+          }
+          copiar app aluno ComposePlayground
+          copiar teacher professor PlaygroundProfessor
+          ls -lR saida
 
       - uses: actions/upload-artifact@v4
         with:
-          name: instalador-${{ matrix.nome }}
-          path: saida/*
+          name: aluno-${{ matrix.nome }}
+          path: saida/aluno/*
           if-no-files-found: error
+          retention-days: ${{ github.event_name == 'pull_request' && 14 || 90 }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: professor-${{ matrix.nome }}
+          path: saida/professor/*
+          if-no-files-found: error
+          retention-days: ${{ github.event_name == 'pull_request' && 14 || 90 }}
+
+  # Comenta no PR os links da versão de teste.
+  comentar:
+    # Roda mesmo se um sistema falhar: o comentário mostra "falhou" só nele.
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const runId = context.runId;
+            const versao = `1.0.${context.runNumber}`;
+            const sha = context.payload.pull_request.head.sha.substring(0, 7);
+            const artifacts = await github.paginate(github.rest.actions.listWorkflowRunArtifacts, {
+              owner, repo, run_id: runId, per_page: 100,
+            });
+            const link = (nome) => {
+              const a = artifacts.find((x) => x.name === nome);
+              return a ? `[baixar](https://github.com/${owner}/${repo}/actions/runs/${runId}/artifacts/${a.id})` : 'falhou';
+            };
+            const sistemas = [
+              ['Windows (.msi)', 'windows'],
+              ['Linux (.deb)', 'linux'],
+              ['macOS Apple Silicon (.dmg)', 'macos-apple-silicon'],
+              ['macOS Intel (.dmg)', 'macos-intel'],
+            ];
+            const marca = '<!-- versao-de-teste -->';
+            const body = [
+              marca,
+              `### Versão de teste ${versao} (commit ${sha})`,
+              '',
+              '| Sistema | Compose Playground (aluno) | Playground Professor |',
+              '|---|---|---|',
+              ...sistemas.map(([titulo, id]) => `| ${titulo} | ${link('aluno-' + id)} | ${link('professor-' + id)} |`),
+              '',
+              'Cada link baixa um .zip com o instalador. Precisa estar logado no GitHub. Os arquivos ficam disponíveis por 14 dias.',
+              'Os instaladores não são assinados: no Windows clique em "Mais informações > Executar assim mesmo"; no Mac, botão direito > Abrir.',
+              '',
+              `[Execução no Actions](https://github.com/${owner}/${repo}/actions/runs/${runId})`,
+            ].join('\n');
+            const issue_number = context.payload.pull_request.number;
+            const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number, per_page: 100 });
+            const existente = comments.find((c) => c.user.type === 'Bot' && c.body.includes(marca));
+            if (existente) {
+              await github.rest.issues.updateComment({ owner, repo, comment_id: existente.id, body });
+            } else {
+              await github.rest.issues.createComment({ owner, repo, issue_number, body });
+            }
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
