@@ -22,6 +22,15 @@ import dev.playground.app.ui.PlaygroundScreen
 import dev.playground.app.ui.components.classroom.ClassroomActions
 import dev.playground.app.ui.components.classroom.ClassroomStatus
 import dev.playground.classroom.discovery.TeacherEndpoint
+import dev.playground.classroom.machine.MachineInfoProvider
+import dev.playground.designsystem.components.UpdateBadge
+import dev.playground.updater.AppId
+import dev.playground.updater.AppVersion
+import dev.playground.updater.Platform
+import dev.playground.updater.UpdateManagers
+import dev.playground.updater.UpdateNotice
+import dev.playground.updater.source.UpdateSource
+import kotlinx.coroutines.flow.map
 import dev.playground.designsystem.AcademicTheme
 import dev.playground.app.workspace.FileSystemWorkspaceRepository
 import dev.playground.app.workspace.WorkspaceStore
@@ -40,9 +49,14 @@ fun main() {
     runPlayground()
 }
 
+/** Downloads da atualização automática (fora do workspace, que o aluno vê). */
+private fun updatesDir(): Path = Path.of(System.getProperty("user.home"), ".compose-playground", "atualizacao")
+
 private fun runPlayground() = application {
+    var onClose: () -> Unit = {}
     Window(
-        onCloseRequest = ::exitApplication,
+        // Atualização baixada e pronta é instalada ao fechar.
+        onCloseRequest = { runCatching { onClose() }; exitApplication() },
         title = "Compose Playground",
         state = rememberWindowState(width = 1440.dp, height = 860.dp),
     ) {
@@ -58,8 +72,23 @@ private fun runPlayground() = application {
         }
         val actions = remember(viewModel) { ViewModelActions(viewModel, AwtSaveLocationPicker(window)) }
         val state by viewModel.state.collectAsState()
+        val updates = remember { UpdateManagers.forThisMachine(AppId.Student, updatesDir(), scope) }
         // Null se a parte de rede falhar: o playground segue normal, com o modo prova ligado.
-        val classroom = remember(viewModel) { ClassroomController.create(viewModel.state, scope) }
+        val classroom = remember(viewModel) {
+            updates.checkPeriodically(UpdateSource.internet())
+            ClassroomController.create(
+                playgroundState = viewModel.state,
+                scope = scope,
+                machine = { MachineInfoProvider.current(AppVersion.current()?.toString(), Platform.current()?.id) },
+                onUpdateOffer = { updates.offer(UpdateSource.teacher(it.host, it.port)) },
+            )
+        }
+        val installUpdate: () -> Boolean = {
+            viewModel.flushPendingSaves()
+            updates.install()
+        }
+        onClose = { installUpdate() }
+        val updateNotice by remember(updates) { updates.state.map(UpdateNotice::from) }.collectAsState(null)
 
         AcademicTheme {
             PlaygroundScreen(
@@ -67,7 +96,12 @@ private fun runPlayground() = application {
                 examples = ExampleCatalog.all,
                 pasteGuard = pasteGuard,
                 actions = actions,
-                statusBarTrailing = { classroom?.let { ClassroomSection(it) } },
+                statusBarTrailing = {
+                    updateNotice?.let { notice ->
+                        UpdateBadge(notice.text, notice.actionLabel, { if (installUpdate()) exitApplication() }, details = notice.details)
+                    }
+                    classroom?.let { ClassroomSection(it) }
+                },
             )
         }
     }

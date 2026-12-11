@@ -1,11 +1,14 @@
 package dev.playground.teacher.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -18,6 +21,7 @@ import dev.playground.designsystem.components.ButtonSize
 import dev.playground.designsystem.components.PanelHeader
 import dev.playground.designsystem.components.SecondaryButton
 import dev.playground.teacher.presentation.ServerUiState
+import dev.playground.teacher.update.LibraryState
 
 /** Painel lateral: como os alunos se conectam e o aviso de monitoramento. */
 @Composable
@@ -26,10 +30,13 @@ fun ConnectionPanel(
     showMonitoringNotice: Boolean,
     onShowNoticeChange: (Boolean) -> Unit,
     onRefreshAddresses: () -> Unit,
+    studentUpdate: LibraryState,
+    onDownloadUpdate: () -> Unit,
+    onImportUpdate: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val spacing = AcademicTheme.spacing
-    Column(modifier) {
+    Column(modifier.verticalScroll(rememberScrollState())) {
         PanelHeader("Conexão da aula")
         Column(Modifier.padding(spacing.stackMd), verticalArrangement = Arrangement.spacedBy(spacing.stackMd)) {
             when (server) {
@@ -38,6 +45,8 @@ fun ConnectionPanel(
                 is ServerUiState.Running -> AddressSection(server.addresses, onRefreshAddresses)
             }
             NoticeToggle(showMonitoringNotice, onShowNoticeChange)
+            HorizontalDivider(color = AcademicTheme.colors.divider)
+            StudentUpdatePanel(studentUpdate, onDownloadUpdate, onImportUpdate)
         }
     }
 }

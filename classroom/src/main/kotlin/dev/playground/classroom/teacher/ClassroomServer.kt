@@ -49,6 +49,9 @@ class ClassroomServer(
     private val sessions = ConcurrentHashMap<Long, JsonLineChannel>()
     private val nextSessionId = AtomicLong()
     private val _settings = MutableStateFlow(ClassroomSettings())
+
+    @Volatile
+    private var updatePort: Int? = null
     private var serverSocket: ServerSocket? = null
     private var responder: DiscoveryResponder? = null
 
@@ -67,7 +70,16 @@ class ClassroomServer(
 
     fun updateSettings(settings: ClassroomSettings) {
         _settings.value = settings
-        val message = TeacherMessage.SettingsChanged(settings)
+        broadcast(TeacherMessage.SettingsChanged(settings))
+    }
+
+    /** Há versão nova do playground no servidor HTTP [port]: avisa todos os alunos. */
+    fun offerUpdate(port: Int) {
+        updatePort = port
+        broadcast(TeacherMessage.UpdateAvailable(port))
+    }
+
+    private fun broadcast(message: TeacherMessage) {
         sessions.values.forEach { channel -> runCatching { channel.send(TeacherMessage.serializer(), message) } }
     }
 
@@ -95,13 +107,13 @@ class ClassroomServer(
         try {
             val hello = channel.receive(StudentMessage.serializer()) as? StudentMessage.Hello ?: return
             if (hello.protocolVersion != ClassroomProtocol.VERSION) {
-                channel.send(TeacherMessage.serializer(), TeacherMessage.Rejected("Versões diferentes do playground e do app do professor. Atualize os dois."))
+                channel.send(TeacherMessage.serializer(), TeacherMessage.Rejected("Versões diferentes do playground e do app do professor. Atualize os dois.", updatePort))
                 return
             }
             studentId = hello.machine.hostName
             registry.connected(sessionId, hello.machine, channel.remoteAddress, hello.status)
             sessions[sessionId] = channel
-            channel.send(TeacherMessage.serializer(), TeacherMessage.Welcome(teacherName, _settings.value))
+            channel.send(TeacherMessage.serializer(), TeacherMessage.Welcome(teacherName, _settings.value, updatePort))
             keepAlive = scope.launch {
                 try {
                     while (isActive) {

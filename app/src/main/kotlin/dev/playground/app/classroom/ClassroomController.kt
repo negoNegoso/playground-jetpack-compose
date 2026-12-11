@@ -4,7 +4,10 @@ import dev.playground.app.presentation.PlaygroundUiState
 import dev.playground.classroom.discovery.TeacherDiscovery
 import dev.playground.classroom.discovery.TeacherEndpoint
 import dev.playground.classroom.discovery.UdpTeacherDiscovery
+import dev.playground.classroom.machine.MachineInfoProvider
+import dev.playground.classroom.protocol.MachineInfo
 import dev.playground.classroom.student.ClassroomClient
+import dev.playground.classroom.student.UpdateOffer
 import dev.playground.classroom.student.ConnectionState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
@@ -25,6 +28,7 @@ class ClassroomController private constructor(
     private val client: ClassroomClient,
     playgroundState: StateFlow<PlaygroundUiState>,
     scope: CoroutineScope,
+    onUpdateOffer: (UpdateOffer) -> Unit,
 ) {
     val state: StateFlow<ClassroomUiState> = client.state
         .map(::toUiState)
@@ -36,6 +40,7 @@ class ClassroomController private constructor(
                 playgroundState.map(StudentStatusMapper::from).distinctUntilChanged().collect(client::updateStatus)
             }
         }
+        scope.launch { runCatching { client.updateOffers.collect { runCatching { onUpdateOffer(it) } } } }
         client.start()
     }
 
@@ -60,8 +65,11 @@ class ClassroomController private constructor(
             playgroundState: StateFlow<PlaygroundUiState>,
             scope: CoroutineScope,
             discovery: TeacherDiscovery = UdpTeacherDiscovery(),
+            machine: () -> MachineInfo = MachineInfoProvider::current,
+            /** Professor tem versão nova do playground para distribuir. */
+            onUpdateOffer: (UpdateOffer) -> Unit = {},
         ): ClassroomController? = runCatching {
-            ClassroomController(ClassroomClient(discovery, scope), playgroundState, scope)
+            ClassroomController(ClassroomClient(discovery, scope, machine = machine), playgroundState, scope, onUpdateOffer)
         }.getOrNull()
     }
 }

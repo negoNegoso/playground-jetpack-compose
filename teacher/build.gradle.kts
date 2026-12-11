@@ -14,6 +14,7 @@ kotlin {
 dependencies {
     implementation(project(":designsystem"))
     implementation(project(":classroom"))
+    implementation(project(":updater"))
     implementation(libs.kotlinx.coroutines.swing)
 
     testImplementation(kotlin("test"))
@@ -25,6 +26,10 @@ tasks.test {
 
 compose.desktop {
     application {
+        // Versão do instalador: -PappVersion=1.2.3 (o CI usa a tag v1.2.3). Vai também para o app
+        // (-Dplayground.version) para a atualização automática saber de onde parte.
+        val appVersion = providers.gradleProperty("appVersion").orNull
+        appVersion?.let { jvmArgs += "-Dplayground.version=$it" }
         mainClass = "dev.playground.teacher.MainKt"
         javaHome = javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(21)) }
             .get().metadata.installationPath.asFile.absolutePath
@@ -32,7 +37,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Deb, TargetFormat.Dmg)
             packageName = "PlaygroundProfessor"
-            packageVersion = providers.gradleProperty("appVersion").getOrElse("1.0.0")
+            packageVersion = appVersion ?: "1.0.0"
             description = "Acompanha os Compose Playgrounds dos alunos pela rede local"
             vendor = "Compose Playground"
 
@@ -50,7 +55,7 @@ compose.desktop {
             macOS {
                 bundleID = "dev.playground.teacher"
             }
-            modules("java.se", "jdk.unsupported")
+            modules("java.se", "jdk.unsupported", "jdk.httpserver")
         }
     }
 }

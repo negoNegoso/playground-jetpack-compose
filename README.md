@@ -33,6 +33,7 @@ Feito para aulas e provas.
 |          | `classroom`: liga o playground à aula do professor (`ClassroomController`, status do aluno). |
 | `designsystem` | Design "Academic Excellence" compartilhado pelos dois apps (cores, Hanken Grotesk embutida, botões, pílulas e cards). |
 | `classroom` | Rede local professor/alunos, sem UI: protocolo JSON, descoberta por broadcast UDP, servidor do professor e cliente do aluno. |
+| `updater` | Atualização automática sem UI: versão, `atualizacao.json` com SHA-256, download conferido e instalador por sistema. |
 | `teacher` | App **Playground Professor** (Compose Desktop). |
 
 ## Bibliotecas para o código do aluno
@@ -130,3 +131,20 @@ horário.
   normalmente, com o modo prova ligado.
 
 Para rodar: `./gradlew :teacher:run`.
+
+## Atualização automática
+
+Cada release publica `atualizacao.json` (versão + SHA-256 de cada
+instalador). Os apps só instalam um arquivo cujo hash confere.
+
+- **Com internet:** os dois apps procuram `releases/latest/download/atualizacao.json`
+  ao abrir (e a cada 6 h). As pre-releases de PR não contam.
+- **Sem internet (aula):** o professor clica em *Baixar da internet* em casa
+  (ou *Importar pasta…* com os arquivos da release) e leva os instaladores no
+  Playground Professor. Na aula, cada playground mais antigo que se conecta
+  baixa a versão nova da máquina do professor (HTTP, porta 47812).
+- **Instalação:** o aviso "Versão X pronta" aparece no rodapé; *Atualizar e
+  reiniciar* instala na hora, ou a instalação acontece ao fechar o app.
+  Windows (MSI por usuário) e macOS (troca do `.app`) são automáticos; no
+  Linux o `.deb` pede administrador, então o app mostra o comando.
+- Rodando pelo Gradle (sem `-PappVersion`) a atualização fica desligada.

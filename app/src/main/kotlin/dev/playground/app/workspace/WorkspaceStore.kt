@@ -69,6 +69,9 @@ class WorkspaceStore(
         persist { delete(path) }
     }
 
+    /** Grava agora tudo que ainda está esperando (antes de fechar para atualizar). */
+    fun flushAll() = flushPendingUnder("")
+
     private fun persist(action: WorkspaceRepository.() -> Unit) {
         scope.launch(ioDispatcher) { repository.action() }
     }
@@ -76,7 +79,7 @@ class WorkspaceStore(
     /** Grava já o que estava pendente antes de mover, para não perder digitação. */
     private fun flushPendingUnder(folder: String) {
         val snapshot = _snapshot.value
-        pendingSaves.keys.filter { WorkspacePaths.isSameOrInside(it, folder) }.forEach { path ->
+        pendingSaves.keys.filter { folder.isEmpty() || WorkspacePaths.isSameOrInside(it, folder) }.toList().forEach { path ->
             pendingSaves.remove(path)?.cancel()
             snapshot.files[path]?.let { content -> repository.writeFile(path, content) }
         }

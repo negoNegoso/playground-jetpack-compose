@@ -167,6 +167,9 @@ class PlaygroundViewModel(
 
     // region Modo prova (sempre ligado) e exportação
 
+    /** Grava o que foi digitado e ainda não foi para o disco (antes de reiniciar para atualizar). */
+    fun flushPendingSaves() = workspace.flushAll()
+
     fun onPasteBlocked() = showNotice("Só é permitido colar o que foi copiado dentro do playground.")
 
     fun export(target: ExportTarget, destination: Path) {

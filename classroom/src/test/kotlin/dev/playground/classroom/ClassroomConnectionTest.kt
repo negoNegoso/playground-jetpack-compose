@@ -15,6 +15,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import java.net.InetAddress
@@ -126,5 +127,24 @@ class ClassroomConnectionTest {
         client.connectTo(TeacherEndpoint("127.0.0.1", 1))
         awaitUntil("volta a procurar") { (client.state.value as? ConnectionState.Searching)?.lastError != null }
         client.stop()
+    }
+
+    @Test
+    fun `professor com versao nova avisa o aluno ao conectar e depois`() = runBlocking {
+        val server = server()
+        val port = server.start()
+        server.offerUpdate(47999)
+        val client = client { emptyList() }
+        val offers = java.util.concurrent.CopyOnWriteArrayList<dev.playground.classroom.student.UpdateOffer>()
+        val collector = scope.launch { client.updateOffers.collect { offers += it } }
+        delay(50)
+        client.connectTo(TeacherEndpoint("127.0.0.1", port))
+        awaitUntil("oferta na conexão") { offers.any { it.port == 47999 && it.host == "127.0.0.1" } }
+
+        server.offerUpdate(48000)
+        awaitUntil("oferta depois") { offers.any { it.port == 48000 } }
+        collector.cancel()
+        client.stop()
+        server.stop()
     }
 }

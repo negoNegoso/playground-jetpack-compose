@@ -19,7 +19,11 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
@@ -61,6 +65,11 @@ class ClassroomClient(
     private var preferred: TeacherEndpoint? = null
 
     val state: StateFlow<ConnectionState> = _state.asStateFlow()
+
+    private val _updateOffers = MutableSharedFlow<UpdateOffer>(extraBufferCapacity = 4, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    /** Professores avisando que têm versão nova do playground. */
+    val updateOffers: SharedFlow<UpdateOffer> = _updateOffers.asSharedFlow()
 
     fun start() = restart()
 
@@ -137,9 +146,14 @@ class ClassroomClient(
     private suspend fun runSession(channel: JsonLineChannel, teacher: TeacherEndpoint) = coroutineScope {
         channel.send(StudentMessage.serializer(), StudentMessage.Hello(ClassroomProtocol.VERSION, machine(), status.value))
         when (val reply = channel.receive(TeacherMessage.serializer())) {
-            is TeacherMessage.Welcome ->
+            is TeacherMessage.Welcome -> {
                 _state.value = ConnectionState.Connected(teacher, reply.teacherName, reply.settings)
-            is TeacherMessage.Rejected -> throw IllegalStateException(reply.reason)
+                reply.updatePort?.let { _updateOffers.tryEmit(UpdateOffer(teacher.host, it)) }
+            }
+            is TeacherMessage.Rejected -> {
+                reply.updatePort?.let { _updateOffers.tryEmit(UpdateOffer(teacher.host, it)) }
+                throw IllegalStateException(reply.reason)
+            }
             else -> throw IllegalStateException("O professor não respondeu")
         }
         val senders = launch {
@@ -154,6 +168,7 @@ class ClassroomClient(
                 when (val message = channel.receive(TeacherMessage.serializer()) ?: break) {
                     is TeacherMessage.SettingsChanged -> _state.value =
                         (_state.value as? ConnectionState.Connected)?.copy(settings = message.settings) ?: _state.value
+                    is TeacherMessage.UpdateAvailable -> _updateOffers.tryEmit(UpdateOffer(teacher.host, message.updatePort))
                     is TeacherMessage.Rejected -> throw IllegalStateException(message.reason)
                     TeacherMessage.KeepAlive, is TeacherMessage.Welcome -> Unit
                 }
@@ -163,3 +178,6 @@ class ClassroomClient(
         }
     }
 }
+
+/** Servidor HTTP de atualização do professor ([host]:[port]). */
+data class UpdateOffer(val host: String, val port: Int)

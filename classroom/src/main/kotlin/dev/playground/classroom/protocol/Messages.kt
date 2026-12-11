@@ -9,6 +9,10 @@ data class MachineInfo(
     val hostName: String,
     val userName: String,
     val operatingSystem: String,
+    /** Versão do playground instalado (null rodando pelo Gradle). */
+    val appVersion: String? = null,
+    /** Sistema no formato dos instaladores (ex.: "windows"), para a atualização. */
+    val platform: String? = null,
 )
 
 /** Estado do código do aluno, resumido para o painel do professor. */
@@ -51,11 +55,25 @@ sealed interface StudentMessage {
 sealed interface TeacherMessage {
     @Serializable
     @SerialName("welcome")
-    data class Welcome(val teacherName: String, val settings: ClassroomSettings) : TeacherMessage
+    data class Welcome(
+        val teacherName: String,
+        val settings: ClassroomSettings,
+        /** Porta HTTP com a versão nova do playground, quando o professor tem uma. */
+        val updatePort: Int? = null,
+    ) : TeacherMessage
 
+    /**
+     * Conexão recusada. Mesmo assim leva [updatePort]: um playground antigo
+     * (protocolo diferente) consegue se atualizar pelo professor.
+     */
     @Serializable
     @SerialName("rejected")
-    data class Rejected(val reason: String) : TeacherMessage
+    data class Rejected(val reason: String, val updatePort: Int? = null) : TeacherMessage
+
+    /** O professor carregou uma versão nova do playground. */
+    @Serializable
+    @SerialName("update-available")
+    data class UpdateAvailable(val updatePort: Int) : TeacherMessage
 
     @Serializable
     @SerialName("settings")

@@ -20,4 +20,4 @@ dependencyResolutionManagement {
     }
 }
 
-include(":engine", ":designsystem", ":classroom", ":app", ":teacher")
+include(":engine", ":designsystem", ":classroom", ":updater", ":app", ":teacher")

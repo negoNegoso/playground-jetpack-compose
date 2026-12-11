@@ -28,11 +28,19 @@ fun TeacherScreen(
     onShowNoticeChange: (Boolean) -> Unit,
     onRefreshAddresses: () -> Unit,
     onDismissStudent: (String) -> Unit,
+    onDownloadStudentUpdate: () -> Unit,
+    onImportStudentUpdate: () -> Unit,
+    onInstallSelfUpdate: () -> Unit,
 ) {
     val spacing = AcademicTheme.spacing
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column {
-            TeacherTopBar(onlineCount = state.onlineCount, offlineCount = state.offlineCount)
+            TeacherTopBar(
+                onlineCount = state.onlineCount,
+                offlineCount = state.offlineCount,
+                selfUpdate = state.selfUpdate,
+                onInstallSelfUpdate = onInstallSelfUpdate,
+            )
             Row(
                 Modifier.weight(1f).padding(spacing.gutter),
                 horizontalArrangement = Arrangement.spacedBy(spacing.gutter),
@@ -43,6 +51,9 @@ fun TeacherScreen(
                         showMonitoringNotice = state.showMonitoringNotice,
                         onShowNoticeChange = onShowNoticeChange,
                         onRefreshAddresses = onRefreshAddresses,
+                        studentUpdate = state.studentUpdate,
+                        onDownloadUpdate = onDownloadStudentUpdate,
+                        onImportUpdate = onImportStudentUpdate,
                     )
                 }
                 PanelCard(Modifier.weight(1f).fillMaxHeight()) {

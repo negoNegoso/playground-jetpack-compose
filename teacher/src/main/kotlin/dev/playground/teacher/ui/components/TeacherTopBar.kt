@@ -20,10 +20,18 @@ import androidx.compose.ui.unit.dp
 import dev.playground.designsystem.AcademicTheme
 import dev.playground.designsystem.components.PillTone
 import dev.playground.designsystem.components.StatusPill
+import dev.playground.designsystem.components.UpdateBadge
+import dev.playground.updater.UpdateNotice
 
 /** Cabeçalho: marca e contadores de quem está na rede. */
 @Composable
-fun TeacherTopBar(onlineCount: Int, offlineCount: Int, modifier: Modifier = Modifier) {
+fun TeacherTopBar(
+    onlineCount: Int,
+    offlineCount: Int,
+    selfUpdate: UpdateNotice?,
+    onInstallSelfUpdate: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val spacing = AcademicTheme.spacing
     Surface(modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceContainerLowest) {
         Column {
@@ -42,6 +50,7 @@ fun TeacherTopBar(onlineCount: Int, offlineCount: Int, modifier: Modifier = Modi
                     Text("Playground Professor", style = MaterialTheme.typography.headlineSmall, color = AcademicTheme.colors.text)
                 }
                 Box(Modifier.weight(1f))
+                selfUpdate?.let { UpdateBadge(it.text, it.actionLabel, onInstallSelfUpdate, details = it.details) }
                 StatusPill("$onlineCount online", if (onlineCount > 0) PillTone.Success else PillTone.Neutral)
                 if (offlineCount > 0) StatusPill("$offlineCount fora da rede", PillTone.Error)
             }

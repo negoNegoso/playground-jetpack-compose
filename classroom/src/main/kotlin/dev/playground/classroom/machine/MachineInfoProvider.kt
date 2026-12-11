@@ -5,10 +5,12 @@ import java.net.InetAddress
 
 /** Identifica o terminal do aluno sem pedir nada a ele. Nunca lança exceção. */
 object MachineInfoProvider {
-    fun current(): MachineInfo = MachineInfo(
+    fun current(appVersion: String? = null, platform: String? = null): MachineInfo = MachineInfo(
         hostName = hostName(),
         userName = System.getProperty("user.name").orEmpty().ifBlank { "?" },
         operatingSystem = "${System.getProperty("os.name").orEmpty()} ${System.getProperty("os.version").orEmpty()}".trim(),
+        appVersion = appVersion,
+        platform = platform,
     )
 
     private fun hostName(): String =

@@ -22,10 +22,10 @@ class ClassroomControllerTest {
     fun `rede quebrada nao afeta o playground`() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         var attempts = 0
-        val controller = ClassroomController.create(MutableStateFlow(PlaygroundUiState()), scope) {
+        val controller = ClassroomController.create(MutableStateFlow(PlaygroundUiState()), scope, discovery = {
             attempts++
             throw java.net.SocketException("Network is unreachable")
-        }
+        })
         assertNotNull(controller)
         while (attempts < 2) delay(50)
         assertEquals(ClassroomUiState(), controller.state.value) // sem aviso, sem escolha: tela normal
@@ -36,7 +36,7 @@ class ClassroomControllerTest {
     @Test
     fun `endereco digitado invalido vira mensagem e nao excecao`() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val controller = ClassroomController.create(MutableStateFlow(PlaygroundUiState()), scope) { emptyList() }!!
+        val controller = ClassroomController.create(MutableStateFlow(PlaygroundUiState()), scope, discovery = { emptyList() })!!
         assertNotNull(controller.connectTo("192.168.0.10:porta"))
         assertNull(controller.connectTo("127.0.0.1:1"))
         scope.cancel()

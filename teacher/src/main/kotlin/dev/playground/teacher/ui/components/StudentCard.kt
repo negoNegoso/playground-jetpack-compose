@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import dev.playground.designsystem.AcademicTheme
 import dev.playground.designsystem.components.ButtonSize
 import dev.playground.designsystem.components.SecondaryButton
+import dev.playground.designsystem.components.PillTone
 import dev.playground.designsystem.components.StatusPill
 import dev.playground.teacher.presentation.StudentCardUiState
 
@@ -46,7 +47,10 @@ fun StudentCard(student: StudentCardUiState, onDismiss: () -> Unit, modifier: Mo
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            StatusPill(student.statusText, student.statusTone)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                StatusPill(student.statusText, student.statusTone)
+                if (student.isOutdated) StatusPill("Versão antiga", PillTone.Warning)
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     student.presenceText,

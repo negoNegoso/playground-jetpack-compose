@@ -3,6 +3,7 @@ package dev.playground.teacher.presentation
 import dev.playground.classroom.protocol.CompileStatus
 import dev.playground.classroom.teacher.StudentPresence
 import dev.playground.designsystem.components.PillTone
+import dev.playground.updater.AppVersion
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -11,18 +12,25 @@ import java.time.format.DateTimeFormatter
 class StudentCardMapper(private val zone: ZoneId = ZoneId.systemDefault()) {
     private val timeFormat = DateTimeFormatter.ofPattern("HH:mm")
 
-    fun map(presence: StudentPresence): StudentCardUiState {
+    fun map(presence: StudentPresence, latestVersion: AppVersion? = null): StudentCardUiState {
+        val version = AppVersion.parse(presence.machine.appVersion)
         val (statusText, tone) = statusOf(presence)
         return StudentCardUiState(
             id = presence.id,
             title = presence.machine.hostName,
-            subtitle = "${presence.machine.userName} · ${presence.machine.operatingSystem} · ${presence.address}",
+            subtitle = listOfNotNull(
+                presence.machine.userName,
+                presence.machine.operatingSystem,
+                presence.address,
+                version?.let { "v$it" },
+            ).joinToString(" · "),
             statusText = statusText,
             statusTone = tone,
             presenceText = presence.disconnectedAtMillis
                 ?.let { "Saiu da rede às ${time(it)}" }
                 ?: "Conectado desde ${time(presence.connectedAtMillis)}",
             isOnline = presence.isOnline,
+            isOutdated = version != null && latestVersion != null && version < latestVersion,
         )
     }
 

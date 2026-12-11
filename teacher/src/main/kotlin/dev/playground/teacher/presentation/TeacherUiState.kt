@@ -2,12 +2,18 @@ package dev.playground.teacher.presentation
 
 import androidx.compose.runtime.Immutable
 import dev.playground.designsystem.components.PillTone
+import dev.playground.teacher.update.LibraryState
+import dev.playground.updater.UpdateNotice
 
 @Immutable
 data class TeacherUiState(
     val server: ServerUiState = ServerUiState.Starting,
     val students: List<StudentCardUiState> = emptyList(),
     val showMonitoringNotice: Boolean = true,
+    /** Versão do playground que o professor tem para distribuir na aula. */
+    val studentUpdate: LibraryState = LibraryState.Empty,
+    /** Atualização do próprio app do professor. */
+    val selfUpdate: UpdateNotice? = null,
 ) {
     val onlineCount: Int get() = students.count { it.isOnline }
     val offlineCount: Int get() = students.count { !it.isOnline }
@@ -32,4 +38,6 @@ data class StudentCardUiState(
     val statusTone: PillTone,
     val presenceText: String,
     val isOnline: Boolean,
+    /** Playground mais antigo que a versão que o professor tem para distribuir. */
+    val isOutdated: Boolean = false,
 )
