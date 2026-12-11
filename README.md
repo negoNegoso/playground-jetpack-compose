@@ -65,27 +65,33 @@ Requer JDK 17 ou mais novo para rodar o Gradle; o JDK 21 do projeto é baixado a
 
 O workflow **Instaladores** (`.github/workflows/instaladores.yml`) gera, em
 máquinas do GitHub, um instalador por sistema para cada app: o
-**Compose Playground** (alunos) e o **Playground Professor**
-(`PlaygroundProfessor-<versão>-<sistema>`). O JDK vai embutido, então
-ninguém precisa instalar Java nem ter internet.
+**Compose Playground** (alunos) e o **Playground Professor**. O JDK vai
+embutido, então ninguém precisa instalar Java nem ter internet.
 
-| Sistema | Arquivo |
-|---------|---------|
-| Windows | `ComposePlayground-<versão>-windows.msi` |
-| Linux (Debian/Ubuntu) | `ComposePlayground-<versão>-linux.deb` |
-| macOS Apple Silicon (M1 em diante) | `ComposePlayground-<versão>-macos-apple-silicon.dmg` |
-| macOS Intel | `ComposePlayground-<versão>-macos-intel.dmg` |
+### Baixar a última versão
 
-Como gerar:
+Os arquivos têm nome fixo, então estes links sempre baixam a última release
+(é preciso estar logado no GitHub com acesso ao repositório):
 
-- **Versão de teste em PR:** a cada push num pull request aberto, o
-  workflow gera a versão `1.0.<número da execução>` e comenta no PR uma
-  tabela com os links de download (o comentário é atualizado a cada push).
-- **Teste rápido:** aba *Actions* > *Instaladores* > *Run workflow*. Os
-  arquivos ficam em *Artifacts* no fim da execução.
+| Sistema | Aluno | Professor |
+|---------|-------|-----------|
+| Windows | [ComposePlayground-windows.msi](https://github.com/negoNegoso/playground-jetpack-compose/releases/latest/download/ComposePlayground-windows.msi) | [PlaygroundProfessor-windows.msi](https://github.com/negoNegoso/playground-jetpack-compose/releases/latest/download/PlaygroundProfessor-windows.msi) |
+| Linux (Debian/Ubuntu) | [ComposePlayground-linux.deb](https://github.com/negoNegoso/playground-jetpack-compose/releases/latest/download/ComposePlayground-linux.deb) | [PlaygroundProfessor-linux.deb](https://github.com/negoNegoso/playground-jetpack-compose/releases/latest/download/PlaygroundProfessor-linux.deb) |
+| macOS Apple Silicon (M1 em diante) | [ComposePlayground-macos-apple-silicon.dmg](https://github.com/negoNegoso/playground-jetpack-compose/releases/latest/download/ComposePlayground-macos-apple-silicon.dmg) | [PlaygroundProfessor-macos-apple-silicon.dmg](https://github.com/negoNegoso/playground-jetpack-compose/releases/latest/download/PlaygroundProfessor-macos-apple-silicon.dmg) |
+| macOS Intel | [ComposePlayground-macos-intel.dmg](https://github.com/negoNegoso/playground-jetpack-compose/releases/latest/download/ComposePlayground-macos-intel.dmg) | [PlaygroundProfessor-macos-intel.dmg](https://github.com/negoNegoso/playground-jetpack-compose/releases/latest/download/PlaygroundProfessor-macos-intel.dmg) |
+
+### Como gerar
+
 - **Versão para distribuir:** crie uma tag, por exemplo
   `git tag v1.0.0 && git push origin v1.0.0`. O workflow publica os
-  instaladores numa *Release* com essa versão.
+  instaladores numa *Release* com essa versão, e os links acima passam a
+  apontar para ela.
+- **Versão de teste em PR:** a cada push num pull request, o workflow publica
+  a pre-release `pr-<número>` (versão `1.0.<execução>`) e comenta no PR os
+  links diretos. Os links não mudam entre pushes e a pre-release é apagada
+  quando o PR fecha.
+- **Teste rápido:** aba *Actions* > *Instaladores* > *Run workflow*. Os
+  arquivos ficam em *Artifacts* no fim da execução.
 
 Localmente: `./gradlew :app:packageDistributionForCurrentOS` (ou `:teacher:`; gera só o
 instalador do sistema em que você está; o Linux precisa de `fakeroot`).
