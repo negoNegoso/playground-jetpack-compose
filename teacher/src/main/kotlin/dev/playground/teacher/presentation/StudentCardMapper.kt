@@ -31,6 +31,7 @@ class StudentCardMapper(private val zone: ZoneId = ZoneId.systemDefault()) {
                 ?: "Conectado desde ${time(presence.connectedAtMillis)}",
             isOnline = presence.isOnline,
             isOutdated = version != null && latestVersion != null && version < latestVersion,
+            isHandRaised = presence.isHandRaised,
         )
     }
 

@@ -62,6 +62,8 @@ fun PlaygroundScreen(
     actions: PlaygroundActions,
     /** Área à direita do rodapé (ex.: status da aula). */
     statusBarTrailing: @Composable RowScope.() -> Unit = {},
+    /** Faixa acima dos painéis (ex.: aviso do professor). */
+    banner: @Composable () -> Unit = {},
 ) {
     val spacing = AcademicTheme.spacing
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -73,6 +75,7 @@ fun PlaygroundScreen(
                 onExampleSelected = actions::onExampleSelected,
                 onExport = actions::onExport,
             )
+            banner()
             Row(
                 Modifier.weight(1f).padding(spacing.gutter),
                 horizontalArrangement = Arrangement.spacedBy(spacing.gutter),

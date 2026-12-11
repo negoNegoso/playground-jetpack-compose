@@ -14,6 +14,8 @@ import dev.playground.classroom.teacher.ClassroomServer
 import dev.playground.designsystem.AcademicTheme
 import dev.playground.teacher.network.LocalAddresses
 import dev.playground.teacher.presentation.TeacherViewModel
+import dev.playground.teacher.assignment.SwingAssignmentPicker
+import dev.playground.teacher.ui.TeacherActions
 import dev.playground.teacher.ui.TeacherScreen
 import dev.playground.teacher.update.StudentUpdateLibrary
 import dev.playground.teacher.update.StudentUpdatesController
@@ -50,16 +52,29 @@ fun main() = application {
         DisposableEffect(viewModel) { onDispose { viewModel.stop() } }
         val state by viewModel.state.collectAsState()
 
+        val assignmentPicker = remember { SwingAssignmentPicker(window) }
+        val actions = remember(viewModel) {
+            object : TeacherActions {
+                override fun onShowNoticeChange(show: Boolean) = viewModel.setShowMonitoringNotice(show)
+                override fun onRefreshAddresses() = viewModel.refreshAddresses()
+                override fun onDismissStudent(studentId: String) = viewModel.dismiss(studentId)
+                override fun onDownloadStudentUpdate() = viewModel.downloadStudentUpdate()
+                override fun onImportStudentUpdate() {
+                    folderPicker.pick()?.let(viewModel::importStudentUpdate)
+                }
+                override fun onInstallSelfUpdate() {
+                    if (viewModel.installSelfUpdate()) exitApplication()
+                }
+                override fun onSendAssignment(studentId: String?) {
+                    assignmentPicker.pick()?.let { viewModel.sendAssignment(it, studentId) }
+                }
+                override fun onSendAnnouncement(text: String, studentId: String?) = viewModel.sendAnnouncement(text, studentId)
+                override fun onLowerHand(studentId: String) = viewModel.lowerHand(studentId)
+            }
+        }
+
         AcademicTheme {
-            TeacherScreen(
-                state = state,
-                onShowNoticeChange = viewModel::setShowMonitoringNotice,
-                onRefreshAddresses = viewModel::refreshAddresses,
-                onDismissStudent = viewModel::dismiss,
-                onDownloadStudentUpdate = viewModel::downloadStudentUpdate,
-                onImportStudentUpdate = { folderPicker.pick()?.let(viewModel::importStudentUpdate) },
-                onInstallSelfUpdate = { if (viewModel.installSelfUpdate()) exitApplication() },
-            )
+            TeacherScreen(state = state, actions = actions)
         }
     }
 }

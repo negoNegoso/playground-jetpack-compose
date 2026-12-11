@@ -26,6 +26,7 @@ import java.nio.file.Path
 import kotlin.io.path.readText
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -190,5 +191,19 @@ class PlaygroundViewModelTest {
         advanceTimeBy(PlaygroundViewModel.DEFAULT_NOTICE_MILLIS + 1)
         runCurrent()
         assertNull(vm.state.value.notice)
+    }
+
+    @Test
+    fun `enunciado do professor vira pasta nova sem sobrescrever o trabalho do aluno`() = runTest {
+        val (vm, repository) = viewModel()
+        settle()
+        vm.importAssignment("Lista 1 — Navegação", mapOf("README.md" to "leia", "telas/Main.kt" to "fun App() {}"))
+        vm.importAssignment("Lista 1 — Navegação", mapOf("Main.kt" to "fun App() { /* v2 */ }"))
+        settle()
+
+        assertEquals("lista-1-navegacao-2/Main.kt", vm.state.value.activeTab)
+        assertTrue("lista-1-navegacao/telas/Main.kt" in repository.snapshot.files)
+        assertEquals("fun App() {}", repository.snapshot.files["contador/Main.kt"])
+        assertTrue(vm.state.value.notice!!.contains("Lista 1"))
     }
 }

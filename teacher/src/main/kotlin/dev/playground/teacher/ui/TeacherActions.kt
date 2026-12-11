@@ -1,0 +1,16 @@
+package dev.playground.teacher.ui
+
+/** Eventos da tela do professor, agrupados para não passar uma dúzia de lambdas soltos. */
+interface TeacherActions {
+    fun onShowNoticeChange(show: Boolean)
+    fun onRefreshAddresses()
+    fun onDismissStudent(studentId: String)
+    fun onDownloadStudentUpdate()
+    fun onImportStudentUpdate()
+    fun onInstallSelfUpdate()
+
+    /** [studentId] null: turma toda. */
+    fun onSendAssignment(studentId: String?)
+    fun onSendAnnouncement(text: String, studentId: String?)
+    fun onLowerHand(studentId: String)
+}

@@ -17,11 +17,26 @@ class PresenceRegistry(private val clock: () -> Long = System::currentTimeMillis
     private val entries = MutableStateFlow<Map<String, Entry>>(emptyMap())
     private val _students = MutableStateFlow<List<StudentPresence>>(emptyList())
 
-    /** Offline primeiro (precisam de atenção), depois por nome do computador. */
+    /** Offline primeiro, depois mãos levantadas (por ordem de chegada), depois por nome do computador. */
     val students: StateFlow<List<StudentPresence>> = _students.asStateFlow()
 
-    fun connected(sessionId: Long, machine: MachineInfo, address: String, status: StudentStatus) = mutate {
-        it + (machine.hostName to Entry(StudentPresence(machine.hostName, machine, address, status, clock()), sessionId))
+    fun connected(sessionId: Long, machine: MachineInfo, address: String, status: StudentStatus, handRaised: Boolean = false) =
+        mutate {
+            val now = clock()
+            val presence = StudentPresence(machine.hostName, machine, address, status, now, handRaisedAtMillis = now.takeIf { handRaised })
+            it + (machine.hostName to Entry(presence, sessionId))
+        }
+
+    fun handChanged(sessionId: Long, id: String, raised: Boolean) = mutate { map ->
+        val entry = map[id]?.takeIf { it.sessionId == sessionId } ?: return@mutate map
+        val at = if (raised) entry.presence.handRaisedAtMillis ?: clock() else null
+        map + (id to entry.copy(presence = entry.presence.copy(handRaisedAtMillis = at)))
+    }
+
+    /** Professor atendeu: abaixa a mão (vale para qualquer conexão do aluno). */
+    fun lowerHand(id: String) = mutate { map ->
+        val entry = map[id] ?: return@mutate map
+        map + (id to entry.copy(presence = entry.presence.copy(handRaisedAtMillis = null)))
     }
 
     fun statusChanged(sessionId: Long, id: String, status: StudentStatus) = mutate { map ->
@@ -40,6 +55,10 @@ class PresenceRegistry(private val clock: () -> Long = System::currentTimeMillis
     private fun mutate(change: (Map<String, Entry>) -> Map<String, Entry>) {
         entries.update(change)
         _students.value = entries.value.values.map { it.presence }
-            .sortedWith(compareBy<StudentPresence> { it.isOnline }.thenBy { it.id.lowercase() })
+            .sortedWith(
+                compareBy<StudentPresence> { it.isOnline }
+                    .thenBy { it.handRaisedAtMillis.takeIf { _ -> it.isHandRaised } ?: Long.MAX_VALUE }
+                    .thenBy { it.id.lowercase() },
+            )
     }
 }

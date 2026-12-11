@@ -1,6 +1,7 @@
 package dev.playground.classroom.teacher
 
 import dev.playground.classroom.discovery.DiscoveryResponder
+import dev.playground.classroom.protocol.Assignment
 import dev.playground.classroom.protocol.ClassroomProtocol
 import dev.playground.classroom.protocol.ClassroomSettings
 import dev.playground.classroom.protocol.StudentMessage
@@ -46,7 +47,9 @@ class ClassroomServer(
         parentScope.coroutineContext + SupervisorJob(parentScope.coroutineContext[Job]) + Dispatchers.IO +
             CoroutineExceptionHandler { _, _ -> },
     )
-    private val sessions = ConcurrentHashMap<Long, JsonLineChannel>()
+    private val sessions = ConcurrentHashMap<Long, Session>()
+
+    private class Session(val studentId: String, val channel: JsonLineChannel)
     private val nextSessionId = AtomicLong()
     private val _settings = MutableStateFlow(ClassroomSettings())
 
@@ -79,14 +82,32 @@ class ClassroomServer(
         broadcast(TeacherMessage.UpdateAvailable(port))
     }
 
-    private fun broadcast(message: TeacherMessage) {
-        sessions.values.forEach { channel -> runCatching { channel.send(TeacherMessage.serializer(), message) } }
+    /** Envia um enunciado. [to]: id do aluno, ou null para a turma toda. Devolve quantos receberam. */
+    fun sendAssignment(assignment: Assignment, to: String? = null): Int =
+        send(TeacherMessage.AssignmentSent(assignment), to)
+
+    /** Envia um aviso. [to]: id do aluno, ou null para a turma toda. Devolve quantos receberam. */
+    fun sendAnnouncement(text: String, to: String? = null): Int = send(TeacherMessage.AnnouncementSent(text), to)
+
+    /** Professor atendeu o aluno: a mão abaixa nos dois lados. */
+    fun lowerHand(studentId: String) {
+        registry.lowerHand(studentId)
+        send(TeacherMessage.HandLowered, studentId)
     }
+
+    private fun broadcast(message: TeacherMessage) {
+        send(message, to = null)
+    }
+
+    private fun send(message: TeacherMessage, to: String?): Int =
+        sessions.values
+            .filter { to == null || it.studentId == to }
+            .count { session -> runCatching { session.channel.send(TeacherMessage.serializer(), message) }.isSuccess }
 
     fun stop() {
         runCatching { serverSocket?.close() }
         runCatching { responder?.close() }
-        sessions.values.forEach { it.close() }
+        sessions.values.forEach { it.channel.close() }
         scope.cancel()
     }
 
@@ -111,8 +132,8 @@ class ClassroomServer(
                 return
             }
             studentId = hello.machine.hostName
-            registry.connected(sessionId, hello.machine, channel.remoteAddress, hello.status)
-            sessions[sessionId] = channel
+            registry.connected(sessionId, hello.machine, channel.remoteAddress, hello.status, hello.handRaised)
+            sessions[sessionId] = Session(studentId, channel)
             channel.send(TeacherMessage.serializer(), TeacherMessage.Welcome(teacherName, _settings.value, updatePort))
             keepAlive = scope.launch {
                 try {
@@ -127,6 +148,7 @@ class ClassroomServer(
             while (true) {
                 when (val message = channel.receive(StudentMessage.serializer()) ?: break) {
                     is StudentMessage.StatusChanged -> registry.statusChanged(sessionId, studentId, message.status)
+                    is StudentMessage.HandChanged -> registry.handChanged(sessionId, studentId, message.raised)
                     StudentMessage.KeepAlive, is StudentMessage.Hello -> Unit
                 }
             }

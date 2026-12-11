@@ -25,6 +25,8 @@ interface ClassroomActions {
     /** Devolve a mensagem de erro, ou null quando aceitou o endereço. */
     fun connectTo(address: String): String?
     fun connectTo(teacher: TeacherEndpoint)
+    fun toggleHand()
+    fun dismissAnnouncement()
 }
 
 /** Rodapé da aula: aviso de monitoramento, escolha de professor e conexão manual. */
@@ -37,6 +39,17 @@ fun ClassroomStatus(state: ClassroomUiState, actions: ClassroomActions, modifier
         horizontalArrangement = Arrangement.spacedBy(AcademicTheme.spacing.stackSm),
     ) {
         if (state.showMonitoringNotice) StatusPill("Professor acompanhando", PillTone.Brand)
+        if (state.isConnected) {
+            if (state.isHandRaised) {
+                PrimaryButton(onClick = actions::toggleHand, size = ButtonSize.Small) {
+                    Text("Mão levantada · baixar", style = MaterialTheme.typography.labelMedium)
+                }
+            } else {
+                SecondaryButton(onClick = actions::toggleHand, size = ButtonSize.Small) {
+                    Text("Levantar a mão", style = MaterialTheme.typography.labelMedium)
+                }
+            }
+        }
         if (state.teachersToChoose.isNotEmpty()) {
             PrimaryButton(onClick = { dialogOpen = true }, size = ButtonSize.Small) {
                 Text("Escolher a aula", style = MaterialTheme.typography.labelMedium)

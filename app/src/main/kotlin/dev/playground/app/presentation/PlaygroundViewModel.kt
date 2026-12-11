@@ -124,13 +124,30 @@ class PlaygroundViewModel(
 
     /** Copia um exemplo para uma pasta nova (contador, contador-2, ...) e abre o Main.kt. */
     fun addExample(example: Example) {
+        addProject(example.id, example.files)
+    }
+
+    /**
+     * Enunciado do professor: vira uma pasta nova (nunca sobrescreve o que o
+     * aluno já fez) e o primeiro arquivo abre no editor.
+     */
+    fun importAssignment(title: String, files: Map<String, String>) {
+        if (files.isEmpty()) return
+        val folder = addProject(WorkspacePaths.slugOf(title), files)
+        showNotice("Novo enunciado do professor: \"$title\" (pasta $folder).")
+    }
+
+    /** Copia [files] para uma pasta nova ([baseName], [baseName]-2, ...) e abre o primeiro arquivo .kt. */
+    private fun addProject(baseName: String, files: Map<String, String>): String {
         val snapshot = workspace.snapshot.value
         val folder = generateSequence(1) { it + 1 }
-            .map { if (it == 1) example.id else "${example.id}-$it" }
+            .map { if (it == 1) baseName else "$baseName-$it" }
             .first { !snapshot.exists(it) }
-        example.files.forEach { (path, content) -> workspace.createFile(WorkspacePaths.join(folder, path), content) }
+        files.forEach { (path, content) -> workspace.createFile(WorkspacePaths.join(folder, path), content) }
         session.update { it.copy(expanded = it.expanded + folder) }
-        openFile(WorkspacePaths.join(folder, example.files.keys.first()))
+        val first = files.keys.firstOrNull(WorkspacePaths::isKotlinFile) ?: files.keys.first()
+        openFile(WorkspacePaths.join(folder, first))
+        return folder
     }
 
     // endregion

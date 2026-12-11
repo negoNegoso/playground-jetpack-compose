@@ -7,7 +7,13 @@ import dev.playground.teacher.update.StudentUpdatesController
 import dev.playground.updater.UpdateManager
 import dev.playground.updater.UpdateNotice
 import dev.playground.updater.source.UpdateSource
+import dev.playground.classroom.teacher.StudentPresence
+import dev.playground.teacher.assignment.AssignmentLoader
+import dev.playground.updater.UpdateState
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -18,17 +24,23 @@ import java.nio.file.Path
 /** Liga o servidor da aula à tela do professor. */
 class TeacherViewModel(
     private val server: ClassroomServer,
-    scope: CoroutineScope,
+    private val scope: CoroutineScope,
     private val addresses: () -> List<String>,
     private val studentUpdates: StudentUpdatesController,
     private val selfUpdate: UpdateManager,
     private val mapper: StudentCardMapper = StudentCardMapper(),
 ) {
     private val serverState = MutableStateFlow<ServerUiState>(ServerUiState.Starting)
+    private val notice = MutableStateFlow<String?>(null)
+    private var noticeJob: Job? = null
 
     val state: StateFlow<TeacherUiState> =
-        combine(serverState, server.students, server.settings, studentUpdates.state, selfUpdate.state) {
-                serverUi, students, settings, library, self ->
+        combine(serverState, server.students, server.settings, studentUpdates.state, selfUpdate.state, notice) { values ->
+            val serverUi = values[0] as ServerUiState
+            @Suppress("UNCHECKED_CAST") val students = values[1] as List<StudentPresence>
+            val settings = values[2] as ClassroomSettings
+            val library = values[3] as LibraryState
+            val self = values[4] as UpdateState
             val latest = (library as? LibraryState.Ready)?.version
             TeacherUiState(
                 server = serverUi,
@@ -36,6 +48,7 @@ class TeacherViewModel(
                 showMonitoringNotice = settings.showMonitoringNotice,
                 studentUpdate = library,
                 selfUpdate = UpdateNotice.from(self),
+                notice = values[5] as String?,
             )
         }.stateIn(scope, SharingStarted.Eagerly, TeacherUiState())
 
@@ -61,6 +74,37 @@ class TeacherViewModel(
 
     fun dismiss(studentId: String) = server.registry.dismiss(studentId)
 
+    /** Envia o arquivo ou a pasta [path] como enunciado. [to]: um aluno, ou null para a turma. */
+    fun sendAssignment(path: Path, to: String? = null) {
+        val result = runCatching { AssignmentLoader.load(path) }.fold(
+            onSuccess = { assignment ->
+                val count = server.sendAssignment(assignment, to)
+                "Enunciado \"${assignment.title}\" enviado para ${plural(count)}."
+            },
+            onFailure = { "Não foi possível enviar o enunciado: ${it.message}" },
+        )
+        showNotice(result)
+    }
+
+    fun sendAnnouncement(text: String, to: String? = null) {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return
+        showNotice("Aviso enviado para ${plural(server.sendAnnouncement(trimmed, to))}.")
+    }
+
+    fun lowerHand(studentId: String) = server.lowerHand(studentId)
+
+    private fun plural(count: Int) = if (count == 1) "1 aluno" else "$count alunos"
+
+    private fun showNotice(text: String) {
+        notice.value = text
+        noticeJob?.cancel()
+        noticeJob = scope.launch {
+            delay(NOTICE_MILLIS)
+            notice.value = null
+        }
+    }
+
     fun downloadStudentUpdate() = studentUpdates.downloadFromInternet()
 
     fun importStudentUpdate(folder: Path) = studentUpdates.importFolder(folder)
@@ -71,5 +115,9 @@ class TeacherViewModel(
     fun stop() {
         studentUpdates.stop()
         server.stop()
+    }
+
+    private companion object {
+        const val NOTICE_MILLIS = 6_000L
     }
 }

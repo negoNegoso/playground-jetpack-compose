@@ -9,37 +9,47 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.playground.designsystem.AcademicTheme
+import dev.playground.designsystem.components.ButtonSize
 import dev.playground.designsystem.components.PanelCard
 import dev.playground.designsystem.components.PanelHeader
+import dev.playground.designsystem.components.PrimaryButton
+import dev.playground.designsystem.components.SecondaryButton
+import dev.playground.teacher.presentation.StudentCardUiState
 import dev.playground.teacher.presentation.TeacherUiState
+import dev.playground.teacher.ui.components.AnnouncementDialog
 import dev.playground.teacher.ui.components.ConnectionPanel
 import dev.playground.teacher.ui.components.OfflineBanner
+import dev.playground.teacher.ui.components.StudentCardActions
 import dev.playground.teacher.ui.components.StudentGrid
 import dev.playground.teacher.ui.components.TeacherTopBar
 
-/** Tela do professor: sem estado próprio, só desenha [state] e repassa eventos. */
+/** Para quem vai o aviso que está sendo escrito: turma toda ou um aluno. */
+private data class AnnouncementTarget(val studentId: String?, val label: String)
+
+/** Tela do professor: só desenha [state] e repassa eventos para [actions]. */
 @Composable
-fun TeacherScreen(
-    state: TeacherUiState,
-    onShowNoticeChange: (Boolean) -> Unit,
-    onRefreshAddresses: () -> Unit,
-    onDismissStudent: (String) -> Unit,
-    onDownloadStudentUpdate: () -> Unit,
-    onImportStudentUpdate: () -> Unit,
-    onInstallSelfUpdate: () -> Unit,
-) {
+fun TeacherScreen(state: TeacherUiState, actions: TeacherActions) {
     val spacing = AcademicTheme.spacing
+    var announcementTarget by remember { mutableStateOf<AnnouncementTarget?>(null) }
+
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column {
             TeacherTopBar(
                 onlineCount = state.onlineCount,
                 offlineCount = state.offlineCount,
+                raisedHandsCount = state.raisedHandsCount,
+                notice = state.notice,
                 selfUpdate = state.selfUpdate,
-                onInstallSelfUpdate = onInstallSelfUpdate,
+                onInstallSelfUpdate = actions::onInstallSelfUpdate,
             )
             Row(
                 Modifier.weight(1f).padding(spacing.gutter),
@@ -49,19 +59,50 @@ fun TeacherScreen(
                     ConnectionPanel(
                         server = state.server,
                         showMonitoringNotice = state.showMonitoringNotice,
-                        onShowNoticeChange = onShowNoticeChange,
-                        onRefreshAddresses = onRefreshAddresses,
+                        onShowNoticeChange = actions::onShowNoticeChange,
+                        onRefreshAddresses = actions::onRefreshAddresses,
                         studentUpdate = state.studentUpdate,
-                        onDownloadUpdate = onDownloadStudentUpdate,
-                        onImportUpdate = onImportStudentUpdate,
+                        onDownloadUpdate = actions::onDownloadStudentUpdate,
+                        onImportUpdate = actions::onImportStudentUpdate,
                     )
                 }
                 PanelCard(Modifier.weight(1f).fillMaxHeight()) {
-                    PanelHeader("Computadores dos alunos")
+                    PanelHeader("Computadores dos alunos") {
+                        SecondaryButton(
+                            onClick = { announcementTarget = AnnouncementTarget(null, "a turma") },
+                            size = ButtonSize.Small,
+                        ) { Text("Aviso para a turma…", style = MaterialTheme.typography.labelMedium) }
+                        PrimaryButton(onClick = { actions.onSendAssignment(null) }, size = ButtonSize.Small) {
+                            Text("Enviar enunciado…", style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
                     if (state.offlineCount > 0) OfflineBanner(state.offlineCount, Modifier.padding(spacing.stackMd))
-                    StudentGrid(state.students, onDismissStudent, Modifier.weight(1f))
+                    StudentGrid(
+                        students = state.students,
+                        actionsFor = { student -> cardActions(student, actions) { announcementTarget = it } },
+                        modifier = Modifier.weight(1f),
+                    )
                 }
             }
         }
     }
+
+    announcementTarget?.let { target ->
+        AnnouncementDialog(
+            recipient = target.label,
+            onSend = { actions.onSendAnnouncement(it, target.studentId) },
+            onDismiss = { announcementTarget = null },
+        )
+    }
+}
+
+private fun cardActions(
+    student: StudentCardUiState,
+    actions: TeacherActions,
+    openAnnouncement: (AnnouncementTarget) -> Unit,
+) = object : StudentCardActions {
+    override fun onDismiss() = actions.onDismissStudent(student.id)
+    override fun onLowerHand() = actions.onLowerHand(student.id)
+    override fun onSendAnnouncement() = openAnnouncement(AnnouncementTarget(student.id, student.title))
+    override fun onSendAssignment() = actions.onSendAssignment(student.id)
 }

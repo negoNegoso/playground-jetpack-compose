@@ -2,6 +2,8 @@ package dev.playground.classroom.student
 
 import dev.playground.classroom.discovery.TeacherDiscovery
 import dev.playground.classroom.discovery.TeacherEndpoint
+import dev.playground.classroom.protocol.Assignment
+import dev.playground.classroom.protocol.AssignmentRules
 import dev.playground.classroom.protocol.ClassroomProtocol
 import dev.playground.classroom.machine.MachineInfoProvider
 import dev.playground.classroom.protocol.MachineInfo
@@ -67,6 +69,19 @@ class ClassroomClient(
 
     /** Professores avisando que têm versão nova do playground. */
     val updateOffers: SharedFlow<UpdateOffer> = _updateOffers.asSharedFlow()
+
+    private val _events = MutableSharedFlow<ClassroomEvent>(extraBufferCapacity = 32)
+
+    /** Enunciados e avisos que chegam do professor. */
+    val events: SharedFlow<ClassroomEvent> = _events.asSharedFlow()
+
+    private val _handRaised = MutableStateFlow(false)
+    val handRaised: StateFlow<Boolean> = _handRaised.asStateFlow()
+
+    /** Levanta ou abaixa a mão. Fica guardado e vai junto quando (re)conectar. */
+    fun setHandRaised(raised: Boolean) {
+        _handRaised.value = raised
+    }
 
     fun start() = restart(chosen = null)
 
@@ -147,7 +162,10 @@ class ClassroomClient(
     }
 
     private suspend fun runSession(channel: JsonLineChannel, teacher: TeacherEndpoint) = coroutineScope {
-        channel.send(StudentMessage.serializer(), StudentMessage.Hello(ClassroomProtocol.VERSION, machine(), status.value))
+        channel.send(
+            StudentMessage.serializer(),
+            StudentMessage.Hello(ClassroomProtocol.VERSION, machine(), status.value, _handRaised.value),
+        )
         when (val reply = channel.receive(TeacherMessage.serializer())) {
             is TeacherMessage.Welcome -> {
                 _state.value = ConnectionState.Connected(teacher, reply.teacherName, reply.settings)
@@ -161,6 +179,7 @@ class ClassroomClient(
         }
         val senders = launch {
             launch { status.collect { channel.send(StudentMessage.serializer(), StudentMessage.StatusChanged(it)) } }
+            launch { _handRaised.collect { channel.send(StudentMessage.serializer(), StudentMessage.HandChanged(it)) } }
             while (isActive) {
                 delay(keepAliveMillis)
                 channel.send(StudentMessage.serializer(), StudentMessage.KeepAlive)
@@ -172,6 +191,11 @@ class ClassroomClient(
                     is TeacherMessage.SettingsChanged -> _state.value =
                         (_state.value as? ConnectionState.Connected)?.copy(settings = message.settings) ?: _state.value
                     is TeacherMessage.UpdateAvailable -> _updateOffers.tryEmit(UpdateOffer(teacher.host, message.updatePort))
+                    is TeacherMessage.AssignmentSent ->
+                        _events.emit(ClassroomEvent.AssignmentReceived(AssignmentRules.sanitize(message.assignment)))
+                    is TeacherMessage.AnnouncementSent ->
+                        _events.emit(ClassroomEvent.AnnouncementReceived(message.text.take(MAX_ANNOUNCEMENT_CHARS)))
+                    TeacherMessage.HandLowered -> _handRaised.value = false
                     is TeacherMessage.Rejected -> throw IllegalStateException(message.reason)
                     TeacherMessage.KeepAlive, is TeacherMessage.Welcome -> Unit
                 }
@@ -184,3 +208,11 @@ class ClassroomClient(
 
 /** Servidor HTTP de atualização do professor ([host]:[port]). */
 data class UpdateOffer(val host: String, val port: Int)
+
+/** O que o professor manda para o playground. */
+sealed interface ClassroomEvent {
+    data class AssignmentReceived(val assignment: Assignment) : ClassroomEvent
+    data class AnnouncementReceived(val text: String) : ClassroomEvent
+}
+
+private const val MAX_ANNOUNCEMENT_CHARS = 2_000

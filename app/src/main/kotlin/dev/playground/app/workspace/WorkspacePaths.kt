@@ -22,6 +22,16 @@ object WorkspacePaths {
     fun isSameOrInside(path: String, folder: String): Boolean =
         path == folder || path.startsWith(folder + SEPARATOR)
 
+    /** Nome de pasta a partir de um título: "Lista 1 — Navegação" vira "lista-1-navegacao". */
+    fun slugOf(title: String): String =
+        java.text.Normalizer.normalize(title, java.text.Normalizer.Form.NFD)
+            .replace(Regex("\\p{M}+"), "")
+            .lowercase()
+            .replace(Regex("[^a-z0-9]+"), "-")
+            .trim('-')
+            .take(40)
+            .ifEmpty { "enunciado" }
+
     fun isKotlinFile(path: String): Boolean = path.endsWith(KOTLIN_EXTENSION)
 
     /** Garante a extensão .kt em nomes de arquivo digitados pelo aluno. */
