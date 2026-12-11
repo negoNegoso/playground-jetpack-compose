@@ -1,0 +1,74 @@
+name: Instaladores
+
+# Gera os instaladores de Windows (.msi), Linux (.deb) e macOS (.dmg).
+# - Manual: aba Actions > Instaladores > Run workflow (arquivos ficam em "Artifacts").
+# - Release: criar uma tag "v1.2.3" publica os instaladores numa Release do GitHub.
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            nome: windows
+          - os: ubuntu-latest
+            nome: linux
+          - os: macos-latest      # Apple Silicon (M1 em diante)
+            nome: macos-apple-silicon
+          - os: macos-15-intel    # Macs Intel
+            nome: macos-intel
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Versão
+        id: versao
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then echo "valor=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"; else echo "valor=1.0.0" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Gerar instalador
+        run: ./gradlew :app:packageDistributionForCurrentOS -PappVersion=${{ steps.versao.outputs.valor }} --console=plain
+
+      - name: Renomear com o sistema
+        shell: bash
+        run: |
+          mkdir -p saida
+          for f in app/build/compose/binaries/main/*/*.{msi,deb,dmg}; do
+            [ -e "$f" ] || continue
+            ext="${f##*.}"
+            cp "$f" "saida/ComposePlayground-${{ steps.versao.outputs.valor }}-${{ matrix.nome }}.$ext"
+          done
+          ls -l saida
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: instalador-${{ matrix.nome }}
+          path: saida/*
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: saida
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: saida/*
