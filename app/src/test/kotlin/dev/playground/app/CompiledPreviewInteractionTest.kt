@@ -5,7 +5,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runComposeUiTest
-import dev.playground.app.presentation.SAMPLE_CODE
+import dev.playground.app.examples.ExampleCatalog
 import dev.playground.app.preview.ClassLoaderPreviewLoader
 import dev.playground.app.preview.PreviewEntryPoint
 import dev.playground.engine.CompilationResult
@@ -25,7 +25,7 @@ class CompiledPreviewInteractionTest {
     @Test
     fun `codigo compilado em runtime responde a clique e atualiza estado`() {
         val result = runBlocking {
-            EmbeddedKotlinCompiler().compile(listOf(SourceFile("Main.kt", SAMPLE_CODE), PreviewEntryPoint.source()))
+            EmbeddedKotlinCompiler().compile(listOf(SourceFile("Main.kt", ExampleCatalog.default.files.getValue("Main.kt")), PreviewEntryPoint.source()))
         }
         val success = assertIs<CompilationResult.Success>(result, result.diagnostics.joinToString("\n"))
         val content = ClassLoaderPreviewLoader().load(success.outputDir).getOrThrow()

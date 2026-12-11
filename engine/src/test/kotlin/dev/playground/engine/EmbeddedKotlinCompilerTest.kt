@@ -4,6 +4,7 @@ import kotlinx.coroutines.runBlocking
 import java.net.URLClassLoader
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
@@ -35,5 +36,24 @@ class EmbeddedKotlinCompilerTest {
         assertEquals("Broken.kt", error.file)
         assertEquals(2, error.line)
         assertTrue(error.column!! > 0)
+    }
+
+    @Test
+    fun `compila varios arquivos em pastas e aponta o caminho relativo no erro`() = runBlocking {
+        val sources = listOf(
+            SourceFile("Main.kt", "fun main() = saudacao()"),
+            SourceFile("util/Texto.kt", "fun saudacao(): String = 42"),
+        )
+
+        val failure = assertIs<CompilationResult.Failure>(compiler.compile(sources))
+
+        assertEquals("util/Texto.kt", failure.diagnostics.first { it.severity == Severity.ERROR }.file)
+    }
+
+    @Test
+    fun `recusa caminho fora da pasta de fontes`() {
+        assertFailsWith<IllegalArgumentException> {
+            runBlocking { compiler.compile(listOf(SourceFile("../fora.kt", "val x = 1"))) }
+        }
     }
 }

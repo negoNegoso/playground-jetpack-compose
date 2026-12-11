@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.awt.ComposePanel
 import androidx.compose.ui.awt.SwingPanel
 import androidx.compose.ui.window.WindowExceptionHandler
+import java.awt.Dimension
 import javax.swing.SwingUtilities
 
 /**
@@ -31,6 +32,9 @@ fun IsolatedPreviewHost(
     val colorScheme = MaterialTheme.colorScheme
     val panel = remember {
         ComposePanel().apply {
+            // Tamanho fixo: sem isso o SwingPanel mede o conteúdo do aluno com altura
+            // infinita, o que quebra LazyColumn e afins. O tamanho real vem do layout.
+            preferredSize = Dimension(1, 1)
             exceptionHandler = WindowExceptionHandler { error ->
                 SwingUtilities.invokeLater { currentOnCrash.value(error) }
             }

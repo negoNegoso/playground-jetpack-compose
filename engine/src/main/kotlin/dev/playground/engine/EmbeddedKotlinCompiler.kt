@@ -46,7 +46,13 @@ class EmbeddedKotlinCompiler(
         val run = workDir.resolve("run-${runCounter++}")
         val srcDir = run.resolve("src").createDirectories()
         val outDir = run.resolve("classes").createDirectories()
-        val files = sources.map { source -> srcDir.resolve(source.name).also { it.writeText(source.content) } }
+        val files = sources.map { source ->
+            srcDir.resolve(source.name).normalize().also { file ->
+                require(file.startsWith(srcDir)) { "Caminho inválido: ${source.name}" }
+                file.parent.createDirectories()
+                file.writeText(source.content)
+            }
+        }
 
         val collector = DiagnosticCollector(srcDir)
         val arguments = K2JVMCompilerArguments().apply {
@@ -88,11 +94,16 @@ class EmbeddedKotlinCompiler(
             diagnostics += Diagnostic(
                 severity = mapped,
                 message = message,
-                file = location?.path?.let { runCatching { Path.of(it).name }.getOrDefault(it) },
+                file = location?.path?.let(::relativeName),
                 line = location?.line?.takeIf { it > 0 },
                 column = location?.column?.takeIf { it > 0 },
             )
         }
+
+        /** Caminho relativo à raiz dos fontes, com "/" (ex.: "telas/Home.kt"). */
+        private fun relativeName(path: String): String = runCatching {
+            srcDir.toRealPath().relativize(Path.of(path).toRealPath()).joinToString("/")
+        }.getOrDefault(Path.of(path).name)
 
         private fun CompilerMessageSeverity.toSeverity(): Severity? = when {
             isError -> Severity.ERROR

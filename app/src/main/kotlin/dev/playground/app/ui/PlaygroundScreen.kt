@@ -1,44 +1,92 @@
 package dev.playground.app.ui
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import dev.playground.app.examples.Example
+import dev.playground.app.presentation.DiagnosticItem
 import dev.playground.app.presentation.PlaygroundUiState
 import dev.playground.app.ui.components.CodeEditor
 import dev.playground.app.ui.components.DiagnosticsPanel
+import dev.playground.app.ui.components.EditorTabsBar
+import dev.playground.app.ui.components.FileTreeActions
+import dev.playground.app.ui.components.FileTreePanel
 import dev.playground.app.ui.components.PreviewPane
 import dev.playground.app.ui.components.StatusBar
+import dev.playground.app.ui.components.TopBar
+
+/** Eventos da tela, agrupados para não passar uma dúzia de lambdas soltos. */
+interface PlaygroundActions : FileTreeActions {
+    fun onExampleSelected(example: Example)
+    fun onTabSelected(path: String)
+    fun onTabClosed(path: String)
+    fun onEditorChange(value: TextFieldValue)
+    fun onDiagnosticClick(item: DiagnosticItem)
+    fun onPreviewCrashed(error: Throwable)
+}
 
 /** Tela principal: sem estado próprio, só desenha [state] e repassa eventos. */
 @Composable
 fun PlaygroundScreen(
     state: PlaygroundUiState,
-    onCodeChange: (String) -> Unit,
-    onPreviewCrashed: (Throwable) -> Unit,
+    examples: List<Example>,
+    actions: PlaygroundActions,
 ) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column {
+            TopBar(state.activeProject, examples, actions::onExampleSelected)
             Row(Modifier.weight(1f)) {
-                Column(Modifier.weight(1f).fillMaxHeight()) {
-                    CodeEditor(state.code, onCodeChange, Modifier.weight(1f))
-                    HorizontalDivider()
-                    DiagnosticsPanel(state.diagnostics, Modifier.fillMaxWidth().height(140.dp))
-                }
+                FileTreePanel(state.tree, state.selectedPath, actions, Modifier.width(270.dp).fillMaxHeight())
                 VerticalDivider()
-                PreviewPane(state.preview, onPreviewCrashed, Modifier.weight(1f))
+                EditorColumn(state, actions, Modifier.weight(1f))
+                VerticalDivider()
+                PreviewPane(
+                    preview = state.compilation.preview,
+                    isCompiling = state.compilation.isCompiling,
+                    onPreviewCrashed = actions::onPreviewCrashed,
+                    modifier = Modifier.weight(1f),
+                )
             }
             HorizontalDivider()
-            StatusBar(state.isCompiling, state.lastCompileMillis)
+            StatusBar(state.compilation.isCompiling, state.compilation.lastCompileMillis)
         }
+    }
+}
+
+@Composable
+private fun EditorColumn(state: PlaygroundUiState, actions: PlaygroundActions, modifier: Modifier) {
+    Column(modifier.fillMaxHeight()) {
+        EditorTabsBar(state.tabs, state.activeTab, actions::onTabSelected, actions::onTabClosed)
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            val value = state.editorValue
+            if (value != null) {
+                // Cada aba tem seu próprio scroll e foco.
+                key(state.activeTab) { CodeEditor(value, actions::onEditorChange, state.navigation) }
+            } else {
+                Text("Selecione um arquivo na árvore ao lado.", Modifier.align(Alignment.Center))
+            }
+        }
+        HorizontalDivider()
+        DiagnosticsPanel(
+            state.compilation.diagnostics,
+            actions::onDiagnosticClick,
+            Modifier.fillMaxWidth().height(140.dp),
+        )
     }
 }

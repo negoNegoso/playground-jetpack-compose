@@ -1,36 +1,123 @@
 package dev.playground.app.ui.components
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.playground.app.editor.KotlinSyntaxHighlighter
+import dev.playground.app.presentation.EditorNavigation
 
-/** Editor de código simples (monoespaçado). Destaque de sintaxe entra no passo 2. */
+private const val INDENT = "    "
+
+/** Editor de código: números de linha, destaque de sintaxe, Tab = 4 espaços e "ir para linha". */
 @Composable
 fun CodeEditor(
-    code: String,
-    onCodeChange: (String) -> Unit,
+    value: TextFieldValue,
+    onValueChange: (TextFieldValue) -> Unit,
+    navigation: EditorNavigation?,
     modifier: Modifier = Modifier,
 ) {
-    val contentColor = LocalContentColor.current
-    BasicTextField(
-        value = code,
-        onValueChange = onCodeChange,
-        textStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 14.sp, color = contentColor),
-        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(12.dp),
+    val highlighter = remember { KotlinSyntaxHighlighter() }
+    val transformation = remember(highlighter) { highlighter.asVisualTransformation() }
+    val scroll = rememberScrollState()
+    val focus = remember { FocusRequester() }
+    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    val textStyle = TextStyle(
+        fontFamily = FontFamily.Monospace,
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
+        color = MaterialTheme.colorScheme.onSurface,
     )
+
+    LaunchedEffect(navigation?.id) {
+        val target = navigation ?: return@LaunchedEffect
+        focus.requestFocus()
+        layout?.let { result ->
+            val line = (target.line - 1).coerceIn(0, result.lineCount - 1)
+            scroll.animateScrollTo((result.getLineTop(line) - 80).toInt().coerceAtLeast(0))
+        }
+    }
+
+    // Sem quebra automática de linha (como numa IDE): a numeração fica sempre alinhada.
+    val lineCount = value.text.count { it == '\n' } + 1
+    val gutterWidth = (lineCount.toString().length.coerceAtLeast(2) * 9 + 24).dp
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val viewportWidth = maxWidth - gutterWidth
+        // Fundo da numeração ocupa a altura toda, mesmo com arquivo curto.
+        Box(Modifier.width(gutterWidth).fillMaxHeight().background(MaterialTheme.colorScheme.surfaceVariant))
+        Row(Modifier.fillMaxSize().verticalScroll(scroll)) {
+            LineNumbers(lineCount, textStyle, Modifier.width(gutterWidth))
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                textStyle = textStyle,
+                visualTransformation = transformation,
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                onTextLayout = { layout = it },
+                modifier = Modifier
+                    .padding(start = 12.dp, top = 8.dp, bottom = 8.dp)
+                    .horizontalScroll(rememberScrollState())
+                    .widthIn(min = viewportWidth - 12.dp)
+                    .focusRequester(focus)
+                    .onTabKey { onValueChange(value.insertIndent()) },
+            )
+        }
+    }
+}
+
+/** Tab insere espaços em vez de trocar o foco. */
+private fun Modifier.onTabKey(action: () -> Unit): Modifier = onPreviewKeyEvent { event ->
+    if (event.key != Key.Tab || event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+    if (!event.isShiftPressed) action()
+    true
+}
+
+@Composable
+private fun LineNumbers(lineCount: Int, textStyle: TextStyle, modifier: Modifier = Modifier) {
+    Text(
+        text = (1..lineCount).joinToString("\n"),
+        style = textStyle.copy(color = MaterialTheme.colorScheme.outline, textAlign = TextAlign.End),
+        modifier = modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+    )
+}
+
+private fun TextFieldValue.insertIndent(): TextFieldValue {
+    val start = selection.min
+    val newText = text.replaceRange(start, selection.max, INDENT)
+    return copy(text = newText, selection = TextRange(start + INDENT.length))
 }

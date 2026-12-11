@@ -9,35 +9,49 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import dev.playground.app.examples.ExampleCatalog
 import dev.playground.app.presentation.PlaygroundViewModel
-import dev.playground.app.presentation.SAMPLE_CODE
+import dev.playground.app.presentation.PreviewPipeline
+import dev.playground.app.presentation.ViewModelActions
 import dev.playground.app.preview.ClassLoaderPreviewLoader
 import dev.playground.app.ui.PlaygroundScreen
+import dev.playground.app.workspace.FileSystemWorkspaceRepository
+import dev.playground.app.workspace.WorkspaceStore
 import dev.playground.engine.EmbeddedKotlinCompiler
+import java.nio.file.Path
 
-fun main() = application {
+/** Pasta dos arquivos do aluno. Pode ser trocada com -Dplayground.workspace=/outro/caminho. */
+private fun workspaceRoot(): Path =
+    System.getProperty("playground.workspace")?.let(Path::of)
+        ?: Path.of(System.getProperty("user.home"), "ComposePlayground")
+
+fun main() {
+    // O preview roda num painel Swing próprio (isolamento). Popups e diálogos precisam
+    // ser janelas reais para aparecer por cima dele.
+    System.setProperty("compose.layers.type", "WINDOW")
+    runPlayground()
+}
+
+private fun runPlayground() = application {
     Window(
         onCloseRequest = ::exitApplication,
         title = "Compose Playground",
-        state = rememberWindowState(width = 1280.dp, height = 800.dp),
+        state = rememberWindowState(width = 1440.dp, height = 860.dp),
     ) {
         val scope = rememberCoroutineScope()
         val viewModel = remember {
             PlaygroundViewModel(
-                initialCode = SAMPLE_CODE,
-                compiler = EmbeddedKotlinCompiler(),
-                previewLoader = ClassLoaderPreviewLoader(),
+                workspace = WorkspaceStore(FileSystemWorkspaceRepository(workspaceRoot()), scope),
+                pipeline = PreviewPipeline(EmbeddedKotlinCompiler(), ClassLoaderPreviewLoader()),
                 scope = scope,
+                defaultExample = ExampleCatalog.default,
             )
         }
+        val actions = remember(viewModel) { ViewModelActions(viewModel) }
         val state by viewModel.state.collectAsState()
 
         MaterialTheme {
-            PlaygroundScreen(
-                state = state,
-                onCodeChange = viewModel::onCodeChange,
-                onPreviewCrashed = viewModel::onPreviewCrashed,
-            )
+            PlaygroundScreen(state = state, examples = ExampleCatalog.all, actions = actions)
         }
     }
 }
