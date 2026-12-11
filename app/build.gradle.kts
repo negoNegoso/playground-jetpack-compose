@@ -15,6 +15,8 @@ dependencies {
     implementation(compose.desktop.currentOs)
     implementation(compose.material3)
     implementation(libs.kotlinx.coroutines.swing)
+    // Bibliotecas disponíveis para o código do aluno (o compilador usa o classpath do app).
+    implementation(libs.navigation.compose)
 
     testImplementation(kotlin("test"))
     testImplementation(libs.kotlinx.coroutines.test)

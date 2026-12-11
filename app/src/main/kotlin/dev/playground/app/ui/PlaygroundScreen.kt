@@ -1,5 +1,6 @@
 package dev.playground.app.ui
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -7,12 +8,12 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
@@ -33,6 +34,8 @@ import dev.playground.app.ui.components.FileTreePanel
 import dev.playground.app.ui.components.PreviewPane
 import dev.playground.app.ui.components.StatusBar
 import dev.playground.app.ui.components.TopBar
+import dev.playground.app.ui.components.common.PanelCard
+import dev.playground.app.ui.theme.AcademicTheme
 
 /** Eventos da tela, agrupados para não passar uma dúzia de lambdas soltos. */
 interface PlaygroundActions : FileTreeActions {
@@ -46,7 +49,10 @@ interface PlaygroundActions : FileTreeActions {
     fun onPasteBlocked()
 }
 
-/** Tela principal: sem estado próprio, só desenha [state] e repassa eventos. */
+/**
+ * Tela principal: sem estado próprio, só desenha [state] e repassa eventos.
+ * Três cards lado a lado (arquivos, editor, preview) sobre o fundo neutro.
+ */
 @Composable
 fun PlaygroundScreen(
     state: PlaygroundUiState,
@@ -54,6 +60,7 @@ fun PlaygroundScreen(
     pasteGuard: PasteGuard,
     actions: PlaygroundActions,
 ) {
+    val spacing = AcademicTheme.spacing
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column {
             TopBar(
@@ -63,29 +70,34 @@ fun PlaygroundScreen(
                 onExampleSelected = actions::onExampleSelected,
                 onExport = actions::onExport,
             )
-            Row(Modifier.weight(1f)) {
-                FileTreePanel(state.tree, state.selectedPath, actions, Modifier.width(270.dp).fillMaxHeight())
-                VerticalDivider()
-                ProvideGuardedClipboard(pasteGuard, actions::onPasteBlocked) {
-                    EditorColumn(state, actions, Modifier.weight(1f))
+            Row(
+                Modifier.weight(1f).padding(spacing.gutter),
+                horizontalArrangement = Arrangement.spacedBy(spacing.gutter),
+            ) {
+                PanelCard(Modifier.width(260.dp).fillMaxHeight()) {
+                    FileTreePanel(state.tree, state.selectedPath, actions)
                 }
-                VerticalDivider()
-                PreviewPane(
-                    preview = state.compilation.preview,
-                    isCompiling = state.compilation.isCompiling,
-                    onPreviewCrashed = actions::onPreviewCrashed,
-                    modifier = Modifier.weight(1f),
-                )
+                PanelCard(Modifier.weight(1f).fillMaxHeight()) {
+                    ProvideGuardedClipboard(pasteGuard, actions::onPasteBlocked) {
+                        EditorColumn(state, actions)
+                    }
+                }
+                PanelCard(Modifier.weight(1f).fillMaxHeight()) {
+                    PreviewPane(
+                        preview = state.compilation.preview,
+                        isCompiling = state.compilation.isCompiling,
+                        onPreviewCrashed = actions::onPreviewCrashed,
+                    )
+                }
             }
-            HorizontalDivider()
             StatusBar(state.compilation.isCompiling, state.compilation.lastCompileMillis, state.notice)
         }
     }
 }
 
 @Composable
-private fun EditorColumn(state: PlaygroundUiState, actions: PlaygroundActions, modifier: Modifier) {
-    Column(modifier.fillMaxHeight()) {
+private fun EditorColumn(state: PlaygroundUiState, actions: PlaygroundActions) {
+    Column(Modifier.fillMaxHeight()) {
         EditorTabsBar(state.tabs, state.activeTab, actions::onTabSelected, actions::onTabClosed)
         Box(Modifier.weight(1f).fillMaxWidth()) {
             val value = state.editorValue
@@ -93,14 +105,19 @@ private fun EditorColumn(state: PlaygroundUiState, actions: PlaygroundActions, m
                 // Cada aba tem seu próprio scroll e foco.
                 key(state.activeTab) { CodeEditor(value, actions::onEditorChange, state.navigation) }
             } else {
-                Text("Selecione um arquivo na árvore ao lado.", Modifier.align(Alignment.Center))
+                Text(
+                    "Selecione um arquivo na árvore ao lado.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = AcademicTheme.colors.textMuted,
+                    modifier = Modifier.align(Alignment.Center),
+                )
             }
         }
-        HorizontalDivider()
+        HorizontalDivider(color = AcademicTheme.colors.cardBorder)
         DiagnosticsPanel(
             state.compilation.diagnostics,
             actions::onDiagnosticClick,
-            Modifier.fillMaxWidth().height(140.dp),
+            Modifier.fillMaxWidth().height(160.dp),
         )
     }
 }

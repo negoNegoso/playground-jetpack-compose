@@ -3,18 +3,25 @@ package dev.playground.app.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
+import dev.playground.app.ui.theme.AcademicTheme
 import dev.playground.app.workspace.WorkspacePaths
 
+/** Abas dos arquivos abertos. A ativa fica em vermelho, com um traço embaixo. */
 @Composable
 fun EditorTabsBar(
     tabs: List<String>,
@@ -23,13 +30,12 @@ fun EditorTabsBar(
     onClose: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(
-        modifier.fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surfaceVariant)
-            .horizontalScroll(rememberScrollState()),
-    ) {
-        val labels = tabLabels(tabs)
-        tabs.forEach { path -> EditorTab(labels.getValue(path), path == activeTab, { onSelect(path) }, { onClose(path) }) }
+    Column(modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().height(44.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp)) {
+            val labels = tabLabels(tabs)
+            tabs.forEach { path -> EditorTab(labels.getValue(path), path == activeTab, { onSelect(path) }, { onClose(path) }) }
+        }
+        HorizontalDivider(color = AcademicTheme.colors.divider)
     }
 }
 
@@ -45,18 +51,27 @@ internal fun tabLabels(tabs: List<String>): Map<String, String> {
 
 @Composable
 private fun EditorTab(label: String, isActive: Boolean, onSelect: () -> Unit, onClose: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    Row(
-        Modifier.background(if (isActive) colors.surface else colors.surfaceVariant)
-            .clickable(onClick = onSelect)
-            .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(label, style = MaterialTheme.typography.labelLarge)
-        Text(
-            "×",
-            style = MaterialTheme.typography.labelLarge,
-            modifier = Modifier.clickable(onClick = onClose).padding(horizontal = 8.dp),
-        )
+    val extra = AcademicTheme.colors
+    val textColor = if (isActive) extra.brand else extra.textMuted
+    Box(Modifier.clickable(onClick = onSelect)) {
+        Row(
+            Modifier.padding(start = 12.dp, end = 4.dp).height(44.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(label, style = MaterialTheme.typography.labelLarge, color = textColor)
+            Text(
+                "×",
+                style = MaterialTheme.typography.labelLarge,
+                color = extra.textMuted,
+                modifier = Modifier.padding(start = 4.dp).clip(MaterialTheme.shapes.extraSmall)
+                    .clickable(onClick = onClose).padding(horizontal = 6.dp, vertical = 2.dp),
+            )
+        }
+        if (isActive) {
+            Box(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 8.dp).height(2.dp)
+                    .background(extra.brand, MaterialTheme.shapes.extraSmall),
+            )
+        }
     }
 }

@@ -1,6 +1,5 @@
 package dev.playground.app
 
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -18,6 +17,7 @@ import dev.playground.app.presentation.PreviewPipeline
 import dev.playground.app.presentation.ViewModelActions
 import dev.playground.app.preview.ClassLoaderPreviewLoader
 import dev.playground.app.ui.PlaygroundScreen
+import dev.playground.app.ui.theme.AcademicTheme
 import dev.playground.app.workspace.FileSystemWorkspaceRepository
 import dev.playground.app.workspace.WorkspaceStore
 import dev.playground.engine.EmbeddedKotlinCompiler
@@ -54,7 +54,7 @@ private fun runPlayground() = application {
         val actions = remember(viewModel) { ViewModelActions(viewModel, AwtSaveLocationPicker(window)) }
         val state by viewModel.state.collectAsState()
 
-        MaterialTheme {
+        AcademicTheme {
             PlaygroundScreen(state = state, examples = ExampleCatalog.all, pasteGuard = pasteGuard, actions = actions)
         }
     }
