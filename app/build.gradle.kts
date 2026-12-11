@@ -37,9 +37,29 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Deb, TargetFormat.Dmg)
             packageName = "ComposePlayground"
-            packageVersion = "0.1.0"
-            // O compilador embutido lê as classes do JDK via jrt.
-            modules("java.compiler", "java.instrument", "jdk.unsupported", "jdk.zipfs")
+            // Versão do instalador: -PappVersion=1.2.3 (o CI usa a tag v1.2.3).
+            packageVersion = providers.gradleProperty("appVersion").getOrElse("1.0.0")
+            description = "Playground offline de Jetpack Compose para aulas e provas"
+            vendor = "Compose Playground"
+
+            windows {
+                // Instala na conta do aluno, sem precisar de administrador.
+                perUserInstall = true
+                menu = true
+                menuGroup = "Compose Playground"
+                shortcut = true
+                upgradeUuid = "6f1d1b8e-3c2a-4a6e-9f0b-2d7c8e5a4b31"
+            }
+            linux {
+                shortcut = true
+                menuGroup = "Development"
+            }
+            macOS {
+                bundleID = "dev.playground.compose"
+            }
+            // java.se: API Java SE completa, para o compilador embutido (que usa
+            // java.management, java.compiler etc.) e para o código dos alunos.
+            modules("java.se", "jdk.unsupported", "jdk.zipfs", "jdk.management")
         }
     }
 }

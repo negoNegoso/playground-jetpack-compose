@@ -49,3 +49,43 @@ Requer JDK 17 ou mais novo para rodar o Gradle; o JDK 21 do projeto é baixado a
 - A regra fica em `ExamModeController` (hoje `AlwaysOnExamMode`); trocar a
   política não exige mudar o resto do app.
 - "Exportar" salva o arquivo aberto, o projeto atual (.zip) ou tudo (.zip).
+
+## Instaladores
+
+O workflow **Instaladores** (`.github/workflows/instaladores.yml`) gera, em
+máquinas do GitHub, um instalador por sistema. O JDK vai embutido, então o
+aluno não precisa instalar Java nem ter internet.
+
+| Sistema | Arquivo |
+|---------|---------|
+| Windows | `ComposePlayground-<versão>-windows.msi` |
+| Linux (Debian/Ubuntu) | `ComposePlayground-<versão>-linux.deb` |
+| macOS Apple Silicon (M1 em diante) | `ComposePlayground-<versão>-macos-apple-silicon.dmg` |
+| macOS Intel | `ComposePlayground-<versão>-macos-intel.dmg` |
+
+Como gerar:
+
+- **Teste rápido:** aba *Actions* > *Instaladores* > *Run workflow*. Os
+  arquivos ficam em *Artifacts* no fim da execução.
+- **Versão para distribuir:** crie uma tag, por exemplo
+  `git tag v1.0.0 && git push origin v1.0.0`. O workflow publica os
+  instaladores numa *Release* com essa versão.
+
+Localmente: `./gradlew :app:packageDistributionForCurrentOS` (gera só o
+instalador do sistema em que você está; o Linux precisa de `fakeroot`).
+
+### Instalando nas máquinas dos alunos
+
+Os instaladores não são assinados, então o sistema avisa na primeira vez:
+
+- **Windows:** o SmartScreen mostra "O Windows protegeu o computador".
+  Clique em *Mais informações* > *Executar assim mesmo*. A instalação é por
+  usuário (não pede administrador) e cria atalho no menu Iniciar e na área
+  de trabalho.
+- **macOS:** arraste o app para *Aplicativos*. Na primeira vez, clique com o
+  botão direito > *Abrir* > *Abrir*. Se aparecer "está danificado", rode
+  `xattr -dr com.apple.quarantine /Applications/ComposePlayground.app`.
+- **Linux:** `sudo apt install ./ComposePlayground-<versão>-linux.deb`.
+  O app fica no menu em *Desenvolvimento*.
+
+Os arquivos dos alunos ficam em `~/ComposePlayground` (pasta pessoal).
