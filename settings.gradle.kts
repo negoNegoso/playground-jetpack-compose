@@ -8,6 +8,11 @@ pluginManagement {
     }
 }
 
+plugins {
+    // Baixa o JDK 21 automaticamente em máquinas que não o têm.
+    id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
+}
+
 dependencyResolutionManagement {
     repositories {
         mavenCentral()
