@@ -12,6 +12,8 @@ kotlin {
 
 dependencies {
     implementation(project(":engine"))
+    implementation(project(":designsystem"))
+    implementation(project(":classroom"))
     implementation(compose.desktop.currentOs)
     implementation(compose.material3)
     implementation(libs.kotlinx.coroutines.swing)

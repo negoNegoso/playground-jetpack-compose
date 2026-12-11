@@ -1,4 +1,4 @@
-package dev.playground.app.ui.components.common
+package dev.playground.designsystem.components
 
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
@@ -12,7 +12,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import dev.playground.app.ui.theme.AcademicTheme
+import dev.playground.designsystem.AcademicTheme
 
 /** Tamanho do botão: padrão (12 dp de canto) ou utilitário, menor (8 dp). */
 enum class ButtonSize { Default, Small }

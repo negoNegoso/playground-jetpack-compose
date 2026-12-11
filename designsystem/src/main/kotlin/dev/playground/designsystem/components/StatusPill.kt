@@ -1,4 +1,4 @@
-package dev.playground.app.ui.components.common
+package dev.playground.designsystem.components
 
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -8,7 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import dev.playground.app.ui.theme.AcademicTheme
+import dev.playground.designsystem.AcademicTheme
 
 /** Tons de status: fundo pouco saturado com texto de alto contraste. */
 enum class PillTone { Brand, Error, Warning, Success, Neutral }

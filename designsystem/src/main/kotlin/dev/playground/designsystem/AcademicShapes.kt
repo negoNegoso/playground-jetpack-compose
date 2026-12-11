@@ -1,4 +1,4 @@
-package dev.playground.app.ui.theme
+package dev.playground.designsystem
 
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Shapes

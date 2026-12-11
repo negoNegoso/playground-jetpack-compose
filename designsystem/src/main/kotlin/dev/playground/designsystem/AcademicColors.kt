@@ -1,4 +1,4 @@
-package dev.playground.app.ui.theme
+package dev.playground.designsystem
 
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.lightColorScheme

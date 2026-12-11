@@ -25,12 +25,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.playground.app.examples.Example
 import dev.playground.app.export.ExportTarget
-import dev.playground.app.ui.components.common.ButtonSize
-import dev.playground.app.ui.components.common.PillTone
-import dev.playground.app.ui.components.common.PrimaryButton
-import dev.playground.app.ui.components.common.SecondaryButton
-import dev.playground.app.ui.components.common.StatusPill
-import dev.playground.app.ui.theme.AcademicTheme
+import dev.playground.designsystem.components.ButtonSize
+import dev.playground.designsystem.components.PillTone
+import dev.playground.designsystem.components.PrimaryButton
+import dev.playground.designsystem.components.SecondaryButton
+import dev.playground.designsystem.components.StatusPill
+import dev.playground.designsystem.AcademicTheme
 
 /** Itens de um menu suspenso simples: rótulo, descrição opcional e ação. */
 data class MenuOption(val title: String, val description: String? = null, val onClick: () -> Unit)

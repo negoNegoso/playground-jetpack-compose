@@ -29,8 +29,11 @@ Feito para aulas e provas.
 |          | `examples`: catálogo de exemplos de aula (todos testados no CI). |
 |          | `preview`: ponto de entrada e carregamento das classes compiladas. |
 |          | `presentation`: `PlaygroundViewModel` e `PreviewPipeline`. |
-|          | `ui`: tela e componentes sem estado próprio (`ui/components/common`: botões, pílulas e cards reutilizáveis). |
-|          | `ui/theme`: design "Academic Excellence" (cores, Hanken Grotesk embutida, cantos e espaçamentos). |
+|          | `ui`: tela e componentes sem estado próprio. |
+|          | `classroom`: liga o playground à aula do professor (`ClassroomController`, status do aluno). |
+| `designsystem` | Design "Academic Excellence" compartilhado pelos dois apps (cores, Hanken Grotesk embutida, botões, pílulas e cards). |
+| `classroom` | Rede local professor/alunos, sem UI: protocolo JSON, descoberta por broadcast UDP, servidor do professor e cliente do aluno. |
+| `teacher` | App **Playground Professor** (Compose Desktop). |
 
 ## Bibliotecas para o código do aluno
 
@@ -97,3 +100,22 @@ Os instaladores não são assinados, então o sistema avisa na primeira vez:
   O app fica no menu em *Desenvolvimento*.
 
 Os arquivos dos alunos ficam em `~/ComposePlayground` (pasta pessoal).
+
+## Playground Professor (rede local, sem internet)
+
+O professor abre o **Playground Professor** e os playgrounds dos alunos na
+mesma rede (cabo ou Wi-Fi) aparecem sozinhos, um card por computador, com o
+estado do código (compila, erros). Quem sai da rede fica em vermelho com o
+horário.
+
+- **Descoberta:** o aluno pergunta em broadcast UDP (porta 47810) e o
+  professor responde; a conexão é TCP (porta 47811). Só a máquina do
+  professor recebe conexões, então os alunos não precisam liberar firewall.
+- **Bolsões de rede:** se a busca não alcançar, o aluno usa "Conectar à
+  aula…" e digita o endereço mostrado na tela do professor.
+- **Identidade:** o nome do computador (sem login).
+- **Aviso:** o professor liga/desliga o "Professor acompanhando" na tela do aluno.
+- **Regra:** se algo da rede falhar, o playground abre e funciona
+  normalmente, com o modo prova ligado.
+
+Para rodar: `./gradlew :teacher:run`.

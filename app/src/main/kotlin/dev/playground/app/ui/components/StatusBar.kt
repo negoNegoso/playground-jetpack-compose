@@ -2,6 +2,8 @@ package dev.playground.app.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -10,13 +12,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import dev.playground.app.ui.components.common.PillTone
-import dev.playground.app.ui.components.common.StatusPill
-import dev.playground.app.ui.theme.AcademicTheme
+import dev.playground.designsystem.components.PillTone
+import dev.playground.designsystem.components.StatusPill
+import dev.playground.designsystem.AcademicTheme
 
-/** Rodapé: estado da compilação e o último aviso (por exemplo, cola bloqueada). */
+/** Rodapé: estado da compilação, o último aviso (por exemplo, cola bloqueada) e, à direita, [trailing]. */
 @Composable
-fun StatusBar(isCompiling: Boolean, lastCompileMillis: Long?, notice: String?, modifier: Modifier = Modifier) {
+fun StatusBar(
+    isCompiling: Boolean,
+    lastCompileMillis: Long?,
+    notice: String?,
+    modifier: Modifier = Modifier,
+    trailing: @Composable RowScope.() -> Unit = {},
+) {
     val (text, tone) = when {
         isCompiling -> "Compilando…" to PillTone.Warning
         lastCompileMillis != null -> "Compilado em $lastCompileMillis ms" to PillTone.Success
@@ -31,5 +39,7 @@ fun StatusBar(isCompiling: Boolean, lastCompileMillis: Long?, notice: String?, m
         if (notice != null) {
             Text(notice, style = MaterialTheme.typography.labelLarge, color = AcademicTheme.colors.brand)
         }
+        Spacer(Modifier.weight(1f))
+        trailing()
     }
 }

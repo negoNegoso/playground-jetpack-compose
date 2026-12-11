@@ -1,0 +1,161 @@
+package dev.playground.classroom.student
+
+import dev.playground.classroom.discovery.TeacherDiscovery
+import dev.playground.classroom.discovery.TeacherEndpoint
+import dev.playground.classroom.protocol.ClassroomProtocol
+import dev.playground.classroom.machine.MachineInfoProvider
+import dev.playground.classroom.protocol.MachineInfo
+import dev.playground.classroom.protocol.StudentMessage
+import dev.playground.classroom.protocol.StudentStatus
+import dev.playground.classroom.protocol.TeacherMessage
+import dev.playground.classroom.transport.JsonLineChannel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.net.InetSocketAddress
+import java.net.Socket
+
+/**
+ * Lado do aluno. Procura o professor, conecta e reconecta sozinho.
+ *
+ * Regra do professor: falhas de rede nunca afetam o playground. Tudo aqui roda
+ * em segundo plano, nenhuma exceção sai deste objeto e, sem professor, o
+ * playground funciona normalmente (com o modo prova ligado).
+ */
+class ClassroomClient(
+    private val discovery: TeacherDiscovery,
+    parentScope: CoroutineScope,
+    private val machine: () -> MachineInfo = MachineInfoProvider::current,
+    private val retryMillis: Long = 3_000,
+    private val connectTimeoutMillis: Int = 3_000,
+    private val keepAliveMillis: Long = ClassroomProtocol.KEEP_ALIVE_MILLIS,
+    private val readTimeoutMillis: Int = ClassroomProtocol.READ_TIMEOUT_MILLIS,
+) {
+    private val scope = CoroutineScope(parentScope.coroutineContext + SupervisorJob(parentScope.coroutineContext[Job]))
+    private val _state = MutableStateFlow<ConnectionState>(ConnectionState.Searching())
+    private val status = MutableStateFlow(StudentStatus())
+    private var loop: Job? = null
+
+    /** Socket bloqueante não responde a cancelamento: fechamos na mão ao trocar de professor. */
+    @Volatile
+    private var activeChannel: JsonLineChannel? = null
+
+    /** Professor escolhido pelo aluno (lista ou endereço digitado). Tem prioridade sobre a descoberta. */
+    @Volatile
+    private var preferred: TeacherEndpoint? = null
+
+    val state: StateFlow<ConnectionState> = _state.asStateFlow()
+
+    fun start() = restart()
+
+    /** O aluno escolheu um professor da lista ou digitou o endereço. */
+    fun connectTo(teacher: TeacherEndpoint) {
+        preferred = teacher
+        restart()
+    }
+
+    fun updateStatus(newStatus: StudentStatus) {
+        status.value = newStatus
+    }
+
+    fun stop() {
+        activeChannel?.close()
+        scope.cancel()
+    }
+
+    private fun restart() {
+        loop?.cancel()
+        activeChannel?.close()
+        loop = scope.launch {
+            while (isActive) {
+                try {
+                    val teacher = preferred ?: findTeacher()
+                    if (teacher != null) {
+                        session(teacher)
+                        preferred = teacher // após uma queda, volta para o mesmo professor
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    _state.value = ConnectionState.Searching(lastError = e.message ?: e::class.simpleName)
+                }
+                delay(retryMillis)
+            }
+        }
+    }
+
+    /** Um professor só: conecta direto. Vários: o aluno escolhe (fica esperando [connectTo]). */
+    private suspend fun findTeacher(): TeacherEndpoint? {
+        if (_state.value !is ConnectionState.ChoosingTeacher) _state.value = ConnectionState.Searching()
+        val teachers = discovery.discover()
+        return when (teachers.size) {
+            0 -> null
+            1 -> teachers.single()
+            else -> {
+                _state.value = ConnectionState.ChoosingTeacher(teachers)
+                null
+            }
+        }
+    }
+
+    private suspend fun session(teacher: TeacherEndpoint) {
+        _state.value = ConnectionState.Connecting(teacher)
+        val channel = withContext(Dispatchers.IO) {
+            val socket = Socket()
+            socket.connect(InetSocketAddress(teacher.host, teacher.port), connectTimeoutMillis)
+            socket.soTimeout = readTimeoutMillis
+            socket.tcpNoDelay = true
+            JsonLineChannel(socket)
+        }
+        activeChannel = channel
+        try {
+            withContext(Dispatchers.IO) { runSession(channel, teacher) }
+        } finally {
+            channel.close()
+            if (activeChannel === channel) activeChannel = null
+            // Cancelada (aluno trocou de professor): a nova tentativa já cuida do estado.
+            if (currentCoroutineContext().isActive) _state.value = ConnectionState.Searching("Conexão com o professor perdida")
+        }
+    }
+
+    private suspend fun runSession(channel: JsonLineChannel, teacher: TeacherEndpoint) = coroutineScope {
+        channel.send(StudentMessage.serializer(), StudentMessage.Hello(ClassroomProtocol.VERSION, machine(), status.value))
+        when (val reply = channel.receive(TeacherMessage.serializer())) {
+            is TeacherMessage.Welcome ->
+                _state.value = ConnectionState.Connected(teacher, reply.teacherName, reply.settings)
+            is TeacherMessage.Rejected -> throw IllegalStateException(reply.reason)
+            else -> throw IllegalStateException("O professor não respondeu")
+        }
+        val senders = launch {
+            launch { status.collect { channel.send(StudentMessage.serializer(), StudentMessage.StatusChanged(it)) } }
+            while (isActive) {
+                delay(keepAliveMillis)
+                channel.send(StudentMessage.serializer(), StudentMessage.KeepAlive)
+            }
+        }
+        try {
+            while (true) {
+                when (val message = channel.receive(TeacherMessage.serializer()) ?: break) {
+                    is TeacherMessage.SettingsChanged -> _state.value =
+                        (_state.value as? ConnectionState.Connected)?.copy(settings = message.settings) ?: _state.value
+                    is TeacherMessage.Rejected -> throw IllegalStateException(message.reason)
+                    TeacherMessage.KeepAlive, is TeacherMessage.Welcome -> Unit
+                }
+            }
+        } finally {
+            senders.cancel()
+        }
+    }
+}

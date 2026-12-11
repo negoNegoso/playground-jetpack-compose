@@ -1,4 +1,4 @@
-package dev.playground.app.ui.components.common
+package dev.playground.designsystem.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -17,7 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import dev.playground.app.ui.theme.AcademicTheme
+import dev.playground.designsystem.AcademicTheme
 
 /**
  * Card do guia (nível 1): fundo branco, borda de 1 dp e cantos de 16 dp.

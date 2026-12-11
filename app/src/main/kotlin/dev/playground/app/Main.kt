@@ -1,5 +1,6 @@
 package dev.playground.app
 
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -8,6 +9,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import dev.playground.app.classroom.ClassroomController
 import dev.playground.app.exam.AlwaysOnExamMode
 import dev.playground.app.exam.PasteGuard
 import dev.playground.app.examples.ExampleCatalog
@@ -17,7 +19,10 @@ import dev.playground.app.presentation.PreviewPipeline
 import dev.playground.app.presentation.ViewModelActions
 import dev.playground.app.preview.ClassLoaderPreviewLoader
 import dev.playground.app.ui.PlaygroundScreen
-import dev.playground.app.ui.theme.AcademicTheme
+import dev.playground.app.ui.components.classroom.ClassroomActions
+import dev.playground.app.ui.components.classroom.ClassroomStatus
+import dev.playground.classroom.discovery.TeacherEndpoint
+import dev.playground.designsystem.AcademicTheme
 import dev.playground.app.workspace.FileSystemWorkspaceRepository
 import dev.playground.app.workspace.WorkspaceStore
 import dev.playground.engine.EmbeddedKotlinCompiler
@@ -53,9 +58,29 @@ private fun runPlayground() = application {
         }
         val actions = remember(viewModel) { ViewModelActions(viewModel, AwtSaveLocationPicker(window)) }
         val state by viewModel.state.collectAsState()
+        // Null se a parte de rede falhar: o playground segue normal, com o modo prova ligado.
+        val classroom = remember(viewModel) { ClassroomController.create(viewModel.state, scope) }
 
         AcademicTheme {
-            PlaygroundScreen(state = state, examples = ExampleCatalog.all, pasteGuard = pasteGuard, actions = actions)
+            PlaygroundScreen(
+                state = state,
+                examples = ExampleCatalog.all,
+                pasteGuard = pasteGuard,
+                actions = actions,
+                statusBarTrailing = { classroom?.let { ClassroomSection(it) } },
+            )
         }
     }
+}
+
+@Composable
+private fun ClassroomSection(controller: ClassroomController) {
+    val state by controller.state.collectAsState()
+    val actions = remember(controller) {
+        object : ClassroomActions {
+            override fun connectTo(address: String) = controller.connectTo(address)
+            override fun connectTo(teacher: TeacherEndpoint) = controller.connectTo(teacher)
+        }
+    }
+    ClassroomStatus(state, actions)
 }

@@ -1,0 +1,63 @@
+package dev.playground.app.classroom
+
+import dev.playground.app.presentation.CompilationUiState
+import dev.playground.app.presentation.PlaygroundUiState
+import dev.playground.app.presentation.PreviewState
+import dev.playground.classroom.protocol.CompileStatus
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class ClassroomControllerTest {
+    @Test
+    fun `rede quebrada nao afeta o playground`() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        var attempts = 0
+        val controller = ClassroomController.create(MutableStateFlow(PlaygroundUiState()), scope) {
+            attempts++
+            throw java.net.SocketException("Network is unreachable")
+        }
+        assertNotNull(controller)
+        while (attempts < 2) delay(50)
+        assertEquals(ClassroomUiState(), controller.state.value) // sem aviso, sem escolha: tela normal
+        assertTrue(scope.coroutineContext[kotlinx.coroutines.Job]!!.isActive)
+        scope.cancel()
+    }
+
+    @Test
+    fun `endereco digitado invalido vira mensagem e nao excecao`() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val controller = ClassroomController.create(MutableStateFlow(PlaygroundUiState()), scope) { emptyList() }!!
+        assertNotNull(controller.connectTo("192.168.0.10:porta"))
+        assertNull(controller.connectTo("127.0.0.1:1"))
+        scope.cancel()
+    }
+
+    @Test
+    fun `status do aluno resume a compilacao`() {
+        val withErrors = PlaygroundUiState(
+            activeTab = "contador/Main.kt",
+            activeProject = "contador",
+            compilation = CompilationUiState(preview = PreviewState.CompileError(errorCount = 4)),
+        )
+        val status = StudentStatusMapper.from(withErrors)
+        assertEquals(CompileStatus.Errors, status.compile)
+        assertEquals(4, status.errorCount)
+        assertEquals("contador", status.project)
+
+        assertEquals(CompileStatus.Idle, StudentStatusMapper.from(PlaygroundUiState()).compile)
+        assertEquals(
+            CompileStatus.Compiling,
+            StudentStatusMapper.from(withErrors.copy(compilation = CompilationUiState(isCompiling = true))).compile,
+        )
+    }
+}
