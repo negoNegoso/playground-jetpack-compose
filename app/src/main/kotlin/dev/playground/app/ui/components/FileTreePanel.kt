@@ -27,10 +27,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import dev.playground.app.ui.components.common.ButtonSize
-import dev.playground.app.ui.components.common.PanelHeader
-import dev.playground.app.ui.components.common.SecondaryButton
-import dev.playground.app.ui.theme.AcademicTheme
+import dev.playground.designsystem.components.ButtonSize
+import dev.playground.designsystem.components.PanelHeader
+import dev.playground.designsystem.components.SecondaryButton
+import dev.playground.designsystem.AcademicTheme
 import dev.playground.app.workspace.TreeRow
 
 /** Ações da árvore. Cada função devolve mensagem de erro ou null em caso de sucesso. */

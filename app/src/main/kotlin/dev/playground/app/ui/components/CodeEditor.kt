@@ -40,7 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.playground.app.editor.KotlinSyntaxHighlighter
 import dev.playground.app.presentation.EditorNavigation
-import dev.playground.app.ui.theme.AcademicTheme
+import dev.playground.designsystem.AcademicTheme
 
 private const val INDENT = "    "
 

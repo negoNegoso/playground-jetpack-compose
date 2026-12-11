@@ -1,0 +1,57 @@
+package dev.playground.app.ui.components.classroom
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import dev.playground.app.classroom.ClassroomUiState
+import dev.playground.classroom.discovery.TeacherEndpoint
+import dev.playground.designsystem.AcademicTheme
+import dev.playground.designsystem.components.ButtonSize
+import dev.playground.designsystem.components.PillTone
+import dev.playground.designsystem.components.PrimaryButton
+import dev.playground.designsystem.components.SecondaryButton
+import dev.playground.designsystem.components.StatusPill
+
+/** Eventos da parte de aula, para não espalhar lambdas pela tela. */
+interface ClassroomActions {
+    /** Devolve a mensagem de erro, ou null quando aceitou o endereço. */
+    fun connectTo(address: String): String?
+    fun connectTo(teacher: TeacherEndpoint)
+}
+
+/** Rodapé da aula: aviso de monitoramento, escolha de professor e conexão manual. */
+@Composable
+fun ClassroomStatus(state: ClassroomUiState, actions: ClassroomActions, modifier: Modifier = Modifier) {
+    var dialogOpen by remember { mutableStateOf(false) }
+    Row(
+        modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(AcademicTheme.spacing.stackSm),
+    ) {
+        if (state.showMonitoringNotice) StatusPill("Professor acompanhando", PillTone.Brand)
+        if (state.teachersToChoose.isNotEmpty()) {
+            PrimaryButton(onClick = { dialogOpen = true }, size = ButtonSize.Small) {
+                Text("Escolher a aula", style = MaterialTheme.typography.labelMedium)
+            }
+        }
+        SecondaryButton(onClick = { dialogOpen = true }, size = ButtonSize.Small) {
+            Text("Conectar à aula…", style = MaterialTheme.typography.labelMedium)
+        }
+    }
+    if (dialogOpen) {
+        ConnectToClassDialog(
+            teachers = state.teachersToChoose,
+            onChooseTeacher = { actions.connectTo(it); dialogOpen = false },
+            onConnectAddress = actions::connectTo,
+            onDismiss = { dialogOpen = false },
+        )
+    }
+}

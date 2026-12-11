@@ -1,24 +1,33 @@
 name: Instaladores
 
-# Gera os instaladores de Windows (.msi), Linux (.deb) e macOS (.dmg).
+# Gera os instaladores de Windows (.msi), Linux (.deb) e macOS (.dmg) dos dois apps:
+# Compose Playground (aluno) e Playground Professor.
+#
+# Os arquivos têm nome fixo (sem versão), então os links não mudam:
+# - Produção: criar uma tag "v1.2.3" publica uma Release. O link
+#   .../releases/latest/download/<arquivo> sempre baixa a última versão.
+# - Pull request: cada push publica a pre-release "pr-<número>" com links
+#   diretos (comentados no PR). Ela é apagada quando o PR fecha.
 # - Manual: aba Actions > Instaladores > Run workflow (arquivos ficam em "Artifacts").
-# - Release: criar uma tag "v1.2.3" publica os instaladores numa Release do GitHub.
 on:
   workflow_dispatch:
   push:
     tags: ["v*"]
-  # Confere que os instaladores continuam saindo quando o empacotamento muda.
   pull_request:
-    paths:
-      - "app/build.gradle.kts"
-      - "gradle/**"
-      - ".github/workflows/instaladores.yml"
+    types: [opened, synchronize, reopened, closed]
 
 permissions:
   contents: write
+  pull-requests: write
+
+# Um push novo no PR cancela a versão de teste anterior, que ficou velha.
+concurrency:
+  group: instaladores-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
+    if: github.event.action != 'closed'
     strategy:
       fail-fast: false
       matrix:
@@ -40,42 +49,134 @@ jobs:
           java-version: 21
       - uses: gradle/actions/setup-gradle@v4
 
+      # Tag v1.2.3 -> 1.2.3. PR -> 1.0.<execução> (versão de teste). Manual -> 1.0.0.
+      # MSI e DMG exigem números (x.y.z), então a versão de teste não leva texto.
       - name: Versão
         id: versao
         shell: bash
         run: |
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then echo "valor=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"; else echo "valor=1.0.0" >> "$GITHUB_OUTPUT"; fi
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            echo "valor=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          elif [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
+            echo "valor=1.0.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+          else
+            echo "valor=1.0.0" >> "$GITHUB_OUTPUT"
+          fi
 
-      - name: Gerar instalador
+      - name: Gerar instaladores
         shell: bash   # no PowerShell, "-PappVersion=1.0.0" vira "-PappVersion=1"
-        run: ./gradlew :app:packageDistributionForCurrentOS -PappVersion=${{ steps.versao.outputs.valor }} --console=plain
+        run: >
+          ./gradlew :app:packageDistributionForCurrentOS :teacher:packageDistributionForCurrentOS
+          -PappVersion=${{ steps.versao.outputs.valor }} --console=plain
 
-      - name: Renomear com o sistema
+      - name: Nome fixo por app e sistema
         shell: bash
         run: |
           mkdir -p saida
-          for f in app/build/compose/binaries/main/*/*.{msi,deb,dmg}; do
-            [ -e "$f" ] || continue
-            ext="${f##*.}"
-            cp "$f" "saida/ComposePlayground-${{ steps.versao.outputs.valor }}-${{ matrix.nome }}.$ext"
-          done
+          copiar() { # $1 = módulo, $2 = nome do app
+            for f in "$1"/build/compose/binaries/main/*/*.{msi,deb,dmg}; do
+              [ -e "$f" ] || continue
+              cp "$f" "saida/$2-${{ matrix.nome }}.${f##*.}"
+            done
+          }
+          copiar app ComposePlayground
+          copiar teacher PlaygroundProfessor
           ls -l saida
+          [ "$(ls saida | wc -l)" -eq 2 ] || { echo "Esperava 2 instaladores"; exit 1; }
 
       - uses: actions/upload-artifact@v4
         with:
-          name: instalador-${{ matrix.nome }}
+          name: instaladores-${{ matrix.nome }}
           path: saida/*
           if-no-files-found: error
+          retention-days: ${{ github.event_name == 'pull_request' && 3 || 30 }}
+
+  # Versão de teste do PR: pre-release "pr-<número>" com links diretos.
+  versao-de-teste:
+    if: github.event_name == 'pull_request' && github.event.action != 'closed' && github.event.pull_request.head.repo.full_name == github.repository
+    needs: build
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: pr-${{ github.event.pull_request.number }}
+      PR: ${{ github.event.pull_request.number }}
+      SHA: ${{ github.event.pull_request.head.sha }}
+      VERSAO: 1.0.${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+      - uses: actions/download-artifact@v4
+        with:
+          path: saida
+          merge-multiple: true
+
+      - name: Manifesto da atualização automática
+        run: python3 .github/scripts/manifesto.py "$VERSAO" saida
+
+      - name: Publicar pre-release do PR
+        run: |
+          # Recria do zero: a tag passa a apontar para o commit novo.
+          gh release delete "$TAG" --cleanup-tag --yes 2>/dev/null || true
+          gh release create "$TAG" saida/* \
+            --prerelease \
+            --target "$SHA" \
+            --title "Versão de teste do PR #$PR ($VERSAO)" \
+            --notes "Instaladores gerados a partir do commit ${SHA:0:7}. Esta pre-release é apagada quando o PR fecha."
+
+      - name: Comentar links no PR
+        run: |
+          base="https://github.com/$GH_REPO/releases/download/$TAG"
+          linha() { echo "| $1 | [ComposePlayground-$2.$3]($base/ComposePlayground-$2.$3) | [PlaygroundProfessor-$2.$3]($base/PlaygroundProfessor-$2.$3) |"; }
+          {
+            echo "<!-- versao-de-teste -->"
+            echo "### Versão de teste $VERSAO (commit ${SHA:0:7})"
+            echo
+            echo "| Sistema | Aluno | Professor |"
+            echo "|---|---|---|"
+            linha "Windows" windows msi
+            linha "Linux" linux deb
+            linha "macOS Apple Silicon" macos-apple-silicon dmg
+            linha "macOS Intel" macos-intel dmg
+            echo
+            echo "Os links são sempre os mesmos neste PR e baixam a versão do último push."
+            echo "Os instaladores não são assinados: no Windows clique em \"Mais informações > Executar assim mesmo\"; no Mac, botão direito > Abrir."
+          } > comentario.md
+          id=$(gh api "repos/$GH_REPO/issues/$PR/comments" --paginate \
+            --jq '[.[] | select(.user.type == "Bot" and (.body | contains("<!-- versao-de-teste -->")))][0].id // empty')
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$GH_REPO/issues/comments/$id" -F body=@comentario.md > /dev/null
+          else
+            gh api "repos/$GH_REPO/issues/$PR/comments" -F body=@comentario.md > /dev/null
+          fi
+
+  # PR fechado (merge ou não): apaga a versão de teste.
+  limpar-versao-de-teste:
+    if: github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - run: gh release delete "pr-${{ github.event.pull_request.number }}" --cleanup-tag --yes || true
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: build
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
       - uses: actions/download-artifact@v4
         with:
           path: saida
           merge-multiple: true
+      # Os apps instalados procuram releases/latest/download/atualizacao.json.
+      - name: Manifesto da atualização automática
+        run: python3 .github/scripts/manifesto.py "${GITHUB_REF_NAME#v}" saida
       - uses: softprops/action-gh-release@v2
         with:
           files: saida/*
+          make_latest: true

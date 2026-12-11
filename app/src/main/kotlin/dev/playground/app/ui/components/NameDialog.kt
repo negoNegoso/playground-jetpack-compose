@@ -30,16 +30,16 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindow
 import androidx.compose.ui.window.rememberDialogState
-import dev.playground.app.ui.components.common.PrimaryButton
-import dev.playground.app.ui.components.common.SecondaryButton
-import dev.playground.app.ui.theme.AcademicTheme
+import dev.playground.designsystem.components.PrimaryButton
+import dev.playground.designsystem.components.SecondaryButton
+import dev.playground.designsystem.AcademicTheme
 
 /**
  * Janela de diálogo nativa. Usamos janelas reais (e não diálogos desenhados na
  * tela) porque o preview é um painel Swing que ficaria por cima deles.
  */
 @Composable
-private fun PlaygroundDialog(
+internal fun PlaygroundDialog(
     title: String,
     onDismiss: () -> Unit,
     height: Int = 200,
@@ -67,7 +67,7 @@ private fun PlaygroundDialog(
 }
 
 @Composable
-private fun DialogButtons(confirmLabel: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+internal fun DialogButtons(confirmLabel: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(AcademicTheme.spacing.stackSm, Alignment.End)) {
         SecondaryButton(onClick = onDismiss) { Text("Cancelar", style = MaterialTheme.typography.labelLarge) }
         PrimaryButton(onClick = onConfirm) { Text(confirmLabel, style = MaterialTheme.typography.labelLarge) }
@@ -121,7 +121,7 @@ fun ConfirmDialog(
 
 /** Campo do guia: fundo cinza claro, sem borda, cantos de 12 dp. */
 @Composable
-private fun FilledField(
+internal fun FilledField(
     value: TextFieldValue,
     onValueChange: (TextFieldValue) -> Unit,
     error: String?,

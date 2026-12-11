@@ -1,0 +1,31 @@
+package dev.playground.classroom.protocol
+
+import kotlinx.serialization.json.Json
+
+/** Constantes compartilhadas entre o app do professor e o playground do aluno. */
+object ClassroomProtocol {
+    const val SERVICE = "compose-playground-classroom"
+
+    /** Sobe quando uma mudança quebra a compatibilidade entre versões dos apps. */
+    const val VERSION = 1
+
+    /** Porta UDP em que o professor escuta as perguntas de descoberta. */
+    const val DISCOVERY_PORT = 47810
+
+    /** Porta TCP das conexões dos alunos. */
+    const val TCP_PORT = 47811
+
+    const val KEEP_ALIVE_MILLIS = 5_000L
+
+    /** Sem nenhuma mensagem por esse tempo, a conexão é considerada perdida. */
+    const val READ_TIMEOUT_MILLIS = 15_000
+
+    /** Limite de uma mensagem, para um cliente malformado não esgotar a memória. */
+    const val MAX_MESSAGE_CHARS = 1_000_000
+
+    val json: Json = Json {
+        classDiscriminator = "type"
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+    }
+}

@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -34,8 +35,8 @@ import dev.playground.app.ui.components.FileTreePanel
 import dev.playground.app.ui.components.PreviewPane
 import dev.playground.app.ui.components.StatusBar
 import dev.playground.app.ui.components.TopBar
-import dev.playground.app.ui.components.common.PanelCard
-import dev.playground.app.ui.theme.AcademicTheme
+import dev.playground.designsystem.components.PanelCard
+import dev.playground.designsystem.AcademicTheme
 
 /** Eventos da tela, agrupados para não passar uma dúzia de lambdas soltos. */
 interface PlaygroundActions : FileTreeActions {
@@ -59,6 +60,8 @@ fun PlaygroundScreen(
     examples: List<Example>,
     pasteGuard: PasteGuard,
     actions: PlaygroundActions,
+    /** Área à direita do rodapé (ex.: status da aula). */
+    statusBarTrailing: @Composable RowScope.() -> Unit = {},
 ) {
     val spacing = AcademicTheme.spacing
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -90,7 +93,12 @@ fun PlaygroundScreen(
                     )
                 }
             }
-            StatusBar(state.compilation.isCompiling, state.compilation.lastCompileMillis, state.notice)
+            StatusBar(
+                state.compilation.isCompiling,
+                state.compilation.lastCompileMillis,
+                state.notice,
+                trailing = statusBarTrailing,
+            )
         }
     }
 }

@@ -18,7 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
-import dev.playground.app.ui.theme.AcademicTheme
+import dev.playground.designsystem.AcademicTheme
 import dev.playground.app.workspace.WorkspacePaths
 
 /** Abas dos arquivos abertos. A ativa fica em vermelho, com um traço embaixo. */

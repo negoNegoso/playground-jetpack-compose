@@ -19,10 +19,10 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.playground.app.presentation.DiagnosticItem
-import dev.playground.app.ui.components.common.PanelHeader
-import dev.playground.app.ui.components.common.PillTone
-import dev.playground.app.ui.components.common.StatusPill
-import dev.playground.app.ui.theme.AcademicTheme
+import dev.playground.designsystem.components.PanelHeader
+import dev.playground.designsystem.components.PillTone
+import dev.playground.designsystem.components.StatusPill
+import dev.playground.designsystem.AcademicTheme
 import dev.playground.engine.Severity
 
 /** Lista de erros e avisos. Clicar num item leva ao arquivo e à linha. */

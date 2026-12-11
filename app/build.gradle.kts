@@ -12,6 +12,9 @@ kotlin {
 
 dependencies {
     implementation(project(":engine"))
+    implementation(project(":designsystem"))
+    implementation(project(":classroom"))
+    implementation(project(":updater"))
     implementation(compose.desktop.currentOs)
     implementation(compose.material3)
     implementation(libs.kotlinx.coroutines.swing)
@@ -30,6 +33,10 @@ tasks.test {
 
 compose.desktop {
     application {
+        // Versão do instalador: -PappVersion=1.2.3 (o CI usa a tag v1.2.3). Vai também para o app
+        // (-Dplayground.version) para a atualização automática saber de onde parte.
+        val appVersion = providers.gradleProperty("appVersion").orNull
+        appVersion?.let { jvmArgs += "-Dplayground.version=$it" }
         mainClass = "dev.playground.app.MainKt"
         System.getProperty("playground.workspace")?.let { jvmArgs += "-Dplayground.workspace=$it" }
         // Roda e empacota com o JDK 21 do toolchain, mesmo que o Gradle rode em outro JDK.
@@ -39,8 +46,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Deb, TargetFormat.Dmg)
             packageName = "ComposePlayground"
-            // Versão do instalador: -PappVersion=1.2.3 (o CI usa a tag v1.2.3).
-            packageVersion = providers.gradleProperty("appVersion").getOrElse("1.0.0")
+            packageVersion = appVersion ?: "1.0.0"
             description = "Playground offline de Jetpack Compose para aulas e provas"
             vendor = "Compose Playground"
 

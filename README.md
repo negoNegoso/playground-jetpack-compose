@@ -29,8 +29,12 @@ Feito para aulas e provas.
 |          | `examples`: catálogo de exemplos de aula (todos testados no CI). |
 |          | `preview`: ponto de entrada e carregamento das classes compiladas. |
 |          | `presentation`: `PlaygroundViewModel` e `PreviewPipeline`. |
-|          | `ui`: tela e componentes sem estado próprio (`ui/components/common`: botões, pílulas e cards reutilizáveis). |
-|          | `ui/theme`: design "Academic Excellence" (cores, Hanken Grotesk embutida, cantos e espaçamentos). |
+|          | `ui`: tela e componentes sem estado próprio. |
+|          | `classroom`: liga o playground à aula do professor (`ClassroomController`, status do aluno). |
+| `designsystem` | Design "Academic Excellence" compartilhado pelos dois apps (cores, Hanken Grotesk embutida, botões, pílulas e cards). |
+| `classroom` | Rede local professor/alunos, sem UI: protocolo JSON, descoberta por broadcast UDP, servidor do professor e cliente do aluno. |
+| `updater` | Atualização automática sem UI: versão, `atualizacao.json` com SHA-256, download conferido e instalador por sistema. |
+| `teacher` | App **Playground Professor** (Compose Desktop). |
 
 ## Bibliotecas para o código do aluno
 
@@ -61,25 +65,36 @@ Requer JDK 17 ou mais novo para rodar o Gradle; o JDK 21 do projeto é baixado a
 ## Instaladores
 
 O workflow **Instaladores** (`.github/workflows/instaladores.yml`) gera, em
-máquinas do GitHub, um instalador por sistema. O JDK vai embutido, então o
-aluno não precisa instalar Java nem ter internet.
+máquinas do GitHub, um instalador por sistema para cada app: o
+**Compose Playground** (alunos) e o **Playground Professor**. O JDK vai
+embutido, então ninguém precisa instalar Java nem ter internet.
 
-| Sistema | Arquivo |
-|---------|---------|
-| Windows | `ComposePlayground-<versão>-windows.msi` |
-| Linux (Debian/Ubuntu) | `ComposePlayground-<versão>-linux.deb` |
-| macOS Apple Silicon (M1 em diante) | `ComposePlayground-<versão>-macos-apple-silicon.dmg` |
-| macOS Intel | `ComposePlayground-<versão>-macos-intel.dmg` |
+### Baixar a última versão
 
-Como gerar:
+Os arquivos têm nome fixo, então estes links sempre baixam a última release
+(é preciso estar logado no GitHub com acesso ao repositório):
 
-- **Teste rápido:** aba *Actions* > *Instaladores* > *Run workflow*. Os
-  arquivos ficam em *Artifacts* no fim da execução.
+| Sistema | Aluno | Professor |
+|---------|-------|-----------|
+| Windows | [ComposePlayground-windows.msi](https://github.com/negoNegoso/playground-jetpack-compose/releases/latest/download/ComposePlayground-windows.msi) | [PlaygroundProfessor-windows.msi](https://github.com/negoNegoso/playground-jetpack-compose/releases/latest/download/PlaygroundProfessor-windows.msi) |
+| Linux (Debian/Ubuntu) | [ComposePlayground-linux.deb](https://github.com/negoNegoso/playground-jetpack-compose/releases/latest/download/ComposePlayground-linux.deb) | [PlaygroundProfessor-linux.deb](https://github.com/negoNegoso/playground-jetpack-compose/releases/latest/download/PlaygroundProfessor-linux.deb) |
+| macOS Apple Silicon (M1 em diante) | [ComposePlayground-macos-apple-silicon.dmg](https://github.com/negoNegoso/playground-jetpack-compose/releases/latest/download/ComposePlayground-macos-apple-silicon.dmg) | [PlaygroundProfessor-macos-apple-silicon.dmg](https://github.com/negoNegoso/playground-jetpack-compose/releases/latest/download/PlaygroundProfessor-macos-apple-silicon.dmg) |
+| macOS Intel | [ComposePlayground-macos-intel.dmg](https://github.com/negoNegoso/playground-jetpack-compose/releases/latest/download/ComposePlayground-macos-intel.dmg) | [PlaygroundProfessor-macos-intel.dmg](https://github.com/negoNegoso/playground-jetpack-compose/releases/latest/download/PlaygroundProfessor-macos-intel.dmg) |
+
+### Como gerar
+
 - **Versão para distribuir:** crie uma tag, por exemplo
   `git tag v1.0.0 && git push origin v1.0.0`. O workflow publica os
-  instaladores numa *Release* com essa versão.
+  instaladores numa *Release* com essa versão, e os links acima passam a
+  apontar para ela.
+- **Versão de teste em PR:** a cada push num pull request, o workflow publica
+  a pre-release `pr-<número>` (versão `1.0.<execução>`) e comenta no PR os
+  links diretos. Os links não mudam entre pushes e a pre-release é apagada
+  quando o PR fecha.
+- **Teste rápido:** aba *Actions* > *Instaladores* > *Run workflow*. Os
+  arquivos ficam em *Artifacts* no fim da execução.
 
-Localmente: `./gradlew :app:packageDistributionForCurrentOS` (gera só o
+Localmente: `./gradlew :app:packageDistributionForCurrentOS` (ou `:teacher:`; gera só o
 instalador do sistema em que você está; o Linux precisa de `fakeroot`).
 
 ### Instalando nas máquinas dos alunos
@@ -97,3 +112,39 @@ Os instaladores não são assinados, então o sistema avisa na primeira vez:
   O app fica no menu em *Desenvolvimento*.
 
 Os arquivos dos alunos ficam em `~/ComposePlayground` (pasta pessoal).
+
+## Playground Professor (rede local, sem internet)
+
+O professor abre o **Playground Professor** e os playgrounds dos alunos na
+mesma rede (cabo ou Wi-Fi) aparecem sozinhos, um card por computador, com o
+estado do código (compila, erros). Quem sai da rede fica em vermelho com o
+horário.
+
+- **Descoberta:** o aluno pergunta em broadcast UDP (porta 47810) e o
+  professor responde; a conexão é TCP (porta 47811). Só a máquina do
+  professor recebe conexões, então os alunos não precisam liberar firewall.
+- **Bolsões de rede:** se a busca não alcançar, o aluno usa "Conectar à
+  aula…" e digita o endereço mostrado na tela do professor.
+- **Identidade:** o nome do computador (sem login).
+- **Aviso:** o professor liga/desliga o "Professor acompanhando" na tela do aluno.
+- **Regra:** se algo da rede falhar, o playground abre e funciona
+  normalmente, com o modo prova ligado.
+
+Para rodar: `./gradlew :teacher:run`.
+
+## Atualização automática
+
+Cada release publica `atualizacao.json` (versão + SHA-256 de cada
+instalador). Os apps só instalam um arquivo cujo hash confere.
+
+- **Com internet:** os dois apps procuram `releases/latest/download/atualizacao.json`
+  ao abrir (e a cada 6 h). As pre-releases de PR não contam.
+- **Sem internet (aula):** o professor clica em *Baixar da internet* em casa
+  (ou *Importar pasta…* com os arquivos da release) e leva os instaladores no
+  Playground Professor. Na aula, cada playground mais antigo que se conecta
+  baixa a versão nova da máquina do professor (HTTP, porta 47812).
+- **Instalação:** o aviso "Versão X pronta" aparece no rodapé; *Atualizar e
+  reiniciar* instala na hora, ou a instalação acontece ao fechar o app.
+  Windows (MSI por usuário) e macOS (troca do `.app`) são automáticos; no
+  Linux o `.deb` pede administrador, então o app mostra o comando.
+- Rodando pelo Gradle (sem `-PappVersion`) a atualização fica desligada.
