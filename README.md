@@ -29,7 +29,8 @@ Feito para aulas e provas.
 |          | `examples`: catálogo de exemplos de aula (todos testados no CI). |
 |          | `preview`: ponto de entrada e carregamento das classes compiladas. |
 |          | `presentation`: `PlaygroundViewModel` e `PreviewPipeline`. |
-|          | `ui`: tela e componentes sem estado próprio. |
+|          | `ui`: tela e componentes sem estado próprio (`ui/components/common`: botões, pílulas e cards reutilizáveis). |
+|          | `ui/theme`: design "Academic Excellence" (cores, Hanken Grotesk embutida, cantos e espaçamentos). |
 
 ## Rodando
 

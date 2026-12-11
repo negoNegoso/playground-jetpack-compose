@@ -1,17 +1,22 @@
 package dev.playground.app.ui.components
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.playground.app.presentation.PreviewState
+import dev.playground.app.ui.components.common.PanelHeader
+import dev.playground.app.ui.components.common.PillTone
+import dev.playground.app.ui.components.common.StatusPill
+import dev.playground.app.ui.theme.AcademicTheme
 
 /** Mostra o composable do aluno ou o motivo de não haver preview. */
 @Composable
@@ -21,22 +26,41 @@ fun PreviewPane(
     onPreviewCrashed: (Throwable) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-        when (preview) {
-            is PreviewState.Ready -> key(preview.version) {
-                IsolatedPreviewHost(content = preview.content, onCrash = onPreviewCrashed)
+    Column(modifier.fillMaxSize()) {
+        PanelHeader("Preview") { PreviewStatus(preview, isCompiling) }
+        // Margem interna: o preview é um painel nativo e não respeitaria os cantos arredondados do card.
+        Box(Modifier.weight(1f).padding(AcademicTheme.spacing.stackSm)) {
+            when (preview) {
+                is PreviewState.Ready -> key(preview.version) {
+                    IsolatedPreviewHost(content = preview.content, onCrash = onPreviewCrashed)
+                }
+                PreviewState.Idle -> Placeholder(if (isCompiling) "Compilando…" else "Abra um arquivo .kt para ver o preview.")
+                PreviewState.MissingEntry -> Placeholder("Crie a função de entrada do preview:\n\n@Composable\nfun App() { ... }")
+                is PreviewState.CompileError -> Placeholder("O código tem ${preview.errorCount} erro(s).\nVeja o painel Problemas.")
+                is PreviewState.RuntimeError -> Placeholder("O preview quebrou ao executar:\n${preview.message}")
             }
-            PreviewState.Idle -> Placeholder(if (isCompiling) "Compilando…" else "Abra um arquivo .kt para ver o preview.")
-            PreviewState.MissingEntry -> Placeholder("Crie a função de entrada do preview:\n\n@Composable\nfun App() { ... }")
-            is PreviewState.CompileError -> Placeholder("O código tem ${preview.errorCount} erro(s). Veja o painel abaixo.")
-            is PreviewState.RuntimeError -> Placeholder("O preview quebrou ao executar:\n${preview.message}")
         }
     }
 }
 
 @Composable
+private fun PreviewStatus(preview: PreviewState, isCompiling: Boolean) {
+    when {
+        isCompiling -> StatusPill("Compilando", PillTone.Warning)
+        preview is PreviewState.Ready -> StatusPill("Ao vivo", PillTone.Success)
+        preview is PreviewState.CompileError || preview is PreviewState.RuntimeError -> StatusPill("Com erro", PillTone.Error)
+        else -> StatusPill("Parado", PillTone.Neutral)
+    }
+}
+
+@Composable
 private fun Placeholder(text: String) {
-    Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-        Text(text, style = MaterialTheme.typography.bodyLarge)
+    Box(Modifier.fillMaxSize().padding(AcademicTheme.spacing.stackLg), contentAlignment = Alignment.Center) {
+        Text(
+            text,
+            style = MaterialTheme.typography.bodyLarge,
+            color = AcademicTheme.colors.textMuted,
+            textAlign = TextAlign.Center,
+        )
     }
 }

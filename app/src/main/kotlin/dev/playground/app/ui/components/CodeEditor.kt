@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -41,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.playground.app.editor.KotlinSyntaxHighlighter
 import dev.playground.app.presentation.EditorNavigation
+import dev.playground.app.ui.theme.AcademicTheme
 
 private const val INDENT = "    "
 
@@ -61,7 +61,7 @@ fun CodeEditor(
         fontFamily = FontFamily.Monospace,
         fontSize = 14.sp,
         lineHeight = 20.sp,
-        color = MaterialTheme.colorScheme.onSurface,
+        color = AcademicTheme.colors.text,
     )
 
     LaunchedEffect(navigation?.id) {
@@ -79,7 +79,7 @@ fun CodeEditor(
     BoxWithConstraints(modifier.fillMaxSize()) {
         val viewportWidth = maxWidth - gutterWidth
         // Fundo da numeração ocupa a altura toda, mesmo com arquivo curto.
-        Box(Modifier.width(gutterWidth).fillMaxHeight().background(MaterialTheme.colorScheme.surfaceVariant))
+        Box(Modifier.width(gutterWidth).fillMaxHeight().background(AcademicTheme.colors.inputBackground))
         Row(Modifier.fillMaxSize().verticalScroll(scroll)) {
             LineNumbers(lineCount, textStyle, Modifier.width(gutterWidth))
             BasicTextField(
@@ -87,7 +87,7 @@ fun CodeEditor(
                 onValueChange = onValueChange,
                 textStyle = textStyle,
                 visualTransformation = transformation,
-                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                cursorBrush = SolidColor(AcademicTheme.colors.brand),
                 onTextLayout = { layout = it },
                 modifier = Modifier
                     .padding(start = 12.dp, top = 8.dp, bottom = 8.dp)
@@ -111,7 +111,7 @@ private fun Modifier.onTabKey(action: () -> Unit): Modifier = onPreviewKeyEvent 
 private fun LineNumbers(lineCount: Int, textStyle: TextStyle, modifier: Modifier = Modifier) {
     Text(
         text = (1..lineCount).joinToString("\n"),
-        style = textStyle.copy(color = MaterialTheme.colorScheme.outline, textAlign = TextAlign.End),
+        style = textStyle.copy(color = AcademicTheme.colors.textMuted.copy(alpha = 0.7f), textAlign = TextAlign.End),
         modifier = modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
     )
 }

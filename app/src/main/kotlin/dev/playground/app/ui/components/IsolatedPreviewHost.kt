@@ -29,7 +29,6 @@ fun IsolatedPreviewHost(
     modifier: Modifier = Modifier,
 ) {
     val currentOnCrash = rememberUpdatedState(onCrash)
-    val colorScheme = MaterialTheme.colorScheme
     val panel = remember {
         ComposePanel().apply {
             // Tamanho fixo: sem isso o SwingPanel mede o conteúdo do aluno com altura
@@ -39,7 +38,9 @@ fun IsolatedPreviewHost(
                 SwingUtilities.invokeLater { currentOnCrash.value(error) }
             }
             setContent {
-                MaterialTheme(colorScheme = colorScheme) {
+                // Tema Material padrão, como num app Android novo: o visual do
+                // playground não vaza para o código do aluno.
+                MaterialTheme {
                     Surface(Modifier.fillMaxSize()) {
                         // Box não repassa o tamanho mínimo: o layout do aluno mede como num app real.
                         Box(Modifier.fillMaxSize()) { content() }
