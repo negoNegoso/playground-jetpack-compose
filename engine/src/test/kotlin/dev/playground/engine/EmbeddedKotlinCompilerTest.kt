@@ -13,7 +13,7 @@ class EmbeddedKotlinCompilerTest {
     private val compiler = EmbeddedKotlinCompiler()
 
     @Test
-    fun `compila codigo kotlin simples e executa`() = runBlocking {
+    fun `compila codigo kotlin simples e executa`() = runBlocking<Unit> {
         val result = compiler.compile(listOf(SourceFile("Hello.kt", "fun hello() = \"oi\"")))
 
         val success = assertIs<CompilationResult.Success>(result, result.diagnostics.joinToString("\n"))
@@ -22,7 +22,7 @@ class EmbeddedKotlinCompilerTest {
     }
 
     @Test
-    fun `reporta erro com linha e coluna`() = runBlocking {
+    fun `reporta erro com linha e coluna`() = runBlocking<Unit> {
         val code = """
             fun broken(): Int {
                 return "texto"
@@ -39,7 +39,7 @@ class EmbeddedKotlinCompilerTest {
     }
 
     @Test
-    fun `compila varios arquivos em pastas e aponta o caminho relativo no erro`() = runBlocking {
+    fun `compila varios arquivos em pastas e aponta o caminho relativo no erro`() = runBlocking<Unit> {
         val sources = listOf(
             SourceFile("Main.kt", "fun main() = saudacao()"),
             SourceFile("util/Texto.kt", "fun saudacao(): String = 42"),

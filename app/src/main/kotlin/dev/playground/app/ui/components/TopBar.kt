@@ -22,12 +22,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.playground.app.examples.Example
+import dev.playground.app.export.ExportTarget
+
+/** Itens de um menu suspenso simples: rótulo, descrição opcional e ação. */
+data class MenuOption(val title: String, val description: String? = null, val onClick: () -> Unit)
 
 @Composable
 fun TopBar(
     activeProject: String?,
+    activeFile: String?,
     examples: List<Example>,
     onExampleSelected: (Example) -> Unit,
+    onExport: (ExportTarget) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Surface(modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.primaryContainer) {
@@ -39,28 +45,53 @@ fun TopBar(
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.weight(1f),
             )
-            ExamplesMenu(examples, onExampleSelected)
+            ExamModeBadge()
+            Spacer(Modifier.width(8.dp))
+            DropdownButton(
+                label = "Exportar ▾",
+                options = listOfNotNull(
+                    activeFile?.let { MenuOption("Arquivo aberto", it) { onExport(ExportTarget.SingleFile(it)) } },
+                    activeProject?.let { MenuOption("Projeto atual (.zip)", it) { onExport(ExportTarget.Folder(it)) } },
+                    MenuOption("Todos os arquivos (.zip)") { onExport(ExportTarget.Everything) },
+                ),
+            )
+            DropdownButton(
+                label = "Exemplos ▾",
+                options = examples.map { MenuOption(it.title, it.description) { onExampleSelected(it) } },
+            )
         }
     }
 }
 
 @Composable
-private fun ExamplesMenu(examples: List<Example>, onSelected: (Example) -> Unit) {
+private fun DropdownButton(label: String, options: List<MenuOption>) {
     var expanded by remember { mutableStateOf(false) }
     Box {
-        TextButton(onClick = { expanded = true }) { Text("Exemplos ▾") }
+        TextButton(onClick = { expanded = true }) { Text(label) }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            examples.forEach { example ->
+            options.forEach { option ->
                 DropdownMenuItem(
                     text = {
                         Column {
-                            Text(example.title, style = MaterialTheme.typography.bodyLarge)
-                            Text(example.description, style = MaterialTheme.typography.bodySmall)
+                            Text(option.title, style = MaterialTheme.typography.bodyLarge)
+                            option.description?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                         }
                     },
-                    onClick = { expanded = false; onSelected(example) },
+                    onClick = { expanded = false; option.onClick() },
                 )
             }
         }
+    }
+}
+
+/** Lembra o aluno de que colar conteúdo de fora não funciona. */
+@Composable
+private fun ExamModeBadge() {
+    Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.small) {
+        Text(
+            "Modo prova: só cola o que foi copiado aqui",
+            style = MaterialTheme.typography.labelMedium,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+        )
     }
 }

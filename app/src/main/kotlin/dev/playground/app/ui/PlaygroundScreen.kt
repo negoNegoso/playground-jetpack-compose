@@ -19,7 +19,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import dev.playground.app.exam.PasteGuard
+import dev.playground.app.exam.ProvideGuardedClipboard
 import dev.playground.app.examples.Example
+import dev.playground.app.export.ExportTarget
 import dev.playground.app.presentation.DiagnosticItem
 import dev.playground.app.presentation.PlaygroundUiState
 import dev.playground.app.ui.components.CodeEditor
@@ -39,6 +42,8 @@ interface PlaygroundActions : FileTreeActions {
     fun onEditorChange(value: TextFieldValue)
     fun onDiagnosticClick(item: DiagnosticItem)
     fun onPreviewCrashed(error: Throwable)
+    fun onExport(target: ExportTarget)
+    fun onPasteBlocked()
 }
 
 /** Tela principal: sem estado próprio, só desenha [state] e repassa eventos. */
@@ -46,15 +51,24 @@ interface PlaygroundActions : FileTreeActions {
 fun PlaygroundScreen(
     state: PlaygroundUiState,
     examples: List<Example>,
+    pasteGuard: PasteGuard,
     actions: PlaygroundActions,
 ) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column {
-            TopBar(state.activeProject, examples, actions::onExampleSelected)
+            TopBar(
+                activeProject = state.activeProject,
+                activeFile = state.activeTab,
+                examples = examples,
+                onExampleSelected = actions::onExampleSelected,
+                onExport = actions::onExport,
+            )
             Row(Modifier.weight(1f)) {
                 FileTreePanel(state.tree, state.selectedPath, actions, Modifier.width(270.dp).fillMaxHeight())
                 VerticalDivider()
-                EditorColumn(state, actions, Modifier.weight(1f))
+                ProvideGuardedClipboard(pasteGuard, actions::onPasteBlocked) {
+                    EditorColumn(state, actions, Modifier.weight(1f))
+                }
                 VerticalDivider()
                 PreviewPane(
                     preview = state.compilation.preview,
@@ -64,7 +78,7 @@ fun PlaygroundScreen(
                 )
             }
             HorizontalDivider()
-            StatusBar(state.compilation.isCompiling, state.compilation.lastCompileMillis)
+            StatusBar(state.compilation.isCompiling, state.compilation.lastCompileMillis, state.notice)
         }
     }
 }

@@ -9,7 +9,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import dev.playground.app.exam.AlwaysOnExamMode
+import dev.playground.app.exam.PasteGuard
 import dev.playground.app.examples.ExampleCatalog
+import dev.playground.app.export.AwtSaveLocationPicker
 import dev.playground.app.presentation.PlaygroundViewModel
 import dev.playground.app.presentation.PreviewPipeline
 import dev.playground.app.presentation.ViewModelActions
@@ -39,6 +42,7 @@ private fun runPlayground() = application {
         state = rememberWindowState(width = 1440.dp, height = 860.dp),
     ) {
         val scope = rememberCoroutineScope()
+        val pasteGuard = remember { PasteGuard(AlwaysOnExamMode) }
         val viewModel = remember {
             PlaygroundViewModel(
                 workspace = WorkspaceStore(FileSystemWorkspaceRepository(workspaceRoot()), scope),
@@ -47,11 +51,11 @@ private fun runPlayground() = application {
                 defaultExample = ExampleCatalog.default,
             )
         }
-        val actions = remember(viewModel) { ViewModelActions(viewModel) }
+        val actions = remember(viewModel) { ViewModelActions(viewModel, AwtSaveLocationPicker(window)) }
         val state by viewModel.state.collectAsState()
 
         MaterialTheme {
-            PlaygroundScreen(state = state, examples = ExampleCatalog.all, actions = actions)
+            PlaygroundScreen(state = state, examples = ExampleCatalog.all, pasteGuard = pasteGuard, actions = actions)
         }
     }
 }

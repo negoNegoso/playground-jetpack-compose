@@ -40,3 +40,12 @@ Feito para aulas e provas.
 ```
 
 Requer JDK 17 ou mais novo para rodar o Gradle; o JDK 21 do projeto é baixado automaticamente.
+
+## Modo prova (sempre ligado)
+
+- O editor só aceita colar o que foi copiado **dentro** do playground.
+  Conteúdo de fora (navegador, outros apps) é bloqueado e o aluno vê um aviso.
+  Copiar e colar entre arquivos do playground funciona normalmente.
+- A regra fica em `ExamModeController` (hoje `AlwaysOnExamMode`); trocar a
+  política não exige mudar o resto do app.
+- "Exportar" salva o arquivo aberto, o projeto atual (.zip) ou tudo (.zip).

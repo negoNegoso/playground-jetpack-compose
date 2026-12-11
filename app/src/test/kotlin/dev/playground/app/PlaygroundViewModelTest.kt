@@ -2,6 +2,7 @@ package dev.playground.app
 
 import androidx.compose.ui.text.input.TextFieldValue
 import dev.playground.app.examples.Example
+import dev.playground.app.export.ExportTarget
 import dev.playground.app.presentation.CompileRequest
 import dev.playground.app.presentation.DiagnosticItem
 import dev.playground.app.presentation.PlaygroundViewModel
@@ -20,7 +21,9 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import java.nio.file.Files
 import java.nio.file.Path
+import kotlin.io.path.readText
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -162,5 +165,30 @@ class PlaygroundViewModelTest {
         assertEquals(0, PlaygroundViewModel.offsetOf("ab\ncd", 1, 1))
         assertEquals(4, PlaygroundViewModel.offsetOf("ab\ncd", 2, 2))
         assertEquals(5, PlaygroundViewModel.offsetOf("ab\ncd", 2, 99))
+    }
+
+    @Test
+    fun `exporta o arquivo aberto e avisa onde salvou`() = runTest {
+        val (vm, _) = viewModel()
+        vm.onEditorChange(TextFieldValue("fun App() { /* resposta */ }"))
+        val destination = Files.createTempDirectory("saida").resolve("Main.kt")
+
+        vm.export(ExportTarget.SingleFile("contador/Main.kt"), destination)
+        runCurrent()
+
+        assertEquals("fun App() { /* resposta */ }", destination.readText())
+        assertEquals(true, vm.state.value.notice?.startsWith("Exportado (1 arquivo)"))
+    }
+
+    @Test
+    fun `aviso de cola bloqueada some sozinho`() = runTest {
+        val (vm, _) = viewModel()
+        vm.onPasteBlocked()
+        runCurrent()
+        assertNotNull(vm.state.value.notice)
+
+        advanceTimeBy(PlaygroundViewModel.DEFAULT_NOTICE_MILLIS + 1)
+        runCurrent()
+        assertNull(vm.state.value.notice)
     }
 }
