@@ -10,6 +10,7 @@ import dev.playground.classroom.protocol.StudentStatus
 import dev.playground.classroom.protocol.TeacherMessage
 import dev.playground.classroom.transport.JsonLineChannel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -43,7 +44,10 @@ class ClassroomClient(
     private val keepAliveMillis: Long = ClassroomProtocol.KEEP_ALIVE_MILLIS,
     private val readTimeoutMillis: Int = ClassroomProtocol.READ_TIMEOUT_MILLIS,
 ) {
-    private val scope = CoroutineScope(parentScope.coroutineContext + SupervisorJob(parentScope.coroutineContext[Job]))
+    /** Handler que engole exceções: o escopo do app vem da tela, que fecharia a janela com elas. */
+    private val scope = CoroutineScope(
+        parentScope.coroutineContext + SupervisorJob(parentScope.coroutineContext[Job]) + CoroutineExceptionHandler { _, _ -> },
+    )
     private val _state = MutableStateFlow<ConnectionState>(ConnectionState.Searching())
     private val status = MutableStateFlow(StudentStatus())
     private var loop: Job? = null

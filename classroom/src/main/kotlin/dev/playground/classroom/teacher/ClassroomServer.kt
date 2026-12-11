@@ -6,6 +6,7 @@ import dev.playground.classroom.protocol.ClassroomSettings
 import dev.playground.classroom.protocol.StudentMessage
 import dev.playground.classroom.protocol.TeacherMessage
 import dev.playground.classroom.transport.JsonLineChannel
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -17,6 +18,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.io.IOException
 import java.net.ServerSocket
 import java.net.Socket
 import java.util.concurrent.ConcurrentHashMap
@@ -35,7 +37,15 @@ class ClassroomServer(
     private val keepAliveMillis: Long = ClassroomProtocol.KEEP_ALIVE_MILLIS,
     private val readTimeoutMillis: Int = ClassroomProtocol.READ_TIMEOUT_MILLIS,
 ) {
-    private val scope = CoroutineScope(parentScope.coroutineContext + SupervisorJob(parentScope.coroutineContext[Job]) + Dispatchers.IO)
+    /**
+     * Escopo próprio, com handler que engole exceções: o escopo do app vem da
+     * tela (Compose), que fecha a janela com qualquer exceção solta. Um aluno
+     * caindo nunca pode derrubar o app do professor.
+     */
+    private val scope = CoroutineScope(
+        parentScope.coroutineContext + SupervisorJob(parentScope.coroutineContext[Job]) + Dispatchers.IO +
+            CoroutineExceptionHandler { _, _ -> },
+    )
     private val sessions = ConcurrentHashMap<Long, JsonLineChannel>()
     private val nextSessionId = AtomicLong()
     private val _settings = MutableStateFlow(ClassroomSettings())
@@ -48,8 +58,8 @@ class ClassroomServer(
     /** Abre as portas. Devolve a porta TCP usada (útil quando [tcpPort] é 0, nos testes). */
     fun start(): Int {
         val server = ServerSocket(tcpPort).also { serverSocket = it }
-        responder = DiscoveryResponder(teacherName, server.localPort, discoveryPort).also { r -> scope.launch { r.run() } }
-        scope.launch { acceptLoop(server) }
+        responder = DiscoveryResponder(teacherName, server.localPort, discoveryPort).also { r -> scope.launch { runCatching { r.run() } } }
+        scope.launch { runCatching { acceptLoop(server) } }
         return server.localPort
     }
 
@@ -93,9 +103,13 @@ class ClassroomServer(
             sessions[sessionId] = channel
             channel.send(TeacherMessage.serializer(), TeacherMessage.Welcome(teacherName, _settings.value))
             keepAlive = scope.launch {
-                while (isActive) {
-                    delay(keepAliveMillis)
-                    channel.send(TeacherMessage.serializer(), TeacherMessage.KeepAlive)
+                try {
+                    while (isActive) {
+                        delay(keepAliveMillis)
+                        channel.send(TeacherMessage.serializer(), TeacherMessage.KeepAlive)
+                    }
+                } catch (_: IOException) {
+                    channel.close() // aluno caiu: a leitura abaixo termina e marca "saiu da rede"
                 }
             }
             while (true) {
