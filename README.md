@@ -32,6 +32,13 @@ Feito para aulas e provas.
 |          | `ui`: tela e componentes sem estado próprio (`ui/components/common`: botões, pílulas e cards reutilizáveis). |
 |          | `ui/theme`: design "Academic Excellence" (cores, Hanken Grotesk embutida, cantos e espaçamentos). |
 
+## Bibliotecas para o código do aluno
+
+O compilador embutido usa o classpath do próprio app, então tudo que o app
+declara fica disponível para os alunos, offline: Compose (foundation,
+material3, animação) e **Navigation Compose** (`NavHost`, rotas com
+argumento). Para liberar outra biblioteca, adicione-a em `app/build.gradle.kts`.
+
 ## Rodando
 
 ```bash

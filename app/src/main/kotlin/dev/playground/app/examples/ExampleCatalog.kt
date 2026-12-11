@@ -188,6 +188,120 @@ fun Quadrado(cor: Color, lado: Int = 48) {
 }
 """)),
         ),
+        Example(
+            id = "navegacao",
+            title = "Navegação",
+            description = "NavHost com três telas, argumento na rota e botão voltar.",
+            files = mapOf(
+                "Main.kt" to code("""
+import androidx.compose.runtime.Composable
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import androidx.savedstate.read
+
+/** Nomes das rotas num lugar só, para não espalhar strings pelo código. */
+object Rotas {
+    const val INICIO = "inicio"
+    const val LISTA = "lista"
+    const val DETALHE = "detalhe/{id}"
+
+    fun detalhe(id: Int) = "detalhe/${'$'}id"
+}
+
+@Composable
+fun App() {
+    val navController = rememberNavController()
+
+    NavHost(navController = navController, startDestination = Rotas.INICIO) {
+        composable(Rotas.INICIO) {
+            TelaInicio(aoAbrirLista = { navController.navigate(Rotas.LISTA) })
+        }
+        composable(Rotas.LISTA) {
+            TelaLista(
+                aoEscolher = { id -> navController.navigate(Rotas.detalhe(id)) },
+                aoVoltar = { navController.popBackStack() },
+            )
+        }
+        composable(
+            route = Rotas.DETALHE,
+            arguments = listOf(navArgument("id") { type = NavType.IntType }),
+        ) { entrada ->
+            val id = entrada.arguments?.read { getInt("id") } ?: 0
+            TelaDetalhe(
+                id = id,
+                aoVoltar = { navController.popBackStack() },
+                aoIrParaInicio = { navController.popBackStack(Rotas.INICIO, inclusive = false) },
+            )
+        }
+    }
+}
+"""),
+                "Telas.kt" to code("""
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+
+val disciplinas = listOf("Programação Mobile", "Banco de Dados", "Engenharia de Software", "Redes")
+
+/** As telas não conhecem o NavController: só recebem ações. Assim ficam fáceis de reusar e testar. */
+@Composable
+fun TelaInicio(aoAbrirLista: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+    ) {
+        Text("Bem-vindo!", style = MaterialTheme.typography.headlineMedium)
+        Button(onClick = aoAbrirLista) { Text("Ver disciplinas") }
+    }
+}
+
+@Composable
+fun TelaLista(aoEscolher: (Int) -> Unit, aoVoltar: () -> Unit) {
+    Column(Modifier.fillMaxSize().padding(16.dp)) {
+        Cabecalho("Disciplinas", aoVoltar)
+        LazyColumn {
+            items(disciplinas.indices.toList()) { indice ->
+                ListItem(
+                    headlineContent = { Text(disciplinas[indice]) },
+                    supportingContent = { Text("Toque para ver detalhes") },
+                    modifier = Modifier.clickable { aoEscolher(indice) },
+                )
+                HorizontalDivider()
+            }
+        }
+    }
+}
+
+@Composable
+fun TelaDetalhe(id: Int, aoVoltar: () -> Unit, aoIrParaInicio: () -> Unit) {
+    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Cabecalho("Detalhe", aoVoltar)
+        Text(disciplinas[id], style = MaterialTheme.typography.headlineSmall)
+        Text("Recebida pela rota: detalhe/${'$'}id")
+        OutlinedButton(onClick = aoIrParaInicio) { Text("Voltar ao início") }
+    }
+}
+
+@Composable
+fun Cabecalho(titulo: String, aoVoltar: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        TextButton(onClick = aoVoltar) { Text("← Voltar") }
+        Text(titulo, style = MaterialTheme.typography.titleLarge)
+    }
+}
+"""),
+            ),
+        ),
     )
 
     val default: Example get() = all.first()
