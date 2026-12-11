@@ -1,7 +1,9 @@
 package dev.playground.app
 
 import androidx.compose.ui.text.input.TextFieldValue
+import dev.playground.app.exam.PasswordExamMode
 import dev.playground.app.examples.Example
+import dev.playground.app.export.ExportTarget
 import dev.playground.app.presentation.CompileRequest
 import dev.playground.app.presentation.DiagnosticItem
 import dev.playground.app.presentation.PlaygroundViewModel
@@ -20,7 +22,9 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import java.nio.file.Files
 import java.nio.file.Path
+import kotlin.io.path.readText
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -39,12 +43,14 @@ class PlaygroundViewModelTest {
         nextResult
     }
 
+    private val examMode = PasswordExamMode(Files.createTempDirectory("exam").resolve("modo-prova"), PasswordExamMode.hash("prof"))
+
     private fun TestScope.viewModel(initial: WorkspaceSnapshot = WorkspaceSnapshot()): Pair<PlaygroundViewModel, InMemoryWorkspaceRepository> {
         val repository = InMemoryWorkspaceRepository(initial)
         val dispatcher = StandardTestDispatcher(testScheduler)
         val store = WorkspaceStore(repository, backgroundScope, ioDispatcher = dispatcher)
         val pipeline = PreviewPipeline(compiler) { Result.success({}) }
-        return PlaygroundViewModel(store, pipeline, backgroundScope, example, debounceMillis = 100) to repository
+        return PlaygroundViewModel(store, pipeline, examMode, backgroundScope, example, debounceMillis = 100) to repository
     }
 
     /** O debounce roda no backgroundScope, que o advanceUntilIdle ignora: avançamos o relógio manualmente. */
@@ -162,5 +168,44 @@ class PlaygroundViewModelTest {
         assertEquals(0, PlaygroundViewModel.offsetOf("ab\ncd", 1, 1))
         assertEquals(4, PlaygroundViewModel.offsetOf("ab\ncd", 2, 2))
         assertEquals(5, PlaygroundViewModel.offsetOf("ab\ncd", 2, 99))
+    }
+
+    @Test
+    fun `modo prova liga, nao desliga com senha errada e desliga com a certa`() = runTest {
+        val (vm, _) = viewModel()
+        vm.enableExamMode()
+        runCurrent()
+        assertEquals(true, vm.state.value.isExamMode)
+        assertEquals(true, vm.state.value.examRequiresPassword)
+
+        assertEquals("Senha incorreta.", vm.disableExamMode("aluno"))
+        assertNull(vm.disableExamMode("prof"))
+        runCurrent()
+        assertEquals(false, vm.state.value.isExamMode)
+    }
+
+    @Test
+    fun `exporta o arquivo aberto e avisa onde salvou`() = runTest {
+        val (vm, _) = viewModel()
+        vm.onEditorChange(TextFieldValue("fun App() { /* resposta */ }"))
+        val destination = Files.createTempDirectory("saida").resolve("Main.kt")
+
+        vm.export(ExportTarget.SingleFile("contador/Main.kt"), destination)
+        runCurrent()
+
+        assertEquals("fun App() { /* resposta */ }", destination.readText())
+        assertEquals(true, vm.state.value.notice?.startsWith("Exportado (1 arquivo)"))
+    }
+
+    @Test
+    fun `aviso de cola bloqueada some sozinho`() = runTest {
+        val (vm, _) = viewModel()
+        vm.onPasteBlocked()
+        runCurrent()
+        assertNotNull(vm.state.value.notice)
+
+        advanceTimeBy(PlaygroundViewModel.DEFAULT_NOTICE_MILLIS + 1)
+        runCurrent()
+        assertNull(vm.state.value.notice)
     }
 }

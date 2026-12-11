@@ -3,13 +3,18 @@ package dev.playground.app.presentation
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import dev.playground.app.editor.EditorTabs
+import dev.playground.app.exam.ExamModeController
 import dev.playground.app.examples.Example
+import dev.playground.app.export.ExportTarget
+import dev.playground.app.export.WorkspaceExporter
 import dev.playground.app.workspace.FileTree
 import dev.playground.app.workspace.WorkspacePaths
 import dev.playground.app.workspace.WorkspaceSnapshot
 import dev.playground.app.workspace.WorkspaceStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -20,6 +25,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.nio.file.Path
 
 /**
  * Coordena workspace, abas, editor e preview. Não conhece componentes de UI:
@@ -29,9 +35,12 @@ import kotlinx.coroutines.launch
 class PlaygroundViewModel(
     private val workspace: WorkspaceStore,
     private val pipeline: PreviewPipeline,
+    private val examMode: ExamModeController,
     private val scope: CoroutineScope,
     defaultExample: Example,
+    private val exporter: WorkspaceExporter = WorkspaceExporter(),
     private val debounceMillis: Long = DEFAULT_DEBOUNCE_MILLIS,
+    private val noticeMillis: Long = DEFAULT_NOTICE_MILLIS,
 ) {
     /** Estado que não vem do disco: navegação, abas e cursor. */
     private data class SessionState(
@@ -41,14 +50,16 @@ class PlaygroundViewModel(
         val editorValues: Map<String, TextFieldValue> = emptyMap(),
         val navigation: EditorNavigation? = null,
         val compilation: CompilationUiState = CompilationUiState(),
+        val notice: String? = null,
     )
 
     private val session = MutableStateFlow(SessionState())
     private var navigationCounter = 0L
+    private var noticeJob: Job? = null
 
     val state: StateFlow<PlaygroundUiState> =
-        combine(workspace.snapshot, session, ::toUiState)
-            .stateIn(scope, SharingStarted.Eagerly, toUiState(workspace.snapshot.value, session.value))
+        combine(workspace.snapshot, session, examMode.isEnabled, ::toUiState)
+            .stateIn(scope, SharingStarted.Eagerly, toUiState(workspace.snapshot.value, session.value, examMode.isEnabled.value))
 
     init {
         if (workspace.snapshot.value.files.isEmpty()) addExample(defaultExample)
@@ -156,6 +167,41 @@ class PlaygroundViewModel(
 
     // endregion
 
+    // region Modo prova e exportação
+
+    fun onPasteBlocked() = showNotice("Modo prova: só é permitido colar o que foi copiado dentro do playground.")
+
+    fun enableExamMode() {
+        examMode.enable()
+        showNotice("Modo prova ligado.")
+    }
+
+    /** Retorna mensagem de erro, ou null se desligou. */
+    fun disableExamMode(password: String): String? {
+        if (!examMode.disable(password)) return "Senha incorreta."
+        showNotice("Modo prova desligado.")
+        return null
+    }
+
+    fun export(target: ExportTarget, destination: Path) {
+        val message = runCatching { exporter.export(workspace.snapshot.value, target, destination) }.fold(
+            onSuccess = { count -> "Exportado ($count arquivo${if (count == 1) "" else "s"}): $destination" },
+            onFailure = { "Não foi possível exportar: ${it.message}" },
+        )
+        showNotice(message)
+    }
+
+    private fun showNotice(message: String) {
+        session.update { it.copy(notice = message) }
+        noticeJob?.cancel()
+        noticeJob = scope.launch {
+            delay(noticeMillis)
+            session.update { it.copy(notice = null) }
+        }
+    }
+
+    // endregion
+
     fun onPreviewCrashed(error: Throwable) = session.update {
         it.copy(compilation = it.compilation.copy(preview = PreviewState.RuntimeError(error.describe())))
     }
@@ -177,7 +223,7 @@ class PlaygroundViewModel(
             }
     }
 
-    private fun toUiState(snapshot: WorkspaceSnapshot, state: SessionState): PlaygroundUiState {
+    private fun toUiState(snapshot: WorkspaceSnapshot, state: SessionState, isExamMode: Boolean): PlaygroundUiState {
         val active = state.tabs.active
         val content = active?.let { snapshot.files[it] }
         val editorValue = content?.let {
@@ -192,6 +238,9 @@ class PlaygroundViewModel(
             navigation = state.navigation,
             activeProject = active?.let(WorkspacePaths::projectOf),
             compilation = state.compilation,
+            isExamMode = isExamMode,
+            examRequiresPassword = examMode.requiresPasswordToDisable,
+            notice = state.notice,
         )
     }
 
@@ -208,6 +257,7 @@ class PlaygroundViewModel(
 
     companion object {
         const val DEFAULT_DEBOUNCE_MILLIS = 700L
+        const val DEFAULT_NOTICE_MILLIS = 6_000L
 
         val NEW_FILE_TEMPLATE = """
             import androidx.compose.material3.*

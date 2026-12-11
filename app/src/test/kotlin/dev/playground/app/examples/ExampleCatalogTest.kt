@@ -15,7 +15,7 @@ class ExampleCatalogTest {
     private val pipeline = PreviewPipeline(EmbeddedKotlinCompiler(), ClassLoaderPreviewLoader())
 
     @Test
-    fun `todos os exemplos compilam e geram preview`() = runBlocking {
+    fun `todos os exemplos compilam e geram preview`() = runBlocking<Unit> {
         ExampleCatalog.all.forEach { example ->
             val result = pipeline.run(CompileRequest(example.id, example.files))
             assertIs<PreviewState.Ready>(result.preview, "${example.id}: ${result.diagnostics}")

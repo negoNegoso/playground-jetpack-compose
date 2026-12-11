@@ -40,3 +40,21 @@ Feito para aulas e provas.
 ```
 
 Requer JDK 17 ou mais novo para rodar o Gradle; o JDK 21 do projeto é baixado automaticamente.
+
+## Modo prova
+
+- Ligado pelo botão "Modo prova" (qualquer pessoa pode ligar). Fica ligado mesmo
+  fechando o app (estado em `~/.compose-playground/modo-prova`).
+- Enquanto ligado, o editor só aceita colar o que foi copiado **dentro** do
+  playground. Conteúdo de fora (navegador, outros apps) é bloqueado e o aluno
+  vê um aviso.
+- Desligar pede a senha do professor, definida ao gerar o app:
+
+  ```bash
+  ./gradlew :app:run -PteacherPassword=minha-senha
+  ./gradlew :app:packageDistributionForCurrentOS -PteacherPassword=minha-senha
+  ```
+
+  Só o hash da senha vai para dentro do app. Sem `-PteacherPassword`, desligar
+  não pede senha (útil em desenvolvimento).
+- "Exportar" salva o arquivo aberto, o projeto atual (.zip) ou tudo (.zip).

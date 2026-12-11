@@ -1,4 +1,5 @@
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+import java.security.MessageDigest
 
 plugins {
     alias(libs.plugins.kotlin.jvm)
@@ -24,6 +25,31 @@ dependencies {
 
 tasks.test {
     useJUnitPlatform()
+}
+
+/**
+ * Senha do professor para desligar o modo prova: ./gradlew ... -PteacherPassword=segredo
+ * Só o hash vai para dentro do app. Sem a propriedade, desligar não pede senha.
+ */
+val generateExamConfig by tasks.registering {
+    val password = providers.gradleProperty("teacherPassword").orElse("")
+    val outputDir = layout.buildDirectory.dir("generated/exam-resources")
+    inputs.property("teacherPassword", password)
+    outputs.dir(outputDir)
+    doLast {
+        val file = outputDir.get().file("exam.properties").asFile
+        file.parentFile.mkdirs()
+        val secret = password.get()
+        val hash = if (secret.isEmpty()) "" else
+            MessageDigest.getInstance("SHA-256")
+                .digest("compose-playground:prova:$secret".toByteArray())
+                .joinToString("") { byte -> "%02x".format(byte) }
+        file.writeText("teacherPasswordHash=$hash\n")
+    }
+}
+
+sourceSets.main {
+    resources.srcDir(generateExamConfig)
 }
 
 compose.desktop {

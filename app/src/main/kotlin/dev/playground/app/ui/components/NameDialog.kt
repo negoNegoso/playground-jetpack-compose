@@ -21,7 +21,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindow
@@ -61,7 +63,7 @@ private fun DialogButtons(confirmLabel: String, onConfirm: () -> Unit, onDismiss
 }
 
 /**
- * Pede um nome (novo arquivo, nova pasta, renomear). [onConfirm] devolve uma
+ * Pede um texto curto: nome (novo arquivo, nova pasta, renomear) ou senha. [onConfirm] devolve uma
  * mensagem de erro para exibir, ou null quando deu certo e o diálogo pode fechar.
  */
 @Composable
@@ -69,6 +71,7 @@ fun NameDialog(
     title: String,
     initialName: String = "",
     confirmLabel: String = "Criar",
+    isPassword: Boolean = false,
     onConfirm: (String) -> String?,
     onDismiss: () -> Unit,
 ) {
@@ -84,6 +87,7 @@ fun NameDialog(
             singleLine = true,
             isError = error != null,
             supportingText = { Text(error.orEmpty()) },
+            visualTransformation = if (isPassword) PasswordVisualTransformation() else VisualTransformation.None,
             modifier = Modifier.fillMaxWidth().focusRequester(focus).onEnter(submit),
         )
         DialogButtons(confirmLabel, submit, onDismiss)

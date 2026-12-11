@@ -10,7 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
 @Composable
-fun StatusBar(isCompiling: Boolean, lastCompileMillis: Long?, modifier: Modifier = Modifier) {
+fun StatusBar(isCompiling: Boolean, lastCompileMillis: Long?, notice: String?, modifier: Modifier = Modifier) {
     val text = when {
         isCompiling -> "Compilando…"
         lastCompileMillis != null -> "Compilado em ${lastCompileMillis} ms"
@@ -18,5 +18,13 @@ fun StatusBar(isCompiling: Boolean, lastCompileMillis: Long?, modifier: Modifier
     }
     Row(modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
         Text(text, style = MaterialTheme.typography.labelMedium)
+        if (notice != null) {
+            Text(
+                notice,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(start = 24.dp),
+            )
+        }
     }
 }
