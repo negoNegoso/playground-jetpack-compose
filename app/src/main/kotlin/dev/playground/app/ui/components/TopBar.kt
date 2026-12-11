@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -35,7 +34,6 @@ fun TopBar(
     examples: List<Example>,
     onExampleSelected: (Example) -> Unit,
     onExport: (ExportTarget) -> Unit,
-    examMode: ExamModeToggleState,
     modifier: Modifier = Modifier,
 ) {
     Surface(modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.primaryContainer) {
@@ -47,7 +45,7 @@ fun TopBar(
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.weight(1f),
             )
-            ExamModeToggle(examMode)
+            ExamModeBadge()
             Spacer(Modifier.width(8.dp))
             DropdownButton(
                 label = "Exportar ▾",
@@ -86,36 +84,14 @@ private fun DropdownButton(label: String, options: List<MenuOption>) {
     }
 }
 
-/** Estado e eventos do botão de modo prova. */
-data class ExamModeToggleState(
-    val isEnabled: Boolean,
-    val requiresPassword: Boolean,
-    val onEnable: () -> Unit,
-    /** Devolve mensagem de erro ou null. */
-    val onDisable: (password: String) -> String?,
-)
-
+/** Lembra o aluno de que colar conteúdo de fora não funciona. */
 @Composable
-private fun ExamModeToggle(state: ExamModeToggleState) {
-    var askPassword by remember { mutableStateOf(false) }
-    FilterChip(
-        selected = state.isEnabled,
-        onClick = {
-            when {
-                !state.isEnabled -> state.onEnable()
-                state.requiresPassword -> askPassword = true
-                else -> state.onDisable("")
-            }
-        },
-        label = { Text(if (state.isEnabled) "Modo prova: ligado" else "Modo prova: desligado") },
-    )
-    if (askPassword) {
-        NameDialog(
-            title = "Senha do professor para desligar",
-            confirmLabel = "Desligar",
-            isPassword = true,
-            onConfirm = state.onDisable,
-            onDismiss = { askPassword = false },
+private fun ExamModeBadge() {
+    Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.small) {
+        Text(
+            "Modo prova: só cola o que foi copiado aqui",
+            style = MaterialTheme.typography.labelMedium,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
         )
     }
 }

@@ -28,7 +28,6 @@ import dev.playground.app.presentation.PlaygroundUiState
 import dev.playground.app.ui.components.CodeEditor
 import dev.playground.app.ui.components.DiagnosticsPanel
 import dev.playground.app.ui.components.EditorTabsBar
-import dev.playground.app.ui.components.ExamModeToggleState
 import dev.playground.app.ui.components.FileTreeActions
 import dev.playground.app.ui.components.FileTreePanel
 import dev.playground.app.ui.components.PreviewPane
@@ -44,8 +43,6 @@ interface PlaygroundActions : FileTreeActions {
     fun onDiagnosticClick(item: DiagnosticItem)
     fun onPreviewCrashed(error: Throwable)
     fun onExport(target: ExportTarget)
-    fun onEnableExamMode()
-    fun onDisableExamMode(password: String): String?
     fun onPasteBlocked()
 }
 
@@ -65,12 +62,6 @@ fun PlaygroundScreen(
                 examples = examples,
                 onExampleSelected = actions::onExampleSelected,
                 onExport = actions::onExport,
-                examMode = ExamModeToggleState(
-                    isEnabled = state.isExamMode,
-                    requiresPassword = state.examRequiresPassword,
-                    onEnable = actions::onEnableExamMode,
-                    onDisable = actions::onDisableExamMode,
-                ),
             )
             Row(Modifier.weight(1f)) {
                 FileTreePanel(state.tree, state.selectedPath, actions, Modifier.width(270.dp).fillMaxHeight())

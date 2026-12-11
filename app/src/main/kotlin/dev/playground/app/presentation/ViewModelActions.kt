@@ -22,8 +22,6 @@ class ViewModelActions(
     override fun onEditorChange(value: TextFieldValue) = viewModel.onEditorChange(value)
     override fun onDiagnosticClick(item: DiagnosticItem) = viewModel.onDiagnosticClick(item)
     override fun onPreviewCrashed(error: Throwable) = viewModel.onPreviewCrashed(error)
-    override fun onEnableExamMode() = viewModel.enableExamMode()
-    override fun onDisableExamMode(password: String) = viewModel.disableExamMode(password)
     override fun onPasteBlocked() = viewModel.onPasteBlocked()
 
     /** Escolher o destino é coisa de UI; o ViewModel só recebe o caminho final. */

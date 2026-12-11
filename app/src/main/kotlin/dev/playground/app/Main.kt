@@ -9,7 +9,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
-import dev.playground.app.exam.PasswordExamMode
+import dev.playground.app.exam.AlwaysOnExamMode
 import dev.playground.app.exam.PasteGuard
 import dev.playground.app.examples.ExampleCatalog
 import dev.playground.app.export.AwtSaveLocationPicker
@@ -22,9 +22,6 @@ import dev.playground.app.workspace.FileSystemWorkspaceRepository
 import dev.playground.app.workspace.WorkspaceStore
 import dev.playground.engine.EmbeddedKotlinCompiler
 import java.nio.file.Path
-
-/** Configurações do app (fora da pasta de trabalho, para o aluno não mexer por engano). */
-private fun settingsDir(): Path = Path.of(System.getProperty("user.home"), ".compose-playground")
 
 /** Pasta dos arquivos do aluno. Pode ser trocada com -Dplayground.workspace=/outro/caminho. */
 private fun workspaceRoot(): Path =
@@ -45,15 +42,11 @@ private fun runPlayground() = application {
         state = rememberWindowState(width = 1440.dp, height = 860.dp),
     ) {
         val scope = rememberCoroutineScope()
-        val examMode = remember {
-            PasswordExamMode(settingsDir().resolve("modo-prova"), PasswordExamMode.bundledPasswordHash())
-        }
-        val pasteGuard = remember { PasteGuard(isExamMode = { examMode.isEnabled.value }) }
+        val pasteGuard = remember { PasteGuard(AlwaysOnExamMode) }
         val viewModel = remember {
             PlaygroundViewModel(
                 workspace = WorkspaceStore(FileSystemWorkspaceRepository(workspaceRoot()), scope),
                 pipeline = PreviewPipeline(EmbeddedKotlinCompiler(), ClassLoaderPreviewLoader()),
-                examMode = examMode,
                 scope = scope,
                 defaultExample = ExampleCatalog.default,
             )

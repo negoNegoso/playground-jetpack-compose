@@ -1,19 +1,14 @@
 package dev.playground.app.exam
 
-import kotlinx.coroutines.flow.StateFlow
-
 /**
- * Liga/desliga o modo prova. A política (senha, sempre ligado, por instalador)
- * fica atrás desta interface (padrão Strategy); o resto do app não muda.
+ * Diz se o modo prova está ativo. A política fica atrás desta interface
+ * (padrão Strategy): hoje é sempre ligado, mas dá para trocar sem mexer no resto.
  */
-interface ExamModeController {
-    val isEnabled: StateFlow<Boolean>
+fun interface ExamModeController {
+    fun isEnabled(): Boolean
+}
 
-    /** Se desligar exige senha do professor (a UI pede a senha só nesse caso). */
-    val requiresPasswordToDisable: Boolean
-
-    fun enable()
-
-    /** Retorna true se desligou. */
-    fun disable(password: String): Boolean
+/** Política escolhida: o playground nunca aceita colar conteúdo de fora. */
+object AlwaysOnExamMode : ExamModeController {
+    override fun isEnabled() = true
 }

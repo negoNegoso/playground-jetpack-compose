@@ -18,8 +18,6 @@ data class PlaygroundUiState(
     /** Nome do projeto em preview (pasta de primeiro nível), ou null para a raiz. */
     val activeProject: String? = null,
     val compilation: CompilationUiState = CompilationUiState(),
-    val isExamMode: Boolean = false,
-    val examRequiresPassword: Boolean = false,
     /** Mensagem curta para o aluno (ex.: cola bloqueada, arquivo exportado). */
     val notice: String? = null,
 )

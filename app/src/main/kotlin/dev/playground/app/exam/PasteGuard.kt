@@ -6,7 +6,7 @@ import java.security.MessageDigest
  * Regra do modo prova: só é permitido colar texto que foi copiado (ou recortado)
  * dentro do próprio playground. Guarda apenas o hash do que foi copiado.
  */
-class PasteGuard(private val isExamMode: () -> Boolean) {
+class PasteGuard(private val examMode: ExamModeController = AlwaysOnExamMode) {
 
     private val internalCopies = mutableSetOf<String>()
 
@@ -14,7 +14,7 @@ class PasteGuard(private val isExamMode: () -> Boolean) {
         internalCopies += fingerprint(text)
     }
 
-    fun allowsPaste(text: String): Boolean = !isExamMode() || fingerprint(text) in internalCopies
+    fun allowsPaste(text: String): Boolean = !examMode.isEnabled() || fingerprint(text) in internalCopies
 
     /** Quebras de linha mudam entre sistemas e ao passar pelo clipboard; normalizamos antes do hash. */
     private fun fingerprint(text: String): String {

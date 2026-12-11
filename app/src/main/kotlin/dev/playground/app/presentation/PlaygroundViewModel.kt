@@ -3,7 +3,6 @@ package dev.playground.app.presentation
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import dev.playground.app.editor.EditorTabs
-import dev.playground.app.exam.ExamModeController
 import dev.playground.app.examples.Example
 import dev.playground.app.export.ExportTarget
 import dev.playground.app.export.WorkspaceExporter
@@ -35,7 +34,6 @@ import java.nio.file.Path
 class PlaygroundViewModel(
     private val workspace: WorkspaceStore,
     private val pipeline: PreviewPipeline,
-    private val examMode: ExamModeController,
     private val scope: CoroutineScope,
     defaultExample: Example,
     private val exporter: WorkspaceExporter = WorkspaceExporter(),
@@ -58,8 +56,8 @@ class PlaygroundViewModel(
     private var noticeJob: Job? = null
 
     val state: StateFlow<PlaygroundUiState> =
-        combine(workspace.snapshot, session, examMode.isEnabled, ::toUiState)
-            .stateIn(scope, SharingStarted.Eagerly, toUiState(workspace.snapshot.value, session.value, examMode.isEnabled.value))
+        combine(workspace.snapshot, session, ::toUiState)
+            .stateIn(scope, SharingStarted.Eagerly, toUiState(workspace.snapshot.value, session.value))
 
     init {
         if (workspace.snapshot.value.files.isEmpty()) addExample(defaultExample)
@@ -167,21 +165,9 @@ class PlaygroundViewModel(
 
     // endregion
 
-    // region Modo prova e exportação
+    // region Modo prova (sempre ligado) e exportação
 
-    fun onPasteBlocked() = showNotice("Modo prova: só é permitido colar o que foi copiado dentro do playground.")
-
-    fun enableExamMode() {
-        examMode.enable()
-        showNotice("Modo prova ligado.")
-    }
-
-    /** Retorna mensagem de erro, ou null se desligou. */
-    fun disableExamMode(password: String): String? {
-        if (!examMode.disable(password)) return "Senha incorreta."
-        showNotice("Modo prova desligado.")
-        return null
-    }
+    fun onPasteBlocked() = showNotice("Só é permitido colar o que foi copiado dentro do playground.")
 
     fun export(target: ExportTarget, destination: Path) {
         val message = runCatching { exporter.export(workspace.snapshot.value, target, destination) }.fold(
@@ -223,7 +209,7 @@ class PlaygroundViewModel(
             }
     }
 
-    private fun toUiState(snapshot: WorkspaceSnapshot, state: SessionState, isExamMode: Boolean): PlaygroundUiState {
+    private fun toUiState(snapshot: WorkspaceSnapshot, state: SessionState): PlaygroundUiState {
         val active = state.tabs.active
         val content = active?.let { snapshot.files[it] }
         val editorValue = content?.let {
@@ -238,8 +224,6 @@ class PlaygroundViewModel(
             navigation = state.navigation,
             activeProject = active?.let(WorkspacePaths::projectOf),
             compilation = state.compilation,
-            isExamMode = isExamMode,
-            examRequiresPassword = examMode.requiresPasswordToDisable,
             notice = state.notice,
         )
     }
