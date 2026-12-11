@@ -19,6 +19,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -60,10 +61,6 @@ class ClassroomClient(
     @Volatile
     private var activeChannel: JsonLineChannel? = null
 
-    /** Professor escolhido pelo aluno (lista ou endereço digitado). Tem prioridade sobre a descoberta. */
-    @Volatile
-    private var preferred: TeacherEndpoint? = null
-
     val state: StateFlow<ConnectionState> = _state.asStateFlow()
 
     private val _updateOffers = MutableSharedFlow<UpdateOffer>(extraBufferCapacity = 4, onBufferOverflow = BufferOverflow.DROP_OLDEST)
@@ -71,13 +68,10 @@ class ClassroomClient(
     /** Professores avisando que têm versão nova do playground. */
     val updateOffers: SharedFlow<UpdateOffer> = _updateOffers.asSharedFlow()
 
-    fun start() = restart()
+    fun start() = restart(chosen = null)
 
-    /** O aluno escolheu um professor da lista ou digitou o endereço. */
-    fun connectTo(teacher: TeacherEndpoint) {
-        preferred = teacher
-        restart()
-    }
+    /** O aluno escolheu um professor da lista ou digitou o endereço. Tem prioridade sobre a descoberta. */
+    fun connectTo(teacher: TeacherEndpoint) = restart(chosen = teacher)
 
     fun updateStatus(newStatus: StudentStatus) {
         status.value = newStatus
@@ -88,20 +82,29 @@ class ClassroomClient(
         scope.cancel()
     }
 
-    private fun restart() {
+    /**
+     * Cada tentativa guarda o próprio professor-alvo numa variável local: uma
+     * tentativa antiga, ainda terminando, não consegue trocar o alvo da nova.
+     */
+    @Synchronized
+    private fun restart(chosen: TeacherEndpoint?) {
         loop?.cancel()
         activeChannel?.close()
         loop = scope.launch {
+            var target = chosen
             while (isActive) {
                 try {
-                    val teacher = preferred ?: findTeacher()
+                    val teacher = target ?: findTeacher()
                     if (teacher != null) {
                         session(teacher)
-                        preferred = teacher // após uma queda, volta para o mesmo professor
+                        target = teacher // após uma queda, volta para o mesmo professor
                     }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Throwable) {
+                    // Cancelada (aluno trocou de professor): o socket fechado lança erro de IO, mas
+                    // quem manda no estado agora é a nova tentativa.
+                    ensureActive()
                     _state.value = ConnectionState.Searching(lastError = e.message ?: e::class.simpleName)
                 }
                 delay(retryMillis)
