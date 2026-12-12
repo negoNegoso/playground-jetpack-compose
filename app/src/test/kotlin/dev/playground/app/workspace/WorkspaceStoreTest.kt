@@ -86,4 +86,13 @@ class WorkspaceStoreTest {
         assertEquals(setOf("a/Tela.kt"), store.snapshot.value.files.keys)
         assertEquals(mapOf("a/Tela.kt" to "2"), disk.snapshot.files)
     }
+
+    @Test
+    fun `criar pasta ou arquivo que so muda maiusculas e recusado`() = runTest {
+        val disk = InMemoryWorkspaceRepository(WorkspaceSnapshot(mapOf("Pasta/Main.kt" to "1"), setOf("Pasta")))
+        val store = WorkspaceStore(disk, backgroundScope, ioDispatcher = StandardTestDispatcher(testScheduler))
+
+        assertEquals("Já existe um item com esse nome.", store.createFolder("pasta"))
+        assertEquals("Já existe um item com esse nome.", store.createFile("Pasta/main.kt"))
+    }
 }

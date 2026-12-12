@@ -69,9 +69,17 @@ class FileSystemWorkspaceRepository(private val root: Path) : WorkspaceRepositor
     }
 
     override fun rename(from: String, to: String) {
+        val source = resolve(from)
         val target = resolve(to)
         target.parent.createDirectories()
-        resolve(from).moveTo(target)
+        if (from.equals(to, ignoreCase = true)) {
+            // Só maiúsculas: no Mac/Windows origem e destino são "o mesmo arquivo" e o move não faz nada.
+            val temporary = source.resolveSibling(source.fileName.toString() + ".renomeando")
+            source.moveTo(temporary)
+            temporary.moveTo(target)
+        } else {
+            source.moveTo(target)
+        }
     }
 
     override fun delete(path: String) {

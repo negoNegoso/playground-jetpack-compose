@@ -76,4 +76,12 @@ class FileSystemWorkspaceRepositoryTest {
 
         assertEquals(setOf("aula/Main.kt"), FileSystemWorkspaceRepository(link).load().files.keys)
     }
+
+    @Test
+    fun `renomear so trocando maiusculas muda o nome no disco`() {
+        repository.writeFile("aula/Tela.kt", "x")
+        repository.rename("aula/Tela.kt", "aula/tela.kt")
+
+        assertEquals(setOf("aula/tela.kt"), repository.load().files.keys)
+    }
 }

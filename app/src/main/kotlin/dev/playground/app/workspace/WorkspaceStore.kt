@@ -51,7 +51,7 @@ class WorkspaceStore(
 
     /** Cria arquivo (e pastas ancestrais). Retorna mensagem de erro ou null. */
     fun createFile(path: String, content: String = ""): String? {
-        if (_snapshot.value.exists(path)) return "Já existe um item com esse nome."
+        if (_snapshot.value.existsIgnoringCase(path)) return "Já existe um item com esse nome."
         _snapshot.update {
             it.copy(files = it.files + (path to content), folders = WorkspaceOperations.withParents(it.folders, path))
         }
@@ -68,7 +68,7 @@ class WorkspaceStore(
     }
 
     fun createFolder(path: String): String? {
-        if (_snapshot.value.exists(path)) return "Já existe um item com esse nome."
+        if (_snapshot.value.existsIgnoringCase(path)) return "Já existe um item com esse nome."
         _snapshot.update { it.copy(folders = WorkspaceOperations.withParents(it.folders + path, path)) }
         persist { createFolder(path) }
         return null
