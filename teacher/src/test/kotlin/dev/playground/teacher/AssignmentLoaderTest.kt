@@ -9,6 +9,7 @@ import kotlin.io.path.writeText
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 
 class AssignmentLoaderTest {
     @Test
@@ -60,5 +61,20 @@ class AssignmentLoaderTest {
         dir.resolve("Main.kt").writeText("fun App() {}")
         dir.resolve("NUL.kt").writeText("x") // nome que o Windows recusa
         assertEquals(setOf("Main.kt"), AssignmentLoader.load(dir).files.keys)
+    }
+
+    @Test
+    fun `subpasta ilegivel ou oculta nao impede o envio`() {
+        val dir = Files.createTempDirectory("lista")
+        dir.resolve("Main.kt").writeText("fun App() {}")
+        val locked = dir.resolve("bloqueada").createDirectories()
+        locked.resolve("X.kt").writeText("x")
+        locked.toFile().setReadable(false)
+        try {
+            // Como root a pasta continua legível; no CI (usuário comum) ela é pulada.
+            assertTrue("Main.kt" in AssignmentLoader.load(dir).files.keys)
+        } finally {
+            locked.toFile().setReadable(true)
+        }
     }
 }

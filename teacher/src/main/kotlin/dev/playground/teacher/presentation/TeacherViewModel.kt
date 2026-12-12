@@ -37,6 +37,7 @@ class TeacherViewModel(
     private val serverState = MutableStateFlow<ServerUiState>(ServerUiState.Starting)
     private val notice = MutableStateFlow<String?>(null)
     private var noticeJob: Job? = null
+    private var sendJob: Job? = null
 
     /** Atualizações (dos alunos e do próprio app) juntas, para o combine abaixo continuar tipado. */
     private data class Updates(val library: LibraryState, val self: UpdateState)
@@ -84,8 +85,12 @@ class TeacherViewModel(
 
     /** Envia o arquivo ou a pasta [path] como enunciado. [to]: um aluno, ou null para a turma. */
     fun sendAssignment(path: Path, to: String? = null) {
-        showNotice("Preparando o enunciado…")
-        scope.launch {
+        if (sendJob?.isActive == true) {
+            showNotice("Ainda preparando o enunciado anterior. Espere terminar para enviar outro.")
+            return
+        }
+        showNotice("Preparando o enunciado…", autoHide = false)
+        sendJob = scope.launch {
             val result = runCatching {
                 val assignment = withContext(ioDispatcher) { AssignmentLoader.load(path) }
                 "Enunciado \"${assignment.title}\" enviado para ${plural(server.sendAssignment(assignment, to))}."
@@ -104,9 +109,11 @@ class TeacherViewModel(
 
     private fun plural(count: Int) = if (count == 1) "1 aluno" else "$count alunos"
 
-    private fun showNotice(text: String) {
+    /** [autoHide] false: fica até o próximo aviso (ex.: enquanto o enunciado é preparado). */
+    private fun showNotice(text: String, autoHide: Boolean = true) {
         notice.value = text
         noticeJob?.cancel()
+        if (!autoHide) return
         noticeJob = scope.launch {
             delay(NOTICE_MILLIS)
             notice.value = null

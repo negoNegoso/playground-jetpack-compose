@@ -5,7 +5,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -26,6 +30,11 @@ class WorkspaceStore(
     val snapshot: StateFlow<WorkspaceSnapshot> = _snapshot.asStateFlow()
 
     private val pendingSaves = mutableMapOf<String, Job>()
+
+    private val _writeFailures = MutableSharedFlow<Throwable>(extraBufferCapacity = 8, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    /** Gravações que o disco recusou: o conteúdo segue na memória, mas o aluno precisa saber. */
+    val writeFailures: SharedFlow<Throwable> = _writeFailures.asSharedFlow()
 
     fun updateFile(path: String, content: String) {
         if (_snapshot.value.files[path] == content) return
@@ -82,7 +91,7 @@ class WorkspaceStore(
      * continua na memória e o aluno pode exportar.
      */
     private fun safely(action: WorkspaceRepository.() -> Unit) {
-        runCatching { repository.action() }
+        runCatching { repository.action() }.onFailure { _writeFailures.tryEmit(it) }
     }
 
     /** Grava já o que estava pendente antes de mover, para não perder digitação. */

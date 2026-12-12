@@ -34,6 +34,7 @@ object WorkspacePaths {
             .take(40)
             .trimEnd('-')
             .ifEmpty { "enunciado" }
+            .let { if (AssignmentRules.isReservedName(it)) "enunciado-$it" else it }
 
     fun isKotlinFile(path: String): Boolean = path.endsWith(KOTLIN_EXTENSION)
 

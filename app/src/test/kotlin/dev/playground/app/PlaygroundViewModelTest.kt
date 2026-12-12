@@ -201,8 +201,10 @@ class PlaygroundViewModelTest {
         vm.importAssignment("Lista 1 — Navegação", mapOf("Main.kt" to "fun App() { /* v2 */ }"))
         settle()
 
-        assertEquals("lista-1-navegacao-2/Main.kt", vm.state.value.activeTab)
+        // Nada do professor abre (e roda) sozinho: o aluno continua onde estava.
+        assertEquals("contador/Main.kt", vm.state.value.activeTab)
         assertTrue("lista-1-navegacao/telas/Main.kt" in repository.snapshot.files)
+        assertEquals("fun App() { /* v2 */ }", repository.snapshot.files["lista-1-navegacao-2/Main.kt"])
         assertEquals("fun App() {}", repository.snapshot.files["contador/Main.kt"])
         assertTrue(vm.state.value.notice!!.contains("Lista 1"))
     }
@@ -218,5 +220,29 @@ class PlaygroundViewModelTest {
 
         assertEquals(before, repository.snapshot)
         assertTrue(vm.state.value.notice!!.contains("nenhum arquivo"))
+    }
+
+    @Test
+    fun `enunciado nao usa pasta do aluno que so muda maiusculas`() = runTest {
+        val (vm, repository) = viewModel(WorkspaceSnapshot(mapOf("Lista-1/Main.kt" to "trabalho do aluno"), setOf("Lista-1")))
+        settle()
+
+        vm.importAssignment("Lista 1", mapOf("Main.kt" to "do professor"))
+        settle()
+
+        assertEquals("trabalho do aluno", repository.snapshot.files["Lista-1/Main.kt"])
+        assertEquals("do professor", repository.snapshot.files["lista-1-2/Main.kt"])
+    }
+
+    @Test
+    fun `erro ao gravar no disco avisa o aluno`() = runTest {
+        val repository = object : dev.playground.app.workspace.WorkspaceRepository by InMemoryWorkspaceRepository() {
+            override fun writeFile(path: String, content: String) = throw java.io.IOException("disco cheio")
+        }
+        val store = WorkspaceStore(repository, backgroundScope, ioDispatcher = StandardTestDispatcher(testScheduler))
+        val vm = PlaygroundViewModel(store, PreviewPipeline(compiler) { Result.success({}) }, backgroundScope, example, debounceMillis = 100)
+        settle()
+
+        assertTrue(vm.state.value.notice!!.contains("salvar"), vm.state.value.notice)
     }
 }

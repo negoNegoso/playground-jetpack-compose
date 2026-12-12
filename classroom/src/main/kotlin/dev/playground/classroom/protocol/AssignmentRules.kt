@@ -22,6 +22,9 @@ object AssignmentRules {
     private val RESERVED_NAMES = setOf("con", "prn", "aux", "nul") +
         (1..9).flatMap { listOf("com$it", "lpt$it") }
 
+    /** Nomes que o Windows reserva para dispositivos ("con", "nul.kt", "COM1"...). */
+    fun isReservedName(name: String): Boolean = name.substringBefore('.').lowercase() in RESERVED_NAMES
+
     fun isTextFile(path: String): Boolean = path.substringAfterLast('/').substringAfterLast('.', "").lowercase() in TEXT_EXTENSIONS
 
     /** Caminho normalizado ("a/b.kt"), ou null se for perigoso, inválido ou não for de texto. */
@@ -39,7 +42,7 @@ object AssignmentRules {
             segment.length <= MAX_SEGMENT_CHARS &&
             !segment.endsWith(".") && !segment.endsWith(" ") &&
             segment.none { it < ' ' || it in FORBIDDEN_CHARS } &&
-            segment.substringBefore('.').lowercase() !in RESERVED_NAMES
+            !isReservedName(segment)
 
     /**
      * Mantém só arquivos com caminho seguro, dentro dos limites, e que possam

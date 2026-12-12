@@ -128,7 +128,8 @@ horário.
 - **Identidade:** o nome do computador (sem login).
 - **Aviso:** o professor liga/desliga o "Professor acompanhando" na tela do aluno.
 - **Enunciado:** o professor envia um arquivo `.kt` ou uma pasta (para a turma
-  ou um aluno). Vira uma pasta nova no playground, sem sobrescrever nada.
+  ou um aluno). Vira uma pasta nova no playground, sem sobrescrever nada, e
+  só abre (e roda) quando o aluno clica no arquivo.
 - **Avisos:** mensagem para a turma ou um aluno, em destaque no playground.
 - **Levantar a mão:** o aluno clica, o card fica amarelo no professor (por
   ordem de chegada) e "Atender" abaixa a mão nos dois lados.
