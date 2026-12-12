@@ -87,10 +87,17 @@ class FileSystemWorkspaceRepositoryTest {
 
     @Test
     fun `renomear para arquivo que ja existe falha sem perder nenhum dos dois`() {
+        if (isCaseInsensitive()) return // Mac/Windows: os dois nomes são o mesmo arquivo
         repository.writeFile("aula/Tela.kt", "1")
         repository.writeFile("aula/tela.kt", "2")
         assertFailsWith<java.nio.file.FileAlreadyExistsException> { repository.rename("aula/Tela.kt", "aula/tela.kt") }
 
         assertEquals(mapOf("aula/Tela.kt" to "1", "aula/tela.kt" to "2"), repository.load().files)
+    }
+
+    private fun isCaseInsensitive(): Boolean {
+        val probe = Files.createTempDirectory("caixa")
+        probe.resolve("a").toFile().writeText("x")
+        return probe.resolve("A").exists()
     }
 }
