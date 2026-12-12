@@ -81,7 +81,7 @@ class TeacherViewModel(
 
     fun setShowMonitoringNotice(show: Boolean) = server.updateSettings(ClassroomSettings(showMonitoringNotice = show))
 
-    fun dismiss(studentId: String) = server.registry.dismiss(studentId)
+    fun dismiss(studentId: String) = server.dismiss(studentId)
 
     /** Envia o arquivo ou a pasta [path] como enunciado. [to]: um aluno, ou null para a turma. */
     fun sendAssignment(path: Path, to: String? = null) {
