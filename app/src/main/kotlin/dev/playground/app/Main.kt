@@ -24,6 +24,7 @@ import dev.playground.app.ui.components.GraphicsLayerPreviewCapture
 import dev.playground.app.ui.components.classroom.AnnouncementBanner
 import dev.playground.app.ui.components.classroom.ClassroomActions
 import dev.playground.app.ui.components.classroom.ClassroomStatus
+import dev.playground.app.ui.components.classroom.ExamBand
 import dev.playground.classroom.discovery.TeacherEndpoint
 import dev.playground.classroom.machine.MachineInfoProvider
 import dev.playground.designsystem.components.UpdateBadge
@@ -130,6 +131,8 @@ private fun ClassroomSection(controller: ClassroomController) {
         }
     }
     ClassroomStatus(state, actions)
+    val exam by controller.exam.collectAsState()
+    exam?.let { ExamBand(it, onSubmitNow = controller::submitNow) }
 }
 
 @Composable

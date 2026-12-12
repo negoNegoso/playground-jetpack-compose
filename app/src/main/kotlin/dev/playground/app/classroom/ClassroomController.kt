@@ -20,7 +20,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flowOn
@@ -65,6 +67,22 @@ class ClassroomController private constructor(
 
     val state: StateFlow<ClassroomUiState> = combine(client.state, client.handRaised, announcement, ::toUiState)
         .stateIn(scope, SharingStarted.Eagerly, ClassroomUiState())
+
+    /** Faixa da prova no aluno (tempo, comprovante). Nula sem prova. Atualiza a cada segundo. */
+    val exam: StateFlow<ExamBandUiState?> = combine(client.exam, ticker()) { view, now ->
+        // O tempo sai do rastreador (relógio do professor). O "now" só faz a faixa se redesenhar.
+        ExamBandMapper.map(view, remainingMillis = client.remainingMillisOrNull(), elapsedMillis = client.elapsedMillisOrNull()).also { now.hashCode() }
+    }.stateIn(scope, SharingStarted.Eagerly, null)
+
+    /** "Entregar agora": manda a cópia atual antes do fim. */
+    fun submitNow() = client.submitNow()
+
+    private fun ticker(): Flow<Long> = flow {
+        while (true) {
+            emit(System.currentTimeMillis())
+            delay(1_000)
+        }
+    }
 
     init {
         scope.launch {

@@ -97,6 +97,12 @@ class ClassroomClient(
     /** A prova em andamento, para a tela do aluno. Nulo sem prova. */
     val exam: StateFlow<ExamView?> = tracker.view
 
+    /** Segundos que faltam (prova com horário), no relógio do professor. Nulo sem horário ou sem prova. */
+    fun remainingMillisOrNull(): Long? = tracker.remainingMillis()
+
+    /** Tempo de prova que já passou. Nulo sem prova. */
+    fun elapsedMillisOrNull(): Long? = tracker.elapsedMillis()
+
     private val latestCode = MutableStateFlow<LiveCode?>(null)
     private val latestFrame = MutableStateFlow<FramePng?>(null)
 
