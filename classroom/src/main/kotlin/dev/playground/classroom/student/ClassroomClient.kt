@@ -302,6 +302,25 @@ class ClassroomClient(
         }
     }
 
+    /**
+     * "Entregar agora": manda a cópia atual antes do fim. Pode repetir até o fim; vale a última.
+     * Sem conexão, a cópia fica pendente e vai ao reconectar.
+     */
+    fun submitNow() {
+        val view = tracker.view.value ?: return
+        if (view.ended || view.receipt != null) return
+        scope.launch(Dispatchers.IO) {
+            runCatching {
+                val channel = activeChannel
+                if (channel != null) {
+                    submitExam(channel, view.examId, late = false)
+                } else {
+                    pending?.save(view.examId, examAnswers(view.examId), clock(), lateByNetwork = false)
+                }
+            }
+        }
+    }
+
     /** Fim da prova: copia a pasta da prova e entrega. Só para quem recebeu a prova. */
     private fun endExam(channel: JsonLineChannel, message: TeacherMessage.ExamEnded) {
         val view = tracker.view.value?.takeIf { it.examId == message.examId } ?: return

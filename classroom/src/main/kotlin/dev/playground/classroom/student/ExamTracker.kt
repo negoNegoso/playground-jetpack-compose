@@ -17,6 +17,8 @@ data class ExamView(
     val files: Map<String, String>,
     val endsAtMillis: Long?,
     val serverNowMillis: Long,
+    /** Quando o professor começou a prova, no relógio dele. Para o tempo de prova sem horário. */
+    val startedAtMillis: Long,
     /** Relógio local no instante em que a última mensagem do professor chegou. */
     val receivedAtMillis: Long,
     val ended: Boolean = false,
@@ -39,6 +41,7 @@ class ExamTracker(private val clock: () -> Long) {
             files = AssignmentRules.sanitize(Assignment(info.title, info.files)).files,
             endsAtMillis = info.endsAtMillis,
             serverNowMillis = info.serverNowMillis,
+            startedAtMillis = info.serverNowMillis,
             receivedAtMillis = clock(),
         )
     }
@@ -61,6 +64,11 @@ class ExamTracker(private val clock: () -> Long) {
     /** Segundos que faltam, ou null se a prova não tem horário. */
     fun remainingMillis(): Long? = _view.value?.let {
         ExamClock.remainingMillis(it.endsAtMillis, it.serverNowMillis, clock() - it.receivedAtMillis)
+    }
+
+    /** Tempo de prova que já passou, no relógio do professor (vale para prova sem horário também). */
+    fun elapsedMillis(): Long? = _view.value?.let {
+        it.serverNowMillis + (clock() - it.receivedAtMillis) - it.startedAtMillis
     }
 
     /** A entrega do fim deve ir marcada como atrasada por rede: o aluno ficou sem conexão durante a prova. */

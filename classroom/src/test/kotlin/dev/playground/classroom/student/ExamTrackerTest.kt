@@ -67,4 +67,11 @@ class ExamTrackerTest {
         assertEquals(0L, tracker.remainingMillis())
         assertTrue(tracker.lateForEnd())
     }
+
+    @Test
+    fun tempoDeProvaSemHorarioContaDesdeOInicioDoProfessor() {
+        tracker.started(info.copy(endsAtMillis = null, serverNowMillis = 100_000L)) // professor começou em 100 s
+        local += 90_000L
+        assertEquals(90_000L, tracker.elapsedMillis())
+    }
 }
