@@ -67,4 +67,13 @@ class FileSystemWorkspaceRepositoryTest {
         val broken = FileSystemWorkspaceRepository(file) // antes: exceção ao abrir o playground
         assertFailsWith<java.io.IOException> { broken.load() }
     }
+
+    @Test
+    fun `pasta do workspace pode ser um atalho (link simbolico)`() {
+        repository.writeFile("aula/Main.kt", "fun App() {}")
+        val link = Files.createTempDirectory("links").resolve("ComposePlayground")
+        Files.createSymbolicLink(link, root)
+
+        assertEquals(setOf("aula/Main.kt"), FileSystemWorkspaceRepository(link).load().files.keys)
+    }
 }

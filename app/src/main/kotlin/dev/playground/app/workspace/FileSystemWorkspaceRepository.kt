@@ -26,25 +26,27 @@ class FileSystemWorkspaceRepository(private val root: Path) : WorkspaceRepositor
      */
     override fun load(): WorkspaceSnapshot {
         root.createDirectories()
+        // Atalho (link simbólico) para a pasta: percorre a pasta de verdade.
+        val base = runCatching { root.toRealPath() }.getOrDefault(root)
         val files = mutableMapOf<String, String>()
         val folders = mutableSetOf<String>()
-        Files.walkFileTree(root, object : SimpleFileVisitor<Path>() {
+        Files.walkFileTree(base, object : SimpleFileVisitor<Path>() {
             override fun preVisitDirectory(dir: Path, attrs: BasicFileAttributes): FileVisitResult {
-                if (dir == root) return FileVisitResult.CONTINUE
-                if (isHidden(dir)) return FileVisitResult.SKIP_SUBTREE
-                folders += relative(dir)
+                if (dir == base) return FileVisitResult.CONTINUE
+                if (isHidden(base, dir)) return FileVisitResult.SKIP_SUBTREE
+                folders += relative(base, dir)
                 return FileVisitResult.CONTINUE
             }
 
             override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
-                if (attrs.isRegularFile && WorkspacePaths.isWorkspaceFile(file.toString()) && !isHidden(file)) {
-                    readOrNull(file)?.let { files[relative(file)] = it }
+                if (attrs.isRegularFile && WorkspacePaths.isWorkspaceFile(file.toString()) && !isHidden(base, file)) {
+                    readOrNull(file)?.let { files[relative(base, file)] = it }
                 }
                 return FileVisitResult.CONTINUE
             }
 
             override fun visitFileFailed(file: Path, exc: IOException): FileVisitResult {
-                if (file != root && !isHidden(file)) folders += relative(file) // pasta sem permissão: nome ocupado
+                if (file != base && !isHidden(base, file)) folders += relative(base, file) // pasta sem permissão: nome ocupado
                 return FileVisitResult.CONTINUE
             }
 
@@ -89,10 +91,10 @@ class FileSystemWorkspaceRepository(private val root: Path) : WorkspaceRepositor
         const val MAX_FILE_BYTES = 1_000_000L
     }
 
-    private fun relative(path: Path): String = path.relativeTo(root).joinToString(WorkspacePaths.SEPARATOR)
+    private fun relative(base: Path, path: Path): String = path.relativeTo(base).joinToString(WorkspacePaths.SEPARATOR)
 
-    private fun isHidden(path: Path): Boolean =
-        path.relativeTo(root).any { it.toString().startsWith(".") } || runCatching { Files.isHidden(path) }.getOrDefault(false)
+    private fun isHidden(base: Path, path: Path): Boolean =
+        path.relativeTo(base).any { it.toString().startsWith(".") } || runCatching { Files.isHidden(path) }.getOrDefault(false)
 
     /** Impede que um caminho escape da pasta do workspace. */
     private fun resolve(path: String): Path {

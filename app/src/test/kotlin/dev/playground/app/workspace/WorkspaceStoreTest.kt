@@ -59,4 +59,31 @@ class WorkspaceStoreTest {
         assertEquals(null, store.snapshot.value.files["contador/Main.kt"])
         assertEquals(1, failures.size)
     }
+
+    @Test
+    fun `renomear para nome que so muda maiusculas de outro arquivo e recusado`() = runTest {
+        val disk = InMemoryWorkspaceRepository(WorkspaceSnapshot(mapOf("a/Main.kt" to "1", "a/Tela.kt" to "2"), setOf("a")))
+        val store = WorkspaceStore(disk, backgroundScope, ioDispatcher = StandardTestDispatcher(testScheduler))
+
+        assertEquals("Já existe um item com esse nome.", store.rename("a/Tela.kt", "a/main.kt"))
+        assertEquals(null, store.rename("a/Tela.kt", "a/tela.kt")) // o mesmo arquivo, só trocando maiúsculas
+    }
+
+    @Test
+    fun `renomear recusado pelo disco volta atras na memoria`() = runTest {
+        val disk = InMemoryWorkspaceRepository(WorkspaceSnapshot(mapOf("a/Tela.kt" to "2"), setOf("a")))
+        val refusing = object : WorkspaceRepository by disk {
+            override fun rename(from: String, to: String) = throw java.nio.file.FileAlreadyExistsException(to)
+        }
+        val store = WorkspaceStore(refusing, backgroundScope, ioDispatcher = StandardTestDispatcher(testScheduler))
+
+        store.rename("a/Tela.kt", "a/Grande.kt") // existe no disco, mas a memória não sabia
+        runCurrent()
+        store.updateFile("a/Grande.kt", "editado")
+        advanceTimeBy(1_000)
+        runCurrent()
+
+        assertEquals(setOf("a/Tela.kt"), store.snapshot.value.files.keys)
+        assertEquals(mapOf("a/Tela.kt" to "2"), disk.snapshot.files)
+    }
 }

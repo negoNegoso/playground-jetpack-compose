@@ -76,10 +76,17 @@ class WorkspaceStore(
 
     fun rename(from: String, to: String): String? {
         if (from == to) return null
-        if (_snapshot.value.exists(to)) return "Já existe um item com esse nome."
+        val sameItem = from.equals(to, ignoreCase = true) // só trocando maiúsculas
+        if (!sameItem && _snapshot.value.existsIgnoringCase(to)) return "Já existe um item com esse nome."
         flushPendingUnder(from)
         _snapshot.update { WorkspaceOperations.rename(it, from, to) }
-        persist { rename(from, to) }
+        scope.launch(ioDispatcher) {
+            runCatching { repository.rename(from, to) }.onFailure { error ->
+                // O disco recusou (ex.: arquivo que a memória não conhecia): volta atrás para nunca gravar por cima.
+                if (error is java.nio.file.FileAlreadyExistsException) _snapshot.update { WorkspaceOperations.rename(it, to, from) }
+                _writeFailures.tryEmit(error)
+            }
+        }
         return null
     }
 

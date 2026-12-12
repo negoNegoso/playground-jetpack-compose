@@ -258,4 +258,20 @@ class PlaygroundViewModelTest {
 
         assertEquals(setOf("lista/notas.md", "lista/Tela.kt"), repository.snapshot.files.keys)
     }
+
+    @Test
+    fun `aba de arquivo que o disco recusou fecha sozinha`() = runTest {
+        val disk = InMemoryWorkspaceRepository(WorkspaceSnapshot(mapOf("contador/Main.kt" to "fun App() {}", "contador/Nova.kt" to "do disco"), setOf("contador")))
+        val blind = object : dev.playground.app.workspace.WorkspaceRepository by disk {
+            override fun load() = WorkspaceSnapshot(mapOf("contador/Main.kt" to "fun App() {}"), setOf("contador"))
+        }
+        val store = WorkspaceStore(blind, backgroundScope, ioDispatcher = StandardTestDispatcher(testScheduler))
+        val vm = PlaygroundViewModel(store, PreviewPipeline(compiler) { Result.success({}) }, backgroundScope, example, debounceMillis = 100)
+        vm.onTreeItemClick("contador/Main.kt")
+        assertNull(vm.createFile("Nova"))
+        settle()
+
+        assertEquals(listOf("contador/Main.kt"), vm.state.value.tabs)
+        assertEquals("do disco", disk.snapshot.files["contador/Nova.kt"])
+    }
 }

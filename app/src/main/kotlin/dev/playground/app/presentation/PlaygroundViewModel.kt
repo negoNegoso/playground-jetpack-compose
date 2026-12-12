@@ -64,6 +64,7 @@ class PlaygroundViewModel(
         // Sem despachar: já escuta antes de qualquer gravação começar.
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             workspace.writeFailures.collect {
+                closeTabsOfMissingFiles()
                 showNotice("Não foi possível salvar no disco (${it.message}). Exporte o projeto para não perder o trabalho.")
             }
         }
@@ -172,6 +173,15 @@ class PlaygroundViewModel(
 
     fun openFile(path: String) = session.update {
         it.copy(tabs = it.tabs.open(path), selected = path, expanded = it.expanded + ancestorsOf(path))
+    }
+
+    /** Arquivo que saiu da memória (o disco recusou criar ou renomear): a aba fecha. */
+    private fun closeTabsOfMissingFiles() {
+        val files = workspace.snapshot.value.files
+        session.update { state ->
+            val tabs = state.tabs.open.filter { it !in files }.fold(state.tabs) { tabs, path -> tabs.close(path) }
+            state.copy(tabs = tabs, selected = state.selected?.takeIf { it in files || workspace.snapshot.value.isFolder(it) })
+        }
     }
 
     fun closeTab(path: String) = session.update { it.copy(tabs = it.tabs.close(path)) }
