@@ -21,7 +21,12 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import dev.playground.app.ui.components.PreviewCapture
 
 /**
  * Liga o playground à aula do professor (padrão Facade sobre [ClassroomClient]).
@@ -35,10 +40,15 @@ class ClassroomController private constructor(
     private val client: ClassroomClient,
     playgroundState: StateFlow<PlaygroundUiState>,
     workspace: StateFlow<WorkspaceSnapshot>,
-    scope: CoroutineScope,
+    private val scope: CoroutineScope,
     onUpdateOffer: (UpdateOffer) -> Unit,
     onAssignment: (Assignment) -> Unit,
+    private val frameIntervalMillis: Long,
 ) {
+    private var frameJob: kotlinx.coroutines.Job? = null
+
+    /** Conectado e com "Professor acompanhando" ligado. */
+    val isLiveSharing: StateFlow<Boolean> get() = client.isLiveSharing
     private val announcement = MutableStateFlow<String?>(null)
     private val assignmentLimiter = RateLimiter(MAX_ASSIGNMENTS_PER_MINUTE, windowMillis = 60_000)
 
@@ -76,6 +86,25 @@ class ClassroomController private constructor(
         client.start()
     }
 
+    /**
+     * A cada poucos segundos, com o professor acompanhando, tira a foto do preview e
+     * manda (o cliente ignora fotos iguais). Qualquer falha só faz a foto não ir.
+     */
+    fun attachPreviewCapture(capture: PreviewCapture) {
+        frameJob?.cancel()
+        frameJob = scope.launch {
+            while (isActive) {
+                delay(frameIntervalMillis)
+                if (!client.isLiveSharing.value) continue
+                runCatching {
+                    val image = capture.capture()
+                    val frame = withContext(Dispatchers.Default) { PreviewFrameEncoder.encode(image) }
+                    frame?.let { client.publishFrame(it.png, it.width, it.height) }
+                }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+            }
+        }
+    }
+
     /** Endereço digitado pelo aluno. Devolve a mensagem de erro, ou null se aceitou. */
     fun connectTo(address: String): String? {
         val endpoint = TeacherEndpoint.parse(address) ?: return "Endereço inválido. Exemplo: 192.168.0.10"
@@ -110,6 +139,8 @@ class ClassroomController private constructor(
         /** O código vai alguns segundos depois da última mudança, não a cada tecla. */
         private const val LIVE_CODE_DEBOUNCE_MILLIS = 2_000L
 
+        private const val FRAME_INTERVAL_MILLIS = 3_000L
+
         fun create(
             playgroundState: StateFlow<PlaygroundUiState>,
             scope: CoroutineScope,
@@ -121,8 +152,10 @@ class ClassroomController private constructor(
             onUpdateOffer: (UpdateOffer) -> Unit = {},
             /** Enunciado do professor (já sanitizado). */
             onAssignment: (Assignment) -> Unit = {},
+            /** De quanto em quanto tempo a foto do preview é tirada. */
+            frameIntervalMillis: Long = FRAME_INTERVAL_MILLIS,
         ): ClassroomController? = runCatching {
-            ClassroomController(ClassroomClient(discovery, scope, machine = machine), playgroundState, workspace, scope, onUpdateOffer, onAssignment)
+            ClassroomController(ClassroomClient(discovery, scope, machine = machine), playgroundState, workspace, scope, onUpdateOffer, onAssignment, frameIntervalMillis)
         }.getOrNull()
     }
 }

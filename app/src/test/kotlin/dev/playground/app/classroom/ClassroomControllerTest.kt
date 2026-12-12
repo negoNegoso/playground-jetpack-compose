@@ -3,6 +3,7 @@ package dev.playground.app.classroom
 import dev.playground.app.presentation.CompilationUiState
 import dev.playground.app.presentation.PlaygroundUiState
 import dev.playground.app.presentation.PreviewState
+import dev.playground.app.ui.components.PreviewCapture
 import dev.playground.classroom.protocol.CompileStatus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -79,6 +80,32 @@ class ClassroomControllerTest {
             while (server.liveWork.work.value.values.firstOrNull()?.code == null) delay(50)
         }
         assertEquals(mapOf("Main.kt" to "fun App() {}"), server.liveWork.work.value.values.single().code!!.files)
+        server.stop()
+        scope.cancel()
+    }
+
+    @Test
+    fun `captura que lanca nao derruba o playground`() = runBlocking {
+        val escaped = java.util.concurrent.CopyOnWriteArrayList<Throwable>()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + kotlinx.coroutines.CoroutineExceptionHandler { _, e -> escaped += e })
+        val server = dev.playground.classroom.teacher.ClassroomServer("Prof", scope, tcpPort = 0, discoveryPort = 0)
+        val port = server.start()
+        var attempts = 0
+        val controller = ClassroomController.create(
+            MutableStateFlow(PlaygroundUiState()),
+            scope,
+            discovery = { listOf(dev.playground.classroom.discovery.TeacherEndpoint("127.0.0.1", port)) },
+            frameIntervalMillis = 20,
+        )!!
+        controller.attachPreviewCapture(PreviewCapture {
+            attempts++
+            error("preview quebrado")
+        })
+
+        kotlinx.coroutines.withTimeout(10_000) { while (attempts < 3) delay(20) }
+        assertEquals(emptyList(), escaped.map { it.toString() })
+        assertNull(server.liveWork.work.value.values.firstOrNull()?.frame)
+        assertTrue(scope.coroutineContext[kotlinx.coroutines.Job]!!.isActive)
         server.stop()
         scope.cancel()
     }

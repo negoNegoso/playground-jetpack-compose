@@ -3,6 +3,7 @@ package dev.playground.app
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.unit.dp
@@ -19,6 +20,7 @@ import dev.playground.app.presentation.PreviewPipeline
 import dev.playground.app.presentation.ViewModelActions
 import dev.playground.app.preview.ClassLoaderPreviewLoader
 import dev.playground.app.ui.PlaygroundScreen
+import dev.playground.app.ui.components.GraphicsLayerPreviewCapture
 import dev.playground.app.ui.components.classroom.AnnouncementBanner
 import dev.playground.app.ui.components.classroom.ClassroomActions
 import dev.playground.app.ui.components.classroom.ClassroomStatus
@@ -74,6 +76,7 @@ private fun runPlayground() = application {
         }
         val actions = remember(viewModel) { ViewModelActions(viewModel, AwtSaveLocationPicker(window)) }
         val state by viewModel.state.collectAsState()
+        val previewCapture = remember { GraphicsLayerPreviewCapture() }
         val updates = remember { UpdateManagers.forThisMachine(AppId.Student, updatesDir(), scope) }
         // Null se a parte de rede falhar: o playground segue normal, com o modo prova ligado.
         val classroom = remember(viewModel) {
@@ -87,6 +90,7 @@ private fun runPlayground() = application {
                 onAssignment = { viewModel.importAssignment(it.title, it.files) },
             )
         }
+        LaunchedEffect(classroom) { classroom?.attachPreviewCapture(previewCapture) }
         val installUpdate: () -> Boolean = {
             viewModel.flushPendingSaves()
             updates.install()
@@ -107,6 +111,7 @@ private fun runPlayground() = application {
                     classroom?.let { ClassroomSection(it) }
                 },
                 banner = { classroom?.let { AnnouncementSection(it) } },
+                previewCapture = previewCapture,
             )
         }
     }
