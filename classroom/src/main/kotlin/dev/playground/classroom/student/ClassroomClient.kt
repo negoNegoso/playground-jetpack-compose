@@ -7,6 +7,8 @@ import dev.playground.classroom.protocol.AssignmentRules
 import dev.playground.classroom.protocol.ClassroomProtocol
 import dev.playground.classroom.machine.MachineInfoProvider
 import dev.playground.classroom.protocol.MachineInfo
+import dev.playground.classroom.protocol.LiveCode
+import dev.playground.classroom.protocol.LiveCodeRules
 import dev.playground.classroom.protocol.StudentMessage
 import dev.playground.classroom.protocol.StudentStatus
 import dev.playground.classroom.protocol.TeacherMessage
@@ -29,11 +31,16 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.net.InetSocketAddress
 import java.net.Socket
+import java.util.Base64
 
 /**
  * Lado do aluno. Procura o professor, conecta e reconecta sozinho.
@@ -77,6 +84,24 @@ class ClassroomClient(
 
     private val _handRaised = MutableStateFlow(false)
     val handRaised: StateFlow<Boolean> = _handRaised.asStateFlow()
+
+    private val latestCode = MutableStateFlow<LiveCode?>(null)
+    private val latestFrame = MutableStateFlow<FramePng?>(null)
+
+    /** Conectado e com "Professor acompanhando" ligado: só assim código e foto saem daqui. */
+    val isLiveSharing: StateFlow<Boolean> = _state
+        .map { (it as? ConnectionState.Connected)?.settings?.showMonitoringNotice == true }
+        .stateIn(scope, SharingStarted.Eagerly, false)
+
+    /** Código do projeto aberto. Guardado e enviado quando (e se) o professor estiver acompanhando. */
+    fun publishCode(code: LiveCode?) {
+        if (code != null) latestCode.value = code
+    }
+
+    /** Foto do preview (PNG). Bytes iguais aos da última não são reenviados. */
+    fun publishFrame(png: ByteArray, width: Int, height: Int) {
+        latestFrame.value = FramePng(png, width, height)
+    }
 
     /** Levanta ou abaixa a mão. Fica guardado e vai junto quando (re)conectar. */
     fun setHandRaised(raised: Boolean) {
@@ -161,6 +186,35 @@ class ClassroomClient(
         }
     }
 
+    /**
+     * Código e foto só enquanto o aviso está ligado. Ao desligar, um único
+     * [StudentMessage.LiveStopped]; ao religar (ou reconectar), reenvia o último estado.
+     */
+    private suspend fun publishLive(channel: JsonLineChannel) {
+        var sharing = false
+        var sentCode: LiveCode? = null
+        var sentFrame: FramePng? = null
+        combine(isLiveSharing, latestCode, latestFrame, ::Triple).collect { (allowed, code, frame) ->
+            if (!allowed) {
+                if (sharing) channel.send(StudentMessage.serializer(), StudentMessage.LiveStopped)
+                sharing = false
+                sentCode = null
+                sentFrame = null
+                return@collect
+            }
+            sharing = true
+            if (code != null && code != sentCode) {
+                channel.send(StudentMessage.serializer(), StudentMessage.CodeChanged(LiveCodeRules.fit(code)))
+                sentCode = code
+            }
+            if (frame != null && frame != sentFrame) {
+                val base64 = Base64.getEncoder().encodeToString(frame.png)
+                channel.send(StudentMessage.serializer(), StudentMessage.PreviewFrame(base64, frame.width, frame.height))
+                sentFrame = frame
+            }
+        }
+    }
+
     private suspend fun runSession(channel: JsonLineChannel, teacher: TeacherEndpoint) = coroutineScope {
         channel.send(
             StudentMessage.serializer(),
@@ -180,6 +234,7 @@ class ClassroomClient(
         val senders = launch {
             launch { status.collect { channel.send(StudentMessage.serializer(), StudentMessage.StatusChanged(it)) } }
             launch { _handRaised.collect { channel.send(StudentMessage.serializer(), StudentMessage.HandChanged(it)) } }
+            launch { publishLive(channel) }
             while (isActive) {
                 delay(keepAliveMillis)
                 channel.send(StudentMessage.serializer(), StudentMessage.KeepAlive)
@@ -204,6 +259,12 @@ class ClassroomClient(
             senders.cancel()
         }
     }
+}
+
+/** PNG com igualdade por conteúdo (para não reenviar a mesma foto). */
+private class FramePng(val png: ByteArray, val width: Int, val height: Int) {
+    override fun equals(other: Any?) = other is FramePng && width == other.width && height == other.height && png.contentEquals(other.png)
+    override fun hashCode() = png.contentHashCode()
 }
 
 /** Servidor HTTP de atualização do professor ([host]:[port]). */
