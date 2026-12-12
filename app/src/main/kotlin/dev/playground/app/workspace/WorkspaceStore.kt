@@ -26,7 +26,8 @@ class WorkspaceStore(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(1),
     private val saveDelayMillis: Long = 300,
 ) {
-    private val _snapshot = MutableStateFlow(repository.load())
+    /** Se nem listar a pasta der certo, o playground abre vazio (regra: sempre abre). */
+    private val _snapshot = MutableStateFlow(runCatching { repository.load() }.getOrElse { WorkspaceSnapshot() })
     val snapshot: StateFlow<WorkspaceSnapshot> = _snapshot.asStateFlow()
 
     private val pendingSaves = mutableMapOf<String, Job>()

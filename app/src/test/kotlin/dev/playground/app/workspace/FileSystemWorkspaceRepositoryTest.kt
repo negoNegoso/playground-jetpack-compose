@@ -42,4 +42,12 @@ class FileSystemWorkspaceRepositoryTest {
 
         assertEquals(setOf("lista/LEIAME.md", "lista/Main.kt"), repository.load().files.keys)
     }
+
+    @Test
+    fun `arquivo de texto enorme nao impede o playground de abrir`() {
+        repository.writeFile("aula/Main.kt", "fun App() {}")
+        root.resolve("aula/dados.csv").toFile().writeText("x".repeat(2_000_000))
+
+        assertEquals(setOf("aula/Main.kt"), repository.load().files.keys)
+    }
 }

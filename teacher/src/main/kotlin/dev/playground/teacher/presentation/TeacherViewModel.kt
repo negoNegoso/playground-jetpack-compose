@@ -102,7 +102,8 @@ class TeacherViewModel(
     fun sendAnnouncement(text: String, to: String? = null) {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return
-        showNotice("Aviso enviado para ${plural(server.sendAnnouncement(trimmed, to))}.")
+        // Durante a preparação de um enunciado, o aviso fica até o resultado do envio substituí-lo.
+        showNotice("Aviso enviado para ${plural(server.sendAnnouncement(trimmed, to))}.", autoHide = sendJob?.isActive != true)
     }
 
     fun lowerHand(studentId: String) = server.lowerHand(studentId)

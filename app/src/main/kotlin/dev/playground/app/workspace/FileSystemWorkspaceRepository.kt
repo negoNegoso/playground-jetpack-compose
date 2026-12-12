@@ -27,7 +27,8 @@ class FileSystemWorkspaceRepository(private val root: Path) : WorkspaceRepositor
             .toList()
         return WorkspaceSnapshot(
             files = entries.filter { it.isRegularFile() && WorkspacePaths.isWorkspaceFile(it.toString()) }
-                .associate { relative(it) to it.readText() },
+                .mapNotNull { file -> readOrNull(file)?.let { relative(file) to it } }
+                .toMap(),
             folders = entries.filter { it.isDirectory() }.map(::relative).toSet(),
         )
     }
@@ -49,6 +50,18 @@ class FileSystemWorkspaceRepository(private val root: Path) : WorkspaceRepositor
     override fun delete(path: String) {
         val target = resolve(path)
         if (target.exists()) target.deleteRecursively()
+    }
+
+    /**
+     * Um arquivo sem permissão ou enorme (ex.: um CSV de dados que o aluno largou
+     * na pasta) fica de fora em vez de impedir o playground de abrir.
+     */
+    private fun readOrNull(file: Path): String? = runCatching {
+        if (Files.size(file) > MAX_FILE_BYTES) null else file.readText()
+    }.getOrNull()
+
+    private companion object {
+        const val MAX_FILE_BYTES = 1_000_000L
     }
 
     private fun relative(path: Path): String = path.relativeTo(root).joinToString(WorkspacePaths.SEPARATOR)

@@ -102,7 +102,7 @@ class PlaygroundViewModel(
         val from = session.value.selected ?: return null
         WorkspacePaths.validateName(newName)?.let { return it }
         val isFolder = workspace.snapshot.value.isFolder(from)
-        val name = if (isFolder) newName else WorkspacePaths.asKotlinFileName(newName)
+        val name = if (isFolder) newName else WorkspacePaths.asWorkspaceFileName(newName)
         val to = WorkspacePaths.join(WorkspacePaths.parentOf(from), name)
         workspace.rename(from, to)?.let { return it }
         session.update { state ->

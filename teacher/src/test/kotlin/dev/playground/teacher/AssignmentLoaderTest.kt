@@ -77,4 +77,13 @@ class AssignmentLoaderTest {
             locked.toFile().setReadable(true)
         }
     }
+
+    @Test
+    fun `pasta com muitos nomes invalidos e recusada em vez de cortar arquivos`() {
+        val dir = Files.createTempDirectory("lista")
+        repeat(AssignmentRules.MAX_FILES * 4 + 10) { dir.resolve("a$it?.kt").also { f -> runCatching { f.writeText("x") } } }
+        dir.resolve("Main.kt").writeText("fun App() {}")
+        val written = Files.list(dir).use { it.count() }
+        if (written > AssignmentRules.MAX_FILES * 4) assertFailsWith<IOException> { AssignmentLoader.load(dir) }
+    }
 }

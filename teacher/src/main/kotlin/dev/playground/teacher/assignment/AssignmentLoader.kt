@@ -43,7 +43,8 @@ object AssignmentLoader {
         for ((relative, file) in candidates) {
             val safe = AssignmentRules.safePath(relative) ?: continue
             // Em UTF-8 cada caractere ocupa pelo menos 1 byte: o tamanho do arquivo já basta para recusar.
-            if (files.size >= AssignmentRules.MAX_FILES || file.fileSize() > AssignmentRules.MAX_TOTAL_CHARS) throw IOException(TOO_BIG)
+            val size = runCatching { file.fileSize() }.getOrNull() ?: continue // apagado ou sem permissão: pula
+            if (files.size >= AssignmentRules.MAX_FILES || size > AssignmentRules.MAX_TOTAL_CHARS) throw IOException(TOO_BIG)
             val content = runCatching { file.readText() }.getOrNull() ?: continue // sem permissão: pula
             total += content.length
             if (total > AssignmentRules.MAX_TOTAL_CHARS) throw IOException(TOO_BIG)
@@ -60,6 +61,7 @@ object AssignmentLoader {
      */
     private fun filesIn(root: Path): Sequence<Pair<String, Path>> {
         val found = mutableListOf<Path>()
+        var stoppedEarly = false
         Files.walkFileTree(root, object : SimpleFileVisitor<Path>() {
             override fun preVisitDirectory(dir: Path, attrs: BasicFileAttributes): FileVisitResult =
                 if (dir != root && isHidden(dir)) FileVisitResult.SKIP_SUBTREE else FileVisitResult.CONTINUE
@@ -67,11 +69,13 @@ object AssignmentLoader {
             override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
                 if (attrs.isRegularFile && AssignmentRules.isTextFile(file.name) && !isHidden(file)) found.add(file)
                 // Mais que o limite já basta para recusar: não precisa varrer o resto (ex.: pasta pessoal inteira).
-                return if (found.size > AssignmentRules.MAX_FILES * 4) FileVisitResult.TERMINATE else FileVisitResult.CONTINUE
+                stoppedEarly = found.size > AssignmentRules.MAX_FILES * 4
+                return if (stoppedEarly) FileVisitResult.TERMINATE else FileVisitResult.CONTINUE
             }
 
             override fun visitFileFailed(file: Path, exc: java.io.IOException): FileVisitResult = FileVisitResult.CONTINUE
         })
+        if (stoppedEarly) throw IOException(TOO_BIG)
         return found.sorted().asSequence().map { it.relativeTo(root).joinToString("/") to it }
     }
 

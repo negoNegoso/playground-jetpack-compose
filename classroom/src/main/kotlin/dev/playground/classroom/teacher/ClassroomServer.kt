@@ -146,8 +146,13 @@ class ClassroomServer(
             studentId = hello.machine.hostName
             val current = StudentSession(studentId, channel, scope).also { session = it }
             // Welcome entra na fila antes de a sessão ficar visível: é sempre a primeira mensagem.
-            current.enqueue(encode(TeacherMessage.Welcome(teacherName, _settings.value, updatePort)))
+            val welcomeSettings = _settings.value
+            val welcomeUpdatePort = updatePort
+            current.enqueue(encode(TeacherMessage.Welcome(teacherName, welcomeSettings, welcomeUpdatePort)))
             sessions[sessionId] = current
+            // Mudou entre o Welcome e a sessão ficar visível? O broadcast não pegou este aluno: reenvia.
+            _settings.value.takeIf { it != welcomeSettings }?.let { current.enqueue(encode(TeacherMessage.SettingsChanged(it))) }
+            updatePort?.takeIf { it != welcomeUpdatePort }?.let { current.enqueue(encode(TeacherMessage.UpdateAvailable(it))) }
             registry.connected(sessionId, hello.machine, channel.remoteAddress, hello.status, hello.handRaised)
             val keepAliveLine = encode(TeacherMessage.KeepAlive)
             keepAlive = scope.launch {

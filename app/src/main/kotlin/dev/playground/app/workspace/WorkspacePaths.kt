@@ -41,6 +41,9 @@ object WorkspacePaths {
     /** Arquivos que o workspace guarda: .kt e os de texto que um enunciado do professor pode trazer. */
     fun isWorkspaceFile(path: String): Boolean = isKotlinFile(path) || AssignmentRules.isTextFile(path)
 
+    /** Nome de arquivo digitado pelo aluno: mantém extensões de texto aceitas (.md, .txt...), senão vira .kt. */
+    fun asWorkspaceFileName(name: String): String = if (isWorkspaceFile(name)) name else asKotlinFileName(name)
+
     /** Garante a extensão .kt em nomes de arquivo digitados pelo aluno. */
     fun asKotlinFileName(name: String): String =
         if (name.endsWith(KOTLIN_EXTENSION)) name else name + KOTLIN_EXTENSION

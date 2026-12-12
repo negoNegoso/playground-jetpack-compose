@@ -245,4 +245,16 @@ class PlaygroundViewModelTest {
 
         assertTrue(vm.state.value.notice!!.contains("salvar"), vm.state.value.notice)
     }
+
+    @Test
+    fun `renomear arquivo de texto mantem a extensao`() = runTest {
+        val (vm, repository) = viewModel(WorkspaceSnapshot(mapOf("lista/LEIAME.md" to "leia", "lista/Main.kt" to "fun App() {}"), setOf("lista")))
+        vm.onTreeItemClick("lista/LEIAME.md")
+        assertNull(vm.renameSelected("notas.md"))
+        vm.onTreeItemClick("lista/Main.kt")
+        assertNull(vm.renameSelected("Tela"))
+        settle()
+
+        assertEquals(setOf("lista/notas.md", "lista/Tela.kt"), repository.snapshot.files.keys)
+    }
 }
