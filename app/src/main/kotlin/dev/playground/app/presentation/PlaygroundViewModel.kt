@@ -11,6 +11,7 @@ import dev.playground.app.workspace.WorkspacePaths
 import dev.playground.app.workspace.WorkspaceSnapshot
 import dev.playground.app.workspace.WorkspaceStore
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -60,6 +61,13 @@ class PlaygroundViewModel(
             .stateIn(scope, SharingStarted.Eagerly, toUiState(workspace.snapshot.value, session.value))
 
     init {
+        // Sem despachar: já escuta antes de qualquer gravação começar.
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            workspace.writeFailures.collect {
+                closeTabsOfMissingFiles()
+                showNotice("Não foi possível salvar no disco (${it.message}). Exporte o projeto para não perder o trabalho.")
+            }
+        }
         if (workspace.snapshot.value.files.isEmpty()) addExample(defaultExample)
         else workspace.snapshot.value.files.keys.sorted().firstOrNull()?.let(::openFile)
         scope.launch { compileOnChanges() }
@@ -95,7 +103,7 @@ class PlaygroundViewModel(
         val from = session.value.selected ?: return null
         WorkspacePaths.validateName(newName)?.let { return it }
         val isFolder = workspace.snapshot.value.isFolder(from)
-        val name = if (isFolder) newName else WorkspacePaths.asKotlinFileName(newName)
+        val name = if (isFolder) newName else WorkspacePaths.asWorkspaceFileName(newName)
         val to = WorkspacePaths.join(WorkspacePaths.parentOf(from), name)
         workspace.rename(from, to)?.let { return it }
         session.update { state ->
@@ -124,13 +132,39 @@ class PlaygroundViewModel(
 
     /** Copia um exemplo para uma pasta nova (contador, contador-2, ...) e abre o Main.kt. */
     fun addExample(example: Example) {
+        val folder = addProject(example.id, example.files)
+        val first = example.files.keys.firstOrNull(WorkspacePaths::isKotlinFile) ?: example.files.keys.first()
+        openFile(WorkspacePaths.join(folder, first))
+    }
+
+    /**
+     * Enunciado do professor: vira uma pasta nova (nunca sobrescreve o que o
+     * aluno já fez), aberta na árvore. Nada abre no editor sozinho: abrir
+     * compila e roda o código, e qualquer máquina da rede pode se passar por
+     * professor. Quem decide rodar é o aluno, com um clique.
+     */
+    fun importAssignment(title: String, files: Map<String, String>) {
+        if (files.isEmpty()) {
+            showNotice("O professor enviou \"$title\", mas nenhum arquivo pôde ser aberto aqui. Avise o professor.")
+            return
+        }
+        val folder = addProject(WorkspacePaths.slugOf(title), files)
+        showNotice("Novo enunciado do professor: \"$title\". Está na pasta $folder: clique num arquivo para abrir.")
+    }
+
+    /**
+     * Copia [files] para uma pasta nova ([baseName], [baseName]-2, ...), já aberta na árvore.
+     * A comparação ignora maiúsculas: no Windows e no Mac "Lista-1" e "lista-1" são a mesma pasta.
+     */
+    private fun addProject(baseName: String, files: Map<String, String>): String {
         val snapshot = workspace.snapshot.value
+        val taken = (snapshot.files.keys + snapshot.folders).mapTo(mutableSetOf()) { it.substringBefore(WorkspacePaths.SEPARATOR).lowercase() }
         val folder = generateSequence(1) { it + 1 }
-            .map { if (it == 1) example.id else "${example.id}-$it" }
-            .first { !snapshot.exists(it) }
-        example.files.forEach { (path, content) -> workspace.createFile(WorkspacePaths.join(folder, path), content) }
+            .map { if (it == 1) baseName else "$baseName-$it" }
+            .first { it.lowercase() !in taken }
+        files.forEach { (path, content) -> workspace.createFile(WorkspacePaths.join(folder, path), content) }
         session.update { it.copy(expanded = it.expanded + folder) }
-        openFile(WorkspacePaths.join(folder, example.files.keys.first()))
+        return folder
     }
 
     // endregion
@@ -139,6 +173,15 @@ class PlaygroundViewModel(
 
     fun openFile(path: String) = session.update {
         it.copy(tabs = it.tabs.open(path), selected = path, expanded = it.expanded + ancestorsOf(path))
+    }
+
+    /** Arquivo que saiu da memória (o disco recusou criar ou renomear): a aba fecha. */
+    private fun closeTabsOfMissingFiles() {
+        val files = workspace.snapshot.value.files
+        session.update { state ->
+            val tabs = state.tabs.open.filter { it !in files }.fold(state.tabs) { tabs, path -> tabs.close(path) }
+            state.copy(tabs = tabs, selected = state.selected?.takeIf { it in files || workspace.snapshot.value.isFolder(it) })
+        }
     }
 
     fun closeTab(path: String) = session.update { it.copy(tabs = it.tabs.close(path)) }

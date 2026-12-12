@@ -59,4 +59,15 @@ class WorkspaceTest {
         assertNotNull(WorkspacePaths.validateName(".oculto"))
         assertEquals("Home.kt", WorkspacePaths.asKotlinFileName("Home"))
     }
+
+    @Test
+    fun `nome de pasta a partir do titulo do enunciado`() {
+        assertEquals("lista-1-navegacao", WorkspacePaths.slugOf("Lista 1 — Navegação"))
+        assertEquals("enunciado", WorkspacePaths.slugOf("!!! ???"))
+        assertEquals("enunciado", WorkspacePaths.slugOf(""))
+        assertEquals("enunciado-aux", WorkspacePaths.slugOf("AUX")) // nome reservado no Windows
+        assertEquals("enunciado-com1", WorkspacePaths.slugOf("com 1".replace(" ", "")))
+        val long = WorkspacePaths.slugOf("a".repeat(39) + " bbbb")
+        assertEquals("a".repeat(39), long)
+    }
 }

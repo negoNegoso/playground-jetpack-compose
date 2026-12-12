@@ -147,4 +147,32 @@ class ClassroomConnectionTest {
         client.stop()
         server.stop()
     }
+
+    @Test
+    fun `enunciado, aviso e mao levantada vao e voltam`() = runBlocking {
+        val server = server()
+        val port = server.start()
+        val client = client { emptyList() }
+        val events = java.util.concurrent.CopyOnWriteArrayList<dev.playground.classroom.student.ClassroomEvent>()
+        val collector = scope.launch { client.events.collect { events += it } }
+        client.setHandRaised(true) // antes de conectar: vai junto no Hello
+        client.connectTo(TeacherEndpoint("127.0.0.1", port))
+        awaitUntil("mão levantada no professor") { server.students.value.singleOrNull()?.isHandRaised == true }
+
+        val assignment = dev.playground.classroom.protocol.Assignment("Lista 1", mapOf("Main.kt" to "fun App() {}", "../x.kt" to "x"))
+        assertEquals(1, server.sendAssignment(assignment))
+        assertEquals(1, server.sendAnnouncement("Faltam 10 minutos", to = "LAB2-PC07"))
+        assertEquals(0, server.sendAnnouncement("só para outro", to = "OUTRO-PC"))
+        awaitUntil("enunciado e aviso no aluno") { events.size == 2 }
+        val received = (events[0] as dev.playground.classroom.student.ClassroomEvent.AssignmentReceived).assignment
+        assertEquals(setOf("Main.kt"), received.files.keys) // caminho perigoso descartado no aluno
+        assertEquals("Faltam 10 minutos", (events[1] as dev.playground.classroom.student.ClassroomEvent.AnnouncementReceived).text)
+
+        server.lowerHand("LAB2-PC07")
+        awaitUntil("mão abaixada no aluno") { !client.handRaised.value }
+        assertTrue(!server.students.value.single().isHandRaised)
+        collector.cancel()
+        client.stop()
+        server.stop()
+    }
 }

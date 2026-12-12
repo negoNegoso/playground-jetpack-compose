@@ -1,39 +1,67 @@
 package dev.playground.app.workspace
 
+import java.io.IOException
+import java.nio.file.FileVisitResult
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.SimpleFileVisitor
+import java.nio.file.StandardOpenOption
+import java.nio.file.attribute.BasicFileAttributes
 import kotlin.io.path.createDirectories
 import kotlin.io.path.deleteRecursively
 import kotlin.io.path.exists
-import kotlin.io.path.isDirectory
-import kotlin.io.path.isRegularFile
 import kotlin.io.path.moveTo
 import kotlin.io.path.readText
 import kotlin.io.path.relativeTo
-import kotlin.io.path.walk
 import kotlin.io.path.writeText
 
 /** Guarda o workspace numa pasta do computador do aluno (ex.: ~/ComposePlayground). */
-@OptIn(kotlin.io.path.ExperimentalPathApi::class)
+@OptIn(kotlin.io.path.ExperimentalPathApi::class) // deleteRecursively
 class FileSystemWorkspaceRepository(private val root: Path) : WorkspaceRepository {
 
-    init {
-        root.createDirectories()
-    }
-
+    /**
+     * Lista o workspace sem desistir por causa de uma subpasta: o que não dá para
+     * ler fica de fora (pasta sem permissão continua listada, para o nome seguir
+     * ocupado). Só lança erro se nem a raiz puder ser usada.
+     */
     override fun load(): WorkspaceSnapshot {
-        val entries = root.walk(kotlin.io.path.PathWalkOption.INCLUDE_DIRECTORIES)
-            .filter { it != root && !isHidden(it) }
-            .toList()
-        return WorkspaceSnapshot(
-            files = entries.filter { it.isRegularFile() && WorkspacePaths.isKotlinFile(it.toString()) }
-                .associate { relative(it) to it.readText() },
-            folders = entries.filter { it.isDirectory() }.map(::relative).toSet(),
-        )
+        root.createDirectories()
+        // Atalho (link simbólico) para a pasta: percorre a pasta de verdade.
+        val base = runCatching { root.toRealPath() }.getOrDefault(root)
+        val files = mutableMapOf<String, String>()
+        val folders = mutableSetOf<String>()
+        Files.walkFileTree(base, object : SimpleFileVisitor<Path>() {
+            override fun preVisitDirectory(dir: Path, attrs: BasicFileAttributes): FileVisitResult {
+                if (dir == base) return FileVisitResult.CONTINUE
+                if (isHidden(base, dir)) return FileVisitResult.SKIP_SUBTREE
+                folders += relative(base, dir)
+                return FileVisitResult.CONTINUE
+            }
+
+            override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
+                if (attrs.isRegularFile && WorkspacePaths.isWorkspaceFile(file.toString()) && !isHidden(base, file)) {
+                    readOrNull(file)?.let { files[relative(base, file)] = it }
+                }
+                return FileVisitResult.CONTINUE
+            }
+
+            override fun visitFileFailed(file: Path, exc: IOException): FileVisitResult {
+                if (file != base && !isHidden(base, file)) folders += relative(base, file) // pasta sem permissão: nome ocupado
+                return FileVisitResult.CONTINUE
+            }
+
+            override fun postVisitDirectory(dir: Path, exc: IOException?): FileVisitResult = FileVisitResult.CONTINUE
+        })
+        return WorkspaceSnapshot(files, folders)
     }
 
     override fun writeFile(path: String, content: String) {
         resolve(path).also { it.parent.createDirectories() }.writeText(content)
+    }
+
+    override fun createFile(path: String, content: String) {
+        val target = resolve(path).also { it.parent.createDirectories() }
+        Files.writeString(target, content, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)
     }
 
     override fun createFolder(path: String) {
@@ -41,9 +69,22 @@ class FileSystemWorkspaceRepository(private val root: Path) : WorkspaceRepositor
     }
 
     override fun rename(from: String, to: String) {
+        val source = resolve(from)
         val target = resolve(to)
         target.parent.createDirectories()
-        resolve(from).moveTo(target)
+        if (target.exists() && runCatching { Files.isSameFile(source, target) }.getOrDefault(false)) {
+            // Só maiúsculas no Mac/Windows: origem e destino são "o mesmo arquivo" e o move não faz nada.
+            val temporary = source.resolveSibling(source.fileName.toString() + ".renomeando")
+            source.moveTo(temporary)
+            try {
+                temporary.moveTo(target)
+            } catch (e: IOException) {
+                temporary.moveTo(source) // devolve o nome original: nada some
+                throw e
+            }
+        } else {
+            source.moveTo(target)
+        }
     }
 
     override fun delete(path: String) {
@@ -51,10 +92,22 @@ class FileSystemWorkspaceRepository(private val root: Path) : WorkspaceRepositor
         if (target.exists()) target.deleteRecursively()
     }
 
-    private fun relative(path: Path): String = path.relativeTo(root).joinToString(WorkspacePaths.SEPARATOR)
+    /**
+     * Um arquivo sem permissão ou enorme (ex.: um CSV de dados que o aluno largou
+     * na pasta) fica de fora em vez de impedir o playground de abrir.
+     */
+    private fun readOrNull(file: Path): String? = runCatching {
+        if (Files.size(file) > MAX_FILE_BYTES) null else file.readText()
+    }.getOrNull()
 
-    private fun isHidden(path: Path): Boolean =
-        path.relativeTo(root).any { it.toString().startsWith(".") } || Files.isHidden(path)
+    private companion object {
+        const val MAX_FILE_BYTES = 1_000_000L
+    }
+
+    private fun relative(base: Path, path: Path): String = path.relativeTo(base).joinToString(WorkspacePaths.SEPARATOR)
+
+    private fun isHidden(base: Path, path: Path): Boolean =
+        path.relativeTo(base).any { it.toString().startsWith(".") } || runCatching { Files.isHidden(path) }.getOrDefault(false)
 
     /** Impede que um caminho escape da pasta do workspace. */
     private fun resolve(path: String): Path {

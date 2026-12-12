@@ -33,4 +33,71 @@ class FileSystemWorkspaceRepositoryTest {
     fun `impede escrita fora da pasta do workspace`() {
         assertFailsWith<IllegalArgumentException> { repository.writeFile("../fora.kt", "x") }
     }
+
+    @Test
+    fun `arquivos de texto do enunciado continuam depois de reiniciar`() {
+        repository.writeFile("lista/LEIAME.md", "leia")
+        repository.writeFile("lista/Main.kt", "fun App() {}")
+        root.resolve("lista/foto.png").toFile().writeBytes(byteArrayOf(1, 2, 3))
+
+        assertEquals(setOf("lista/LEIAME.md", "lista/Main.kt"), repository.load().files.keys)
+    }
+
+    @Test
+    fun `arquivo de texto enorme nao impede o playground de abrir`() {
+        repository.writeFile("aula/Main.kt", "fun App() {}")
+        root.resolve("aula/dados.csv").toFile().writeText("x".repeat(2_000_000))
+
+        assertEquals(setOf("aula/Main.kt"), repository.load().files.keys)
+    }
+
+    @Test
+    fun `criar arquivo nunca sobrescreve o que ja esta no disco`() {
+        repository.writeFile("contador/Main.kt", "trabalho do aluno")
+        assertFailsWith<java.nio.file.FileAlreadyExistsException> { repository.createFile("contador/Main.kt", "exemplo") }
+        assertEquals("trabalho do aluno", root.resolve("contador/Main.kt").readText())
+
+        repository.createFile("novo/Main.kt", "ok")
+        assertEquals("ok", root.resolve("novo/Main.kt").readText())
+    }
+
+    @Test
+    fun `pasta do workspace invalida nao quebra a criacao do repositorio`() {
+        val file = Files.createTempFile("nao-e-pasta", ".txt")
+        val broken = FileSystemWorkspaceRepository(file) // antes: exceção ao abrir o playground
+        assertFailsWith<java.io.IOException> { broken.load() }
+    }
+
+    @Test
+    fun `pasta do workspace pode ser um atalho (link simbolico)`() {
+        repository.writeFile("aula/Main.kt", "fun App() {}")
+        val link = Files.createTempDirectory("links").resolve("ComposePlayground")
+        Files.createSymbolicLink(link, root)
+
+        assertEquals(setOf("aula/Main.kt"), FileSystemWorkspaceRepository(link).load().files.keys)
+    }
+
+    @Test
+    fun `renomear so trocando maiusculas muda o nome no disco`() {
+        repository.writeFile("aula/Tela.kt", "x")
+        repository.rename("aula/Tela.kt", "aula/tela.kt")
+
+        assertEquals(setOf("aula/tela.kt"), repository.load().files.keys)
+    }
+
+    @Test
+    fun `renomear para arquivo que ja existe falha sem perder nenhum dos dois`() {
+        if (isCaseInsensitive()) return // Mac/Windows: os dois nomes são o mesmo arquivo
+        repository.writeFile("aula/Tela.kt", "1")
+        repository.writeFile("aula/tela.kt", "2")
+        assertFailsWith<java.nio.file.FileAlreadyExistsException> { repository.rename("aula/Tela.kt", "aula/tela.kt") }
+
+        assertEquals(mapOf("aula/Tela.kt" to "1", "aula/tela.kt" to "2"), repository.load().files)
+    }
+
+    private fun isCaseInsensitive(): Boolean {
+        val probe = Files.createTempDirectory("caixa")
+        probe.resolve("a").toFile().writeText("x")
+        return probe.resolve("A").exists()
+    }
 }

@@ -19,6 +19,7 @@ import dev.playground.app.presentation.PreviewPipeline
 import dev.playground.app.presentation.ViewModelActions
 import dev.playground.app.preview.ClassLoaderPreviewLoader
 import dev.playground.app.ui.PlaygroundScreen
+import dev.playground.app.ui.components.classroom.AnnouncementBanner
 import dev.playground.app.ui.components.classroom.ClassroomActions
 import dev.playground.app.ui.components.classroom.ClassroomStatus
 import dev.playground.classroom.discovery.TeacherEndpoint
@@ -81,6 +82,7 @@ private fun runPlayground() = application {
                 scope = scope,
                 machine = { MachineInfoProvider.current(AppVersion.current()?.toString(), Platform.current()?.id) },
                 onUpdateOffer = { updates.offer(UpdateSource.teacher(it.host, it.port)) },
+                onAssignment = { viewModel.importAssignment(it.title, it.files) },
             )
         }
         val installUpdate: () -> Boolean = {
@@ -102,6 +104,7 @@ private fun runPlayground() = application {
                     }
                     classroom?.let { ClassroomSection(it) }
                 },
+                banner = { classroom?.let { AnnouncementSection(it) } },
             )
         }
     }
@@ -114,7 +117,14 @@ private fun ClassroomSection(controller: ClassroomController) {
         object : ClassroomActions {
             override fun connectTo(address: String) = controller.connectTo(address)
             override fun connectTo(teacher: TeacherEndpoint) = controller.connectTo(teacher)
+            override fun toggleHand() = controller.toggleHand()
         }
     }
     ClassroomStatus(state, actions)
+}
+
+@Composable
+private fun AnnouncementSection(controller: ClassroomController) {
+    val state by controller.state.collectAsState()
+    state.announcement?.let { AnnouncementBanner(it, controller::dismissAnnouncement) }
 }

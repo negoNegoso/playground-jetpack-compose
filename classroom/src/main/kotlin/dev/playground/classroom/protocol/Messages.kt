@@ -39,11 +39,21 @@ data class ClassroomSettings(
 sealed interface StudentMessage {
     @Serializable
     @SerialName("hello")
-    data class Hello(val protocolVersion: Int, val machine: MachineInfo, val status: StudentStatus) : StudentMessage
+    data class Hello(
+        val protocolVersion: Int,
+        val machine: MachineInfo,
+        val status: StudentStatus,
+        val handRaised: Boolean = false,
+    ) : StudentMessage
 
     @Serializable
     @SerialName("status")
     data class StatusChanged(val status: StudentStatus) : StudentMessage
+
+    /** Aluno levantou (ou baixou) a mão. */
+    @Serializable
+    @SerialName("hand")
+    data class HandChanged(val raised: Boolean) : StudentMessage
 
     @Serializable
     @SerialName("keep-alive")
@@ -79,10 +89,32 @@ sealed interface TeacherMessage {
     @SerialName("settings")
     data class SettingsChanged(val settings: ClassroomSettings) : TeacherMessage
 
+    /** Enunciado: arquivos que vão para uma pasta nova no workspace do aluno. */
+    @Serializable
+    @SerialName("assignment")
+    data class AssignmentSent(val assignment: Assignment) : TeacherMessage
+
+    /** Aviso do professor, mostrado em destaque no playground. */
+    @Serializable
+    @SerialName("announcement")
+    data class AnnouncementSent(val text: String) : TeacherMessage
+
+    /** O professor atendeu: a mão do aluno abaixa. */
+    @Serializable
+    @SerialName("hand-lowered")
+    data object HandLowered : TeacherMessage
+
     @Serializable
     @SerialName("keep-alive")
     data object KeepAlive : TeacherMessage
 }
+
+/**
+ * Enunciado enviado pelo professor. [files] usa caminhos relativos com "/"
+ * (ex.: "Main.kt", "telas/Login.kt") e o conteúdo de cada arquivo.
+ */
+@Serializable
+data class Assignment(val title: String, val files: Map<String, String>)
 
 /** Pergunta que o aluno espalha na rede (broadcast) para achar professores. */
 @Serializable

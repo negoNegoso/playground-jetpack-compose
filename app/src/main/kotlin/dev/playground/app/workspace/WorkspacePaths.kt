@@ -1,5 +1,7 @@
 package dev.playground.app.workspace
 
+import dev.playground.classroom.protocol.AssignmentRules
+
 /**
  * Caminhos do workspace são sempre relativos à raiz e usam "/" (ex.: "aula1/telas/Home.kt"),
  * independentemente do sistema operacional.
@@ -22,7 +24,25 @@ object WorkspacePaths {
     fun isSameOrInside(path: String, folder: String): Boolean =
         path == folder || path.startsWith(folder + SEPARATOR)
 
+    /** Nome de pasta a partir de um título: "Lista 1 — Navegação" vira "lista-1-navegacao". */
+    fun slugOf(title: String): String =
+        java.text.Normalizer.normalize(title, java.text.Normalizer.Form.NFD)
+            .replace(Regex("\\p{M}+"), "")
+            .lowercase()
+            .replace(Regex("[^a-z0-9]+"), "-")
+            .trim('-')
+            .take(40)
+            .trimEnd('-')
+            .ifEmpty { "enunciado" }
+            .let { if (AssignmentRules.isReservedName(it)) "enunciado-$it" else it }
+
     fun isKotlinFile(path: String): Boolean = path.endsWith(KOTLIN_EXTENSION)
+
+    /** Arquivos que o workspace guarda: .kt e os de texto que um enunciado do professor pode trazer. */
+    fun isWorkspaceFile(path: String): Boolean = isKotlinFile(path) || AssignmentRules.isTextFile(path)
+
+    /** Nome de arquivo digitado pelo aluno: mantém extensões de texto aceitas (.md, .txt...), senão vira .kt. */
+    fun asWorkspaceFileName(name: String): String = if (isWorkspaceFile(name)) name else asKotlinFileName(name)
 
     /** Garante a extensão .kt em nomes de arquivo digitados pelo aluno. */
     fun asKotlinFileName(name: String): String =

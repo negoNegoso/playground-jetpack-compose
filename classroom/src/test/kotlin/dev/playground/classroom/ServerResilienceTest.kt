@@ -4,7 +4,9 @@ import dev.playground.classroom.protocol.ClassroomProtocol
 import dev.playground.classroom.protocol.MachineInfo
 import dev.playground.classroom.protocol.StudentMessage
 import dev.playground.classroom.protocol.StudentStatus
+import dev.playground.classroom.protocol.Assignment
 import dev.playground.classroom.teacher.ClassroomServer
+import dev.playground.classroom.teacher.MessageTooLargeException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -17,6 +19,7 @@ import java.net.Socket
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 /**
@@ -75,6 +78,37 @@ class ServerResilienceTest {
         delay(200)
         assertEquals(emptyList(), escaped.map { it.toString() }, "exceções escaparam para o playground do aluno")
         client.stop()
+        parent.cancel()
+    }
+
+    @Test
+    fun `aluno que nao le a rede nao trava o professor`() = runBlocking {
+        val server = ClassroomServer("Prof", parent, tcpPort = 0, discoveryPort = 0, readTimeoutMillis = 30_000)
+        val port = server.start()
+        val stuck = Socket("127.0.0.1", port) // computador suspenso: conectado, mas nunca lê
+        stuck.receiveBufferSize = 1024
+        stuck.getOutputStream().write(hello("PC-SUSPENSO").toByteArray())
+        stuck.getOutputStream().flush()
+        withTimeout(5_000) { while (server.students.value.none { it.isOnline }) delay(10) }
+
+        val assignment = Assignment("Lista", mapOf("Main.kt" to "x".repeat(400_000)))
+        val started = System.nanoTime()
+        repeat(20) { server.sendAssignment(assignment) }
+        val elapsedMillis = (System.nanoTime() - started) / 1_000_000
+
+        assertTrue(elapsedMillis < 2_000, "o envio travou a tela do professor por ${elapsedMillis}ms")
+        server.stop()
+        stuck.close()
+        parent.cancel()
+    }
+
+    @Test
+    fun `mensagem que o aluno recusaria nao e enviada`() {
+        val server = ClassroomServer("Prof", parent, tcpPort = 0, discoveryPort = 0)
+        // 500 mil quebras de linha (dentro do limite do enunciado) passam de 1 milhão de caracteres no JSON.
+        val heavy = Assignment("Lista", mapOf("A.kt" to "\n".repeat(300_000), "B.kt" to "\n".repeat(200_000)))
+        assertFailsWith<MessageTooLargeException> { server.sendAssignment(heavy) }
+        server.stop()
         parent.cancel()
     }
 }

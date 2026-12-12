@@ -5,7 +5,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -22,33 +26,49 @@ class WorkspaceStore(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(1),
     private val saveDelayMillis: Long = 300,
 ) {
-    private val _snapshot = MutableStateFlow(repository.load())
+    /** Se nem listar a pasta der certo, o playground abre vazio (regra: sempre abre). */
+    private val _snapshot = MutableStateFlow(runCatching { repository.load() }.getOrElse { WorkspaceSnapshot() })
     val snapshot: StateFlow<WorkspaceSnapshot> = _snapshot.asStateFlow()
 
     private val pendingSaves = mutableMapOf<String, Job>()
 
+    private val _writeFailures = MutableSharedFlow<Throwable>(extraBufferCapacity = 8, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    /** Gravações que o disco recusou: o conteúdo segue na memória, mas o aluno precisa saber. */
+    val writeFailures: SharedFlow<Throwable> = _writeFailures.asSharedFlow()
+
     fun updateFile(path: String, content: String) {
-        if (_snapshot.value.files[path] == content) return
+        val current = _snapshot.value.files
+        // Arquivo que saiu da memória (ex.: criação recusada) nunca é gravado por cima.
+        if (path !in current || current[path] == content) return
         _snapshot.update { it.copy(files = it.files + (path to content)) }
         pendingSaves.remove(path)?.cancel()
         pendingSaves[path] = scope.launch(ioDispatcher) {
             delay(saveDelayMillis)
-            repository.writeFile(path, content)
+            if (path in _snapshot.value.files) safely { writeFile(path, content) }
         }
     }
 
     /** Cria arquivo (e pastas ancestrais). Retorna mensagem de erro ou null. */
     fun createFile(path: String, content: String = ""): String? {
-        if (_snapshot.value.exists(path)) return "Já existe um item com esse nome."
+        if (_snapshot.value.existsIgnoringCase(path)) return "Já existe um item com esse nome."
         _snapshot.update {
             it.copy(files = it.files + (path to content), folders = WorkspaceOperations.withParents(it.folders, path))
         }
-        persist { writeFile(path, content) }
+        scope.launch(ioDispatcher) {
+            runCatching { repository.createFile(path, content) }.onFailure { error ->
+                // Já existia no disco (a memória não sabia): tira da memória para nunca sobrescrever.
+                if (error is java.nio.file.FileAlreadyExistsException) {
+                    _snapshot.update { it.copy(files = it.files - path) }
+                }
+                _writeFailures.tryEmit(error)
+            }
+        }
         return null
     }
 
     fun createFolder(path: String): String? {
-        if (_snapshot.value.exists(path)) return "Já existe um item com esse nome."
+        if (_snapshot.value.existsIgnoringCase(path)) return "Já existe um item com esse nome."
         _snapshot.update { it.copy(folders = WorkspaceOperations.withParents(it.folders + path, path)) }
         persist { createFolder(path) }
         return null
@@ -56,10 +76,19 @@ class WorkspaceStore(
 
     fun rename(from: String, to: String): String? {
         if (from == to) return null
-        if (_snapshot.value.exists(to)) return "Já existe um item com esse nome."
+        val sameItem = from.equals(to, ignoreCase = true) // só trocando maiúsculas
+        val snapshot = _snapshot.value
+        // Só maiúsculas: pula a checagem sem maiúsculas, mas nunca por cima de outro item com o nome exato.
+        if (snapshot.exists(to) || (!sameItem && snapshot.existsIgnoringCase(to))) return "Já existe um item com esse nome."
         flushPendingUnder(from)
         _snapshot.update { WorkspaceOperations.rename(it, from, to) }
-        persist { rename(from, to) }
+        scope.launch(ioDispatcher) {
+            runCatching { repository.rename(from, to) }.onFailure { error ->
+                // O disco recusou (ex.: arquivo que a memória não conhecia): volta atrás para nunca gravar por cima.
+                if (error is java.nio.file.FileAlreadyExistsException) _snapshot.update { WorkspaceOperations.rename(it, to, from) }
+                _writeFailures.tryEmit(error)
+            }
+        }
         return null
     }
 
@@ -73,7 +102,16 @@ class WorkspaceStore(
     fun flushAll() = flushPendingUnder("")
 
     private fun persist(action: WorkspaceRepository.() -> Unit) {
-        scope.launch(ioDispatcher) { repository.action() }
+        scope.launch(ioDispatcher) { safely(action) }
+    }
+
+    /**
+     * Erro de disco (nome que o sistema recusa, disco cheio, permissão) nunca
+     * derruba o app: o escopo vem da tela, que fecharia a janela. O conteúdo
+     * continua na memória e o aluno pode exportar.
+     */
+    private fun safely(action: WorkspaceRepository.() -> Unit) {
+        runCatching { repository.action() }.onFailure { _writeFailures.tryEmit(it) }
     }
 
     /** Grava já o que estava pendente antes de mover, para não perder digitação. */
@@ -81,7 +119,7 @@ class WorkspaceStore(
         val snapshot = _snapshot.value
         pendingSaves.keys.filter { folder.isEmpty() || WorkspacePaths.isSameOrInside(it, folder) }.toList().forEach { path ->
             pendingSaves.remove(path)?.cancel()
-            snapshot.files[path]?.let { content -> repository.writeFile(path, content) }
+            snapshot.files[path]?.let { content -> safely { writeFile(path, content) } }
         }
     }
 

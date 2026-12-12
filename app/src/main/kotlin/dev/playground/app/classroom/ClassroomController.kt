@@ -6,11 +6,15 @@ import dev.playground.classroom.discovery.TeacherEndpoint
 import dev.playground.classroom.discovery.UdpTeacherDiscovery
 import dev.playground.classroom.machine.MachineInfoProvider
 import dev.playground.classroom.protocol.MachineInfo
+import dev.playground.classroom.protocol.Assignment
 import dev.playground.classroom.student.ClassroomClient
+import dev.playground.classroom.student.ClassroomEvent
 import dev.playground.classroom.student.UpdateOffer
 import dev.playground.classroom.student.ConnectionState
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -29,9 +33,12 @@ class ClassroomController private constructor(
     playgroundState: StateFlow<PlaygroundUiState>,
     scope: CoroutineScope,
     onUpdateOffer: (UpdateOffer) -> Unit,
+    onAssignment: (Assignment) -> Unit,
 ) {
-    val state: StateFlow<ClassroomUiState> = client.state
-        .map(::toUiState)
+    private val announcement = MutableStateFlow<String?>(null)
+    private val assignmentLimiter = RateLimiter(MAX_ASSIGNMENTS_PER_MINUTE, windowMillis = 60_000)
+
+    val state: StateFlow<ClassroomUiState> = combine(client.state, client.handRaised, announcement, ::toUiState)
         .stateIn(scope, SharingStarted.Eagerly, ClassroomUiState())
 
     init {
@@ -41,6 +48,19 @@ class ClassroomController private constructor(
             }
         }
         scope.launch { runCatching { client.updateOffers.collect { runCatching { onUpdateOffer(it) } } } }
+        scope.launch {
+            runCatching {
+                client.events.collect { event ->
+                    runCatching {
+                        when (event) {
+                            is ClassroomEvent.AssignmentReceived ->
+                                if (assignmentLimiter.tryAcquire()) onAssignment(event.assignment)
+                            is ClassroomEvent.AnnouncementReceived -> announcement.value = event.text
+                        }
+                    }
+                }
+            }
+        }
         client.start()
     }
 
@@ -55,12 +75,26 @@ class ClassroomController private constructor(
         runCatching { client.connectTo(teacher) }
     }
 
-    private fun toUiState(state: ConnectionState) = ClassroomUiState(
+    fun toggleHand() {
+        runCatching { client.setHandRaised(!client.handRaised.value) }
+    }
+
+    fun dismissAnnouncement() {
+        announcement.value = null
+    }
+
+    private fun toUiState(state: ConnectionState, handRaised: Boolean, announcement: String?) = ClassroomUiState(
         showMonitoringNotice = (state as? ConnectionState.Connected)?.settings?.showMonitoringNotice == true,
         teachersToChoose = (state as? ConnectionState.ChoosingTeacher)?.teachers.orEmpty(),
+        isConnected = state is ConnectionState.Connected,
+        isHandRaised = handRaised,
+        announcement = announcement,
     )
 
     companion object {
+        /** Mais que isso por minuto é defeito ou abuso: o resto é ignorado. */
+        private const val MAX_ASSIGNMENTS_PER_MINUTE = 10
+
         fun create(
             playgroundState: StateFlow<PlaygroundUiState>,
             scope: CoroutineScope,
@@ -68,8 +102,10 @@ class ClassroomController private constructor(
             machine: () -> MachineInfo = MachineInfoProvider::current,
             /** Professor tem versão nova do playground para distribuir. */
             onUpdateOffer: (UpdateOffer) -> Unit = {},
+            /** Enunciado do professor (já sanitizado). */
+            onAssignment: (Assignment) -> Unit = {},
         ): ClassroomController? = runCatching {
-            ClassroomController(ClassroomClient(discovery, scope, machine = machine), playgroundState, scope, onUpdateOffer)
+            ClassroomController(ClassroomClient(discovery, scope, machine = machine), playgroundState, scope, onUpdateOffer, onAssignment)
         }.getOrNull()
     }
 }

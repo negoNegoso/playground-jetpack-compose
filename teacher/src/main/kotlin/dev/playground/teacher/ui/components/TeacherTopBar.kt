@@ -28,6 +28,8 @@ import dev.playground.updater.UpdateNotice
 fun TeacherTopBar(
     onlineCount: Int,
     offlineCount: Int,
+    raisedHandsCount: Int,
+    notice: String?,
     selfUpdate: UpdateNotice?,
     onInstallSelfUpdate: () -> Unit,
     modifier: Modifier = Modifier,
@@ -49,9 +51,14 @@ fun TeacherTopBar(
                     }
                     Text("Playground Professor", style = MaterialTheme.typography.headlineSmall, color = AcademicTheme.colors.text)
                 }
-                Box(Modifier.weight(1f))
+                Box(Modifier.weight(1f)) {
+                    notice?.let { Text(it, style = MaterialTheme.typography.labelLarge, color = AcademicTheme.colors.brand) }
+                }
                 selfUpdate?.let { UpdateBadge(it.text, it.actionLabel, onInstallSelfUpdate, details = it.details) }
                 StatusPill("$onlineCount online", if (onlineCount > 0) PillTone.Success else PillTone.Neutral)
+                if (raisedHandsCount > 0) {
+                    StatusPill(if (raisedHandsCount == 1) "1 mão levantada" else "$raisedHandsCount mãos levantadas", PillTone.Warning)
+                }
                 if (offlineCount > 0) StatusPill("$offlineCount fora da rede", PillTone.Error)
             }
             HorizontalDivider(color = AcademicTheme.colors.cardBorder)

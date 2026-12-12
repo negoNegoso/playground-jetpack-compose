@@ -14,9 +14,12 @@ data class TeacherUiState(
     val studentUpdate: LibraryState = LibraryState.Empty,
     /** Atualização do próprio app do professor. */
     val selfUpdate: UpdateNotice? = null,
+    /** Resultado da última ação (ex.: "Enunciado enviado para 12 alunos"). */
+    val notice: String? = null,
 ) {
     val onlineCount: Int get() = students.count { it.isOnline }
     val offlineCount: Int get() = students.count { !it.isOnline }
+    val raisedHandsCount: Int get() = students.count { it.isHandRaised }
 }
 
 sealed interface ServerUiState {
@@ -40,4 +43,5 @@ data class StudentCardUiState(
     val isOnline: Boolean,
     /** Playground mais antigo que a versão que o professor tem para distribuir. */
     val isOutdated: Boolean = false,
+    val isHandRaised: Boolean = false,
 )

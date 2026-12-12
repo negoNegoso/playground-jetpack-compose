@@ -16,9 +16,13 @@ import androidx.compose.ui.unit.dp
 import dev.playground.designsystem.AcademicTheme
 import dev.playground.teacher.presentation.StudentCardUiState
 
-/** Grade de cards, um por computador. */
+/** Grade de cards, um por computador. [actionsFor] monta as ações de cada card. */
 @Composable
-fun StudentGrid(students: List<StudentCardUiState>, onDismiss: (String) -> Unit, modifier: Modifier = Modifier) {
+fun StudentGrid(
+    students: List<StudentCardUiState>,
+    actionsFor: (StudentCardUiState) -> StudentCardActions,
+    modifier: Modifier = Modifier,
+) {
     val spacing = AcademicTheme.spacing
     if (students.isEmpty()) {
         Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -31,12 +35,12 @@ fun StudentGrid(students: List<StudentCardUiState>, onDismiss: (String) -> Unit,
         return
     }
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = 260.dp),
+        columns = GridCells.Adaptive(minSize = 280.dp),
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(spacing.stackMd),
         horizontalArrangement = Arrangement.spacedBy(spacing.stackMd),
         verticalArrangement = Arrangement.spacedBy(spacing.stackMd),
     ) {
-        items(students, key = { it.id }) { student -> StudentCard(student, onDismiss = { onDismiss(student.id) }) }
+        items(students, key = { it.id }) { student -> StudentCard(student, actionsFor(student)) }
     }
 }
