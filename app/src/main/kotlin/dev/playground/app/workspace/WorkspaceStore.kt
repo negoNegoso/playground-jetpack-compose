@@ -38,12 +38,14 @@ class WorkspaceStore(
     val writeFailures: SharedFlow<Throwable> = _writeFailures.asSharedFlow()
 
     fun updateFile(path: String, content: String) {
-        if (_snapshot.value.files[path] == content) return
+        val current = _snapshot.value.files
+        // Arquivo que saiu da memória (ex.: criação recusada) nunca é gravado por cima.
+        if (path !in current || current[path] == content) return
         _snapshot.update { it.copy(files = it.files + (path to content)) }
         pendingSaves.remove(path)?.cancel()
         pendingSaves[path] = scope.launch(ioDispatcher) {
             delay(saveDelayMillis)
-            safely { writeFile(path, content) }
+            if (path in _snapshot.value.files) safely { writeFile(path, content) }
         }
     }
 
@@ -53,7 +55,15 @@ class WorkspaceStore(
         _snapshot.update {
             it.copy(files = it.files + (path to content), folders = WorkspaceOperations.withParents(it.folders, path))
         }
-        persist { writeFile(path, content) }
+        scope.launch(ioDispatcher) {
+            runCatching { repository.createFile(path, content) }.onFailure { error ->
+                // Já existia no disco (a memória não sabia): tira da memória para nunca sobrescrever.
+                if (error is java.nio.file.FileAlreadyExistsException) {
+                    _snapshot.update { it.copy(files = it.files - path) }
+                }
+                _writeFailures.tryEmit(error)
+            }
+        }
         return null
     }
 

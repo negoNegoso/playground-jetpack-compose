@@ -50,4 +50,21 @@ class FileSystemWorkspaceRepositoryTest {
 
         assertEquals(setOf("aula/Main.kt"), repository.load().files.keys)
     }
+
+    @Test
+    fun `criar arquivo nunca sobrescreve o que ja esta no disco`() {
+        repository.writeFile("contador/Main.kt", "trabalho do aluno")
+        assertFailsWith<java.nio.file.FileAlreadyExistsException> { repository.createFile("contador/Main.kt", "exemplo") }
+        assertEquals("trabalho do aluno", root.resolve("contador/Main.kt").readText())
+
+        repository.createFile("novo/Main.kt", "ok")
+        assertEquals("ok", root.resolve("novo/Main.kt").readText())
+    }
+
+    @Test
+    fun `pasta do workspace invalida nao quebra a criacao do repositorio`() {
+        val file = Files.createTempFile("nao-e-pasta", ".txt")
+        val broken = FileSystemWorkspaceRepository(file) // antes: exceção ao abrir o playground
+        assertFailsWith<java.io.IOException> { broken.load() }
+    }
 }

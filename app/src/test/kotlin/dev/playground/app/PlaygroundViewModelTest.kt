@@ -238,6 +238,7 @@ class PlaygroundViewModelTest {
     fun `erro ao gravar no disco avisa o aluno`() = runTest {
         val repository = object : dev.playground.app.workspace.WorkspaceRepository by InMemoryWorkspaceRepository() {
             override fun writeFile(path: String, content: String) = throw java.io.IOException("disco cheio")
+            override fun createFile(path: String, content: String) = throw java.io.IOException("disco cheio")
         }
         val store = WorkspaceStore(repository, backgroundScope, ioDispatcher = StandardTestDispatcher(testScheduler))
         val vm = PlaygroundViewModel(store, PreviewPipeline(compiler) { Result.success({}) }, backgroundScope, example, debounceMillis = 100)

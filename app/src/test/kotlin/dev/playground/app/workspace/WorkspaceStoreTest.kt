@@ -1,6 +1,7 @@
 package dev.playground.app.workspace
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -15,6 +16,7 @@ class WorkspaceStoreTest {
     private class FailingRepository : WorkspaceRepository {
         override fun load() = WorkspaceSnapshot()
         override fun writeFile(path: String, content: String) = throw java.nio.file.FileSystemException(path)
+        override fun createFile(path: String, content: String) = throw java.nio.file.FileSystemException(path)
         override fun createFolder(path: String) = throw java.nio.file.FileSystemException(path)
         override fun rename(from: String, to: String) = throw java.nio.file.FileSystemException(from)
         override fun delete(path: String) = throw java.nio.file.FileSystemException(path)
@@ -35,5 +37,26 @@ class WorkspaceStoreTest {
         runCurrent()
 
         assertEquals(WorkspaceSnapshot(), store.snapshot.value)
+    }
+
+    @Test
+    fun `arquivo criado que ja existia no disco sai da memoria e nao e sobrescrito depois`() = runTest {
+        val disk = InMemoryWorkspaceRepository(WorkspaceSnapshot(mapOf("contador/Main.kt" to "trabalho do aluno"), setOf("contador")))
+        val blind = object : WorkspaceRepository by disk {
+            override fun load() = WorkspaceSnapshot() // leitura falhou: a memória não sabe do arquivo
+        }
+        val store = WorkspaceStore(blind, backgroundScope, ioDispatcher = StandardTestDispatcher(testScheduler))
+        val failures = mutableListOf<Throwable>()
+        backgroundScope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { store.writeFailures.collect { failures += it } }
+
+        store.createFile("contador/Main.kt", "exemplo")
+        runCurrent()
+        store.updateFile("contador/Main.kt", "exemplo editado")
+        advanceTimeBy(1_000)
+        runCurrent()
+
+        assertEquals("trabalho do aluno", disk.snapshot.files["contador/Main.kt"])
+        assertEquals(null, store.snapshot.value.files["contador/Main.kt"])
+        assertEquals(1, failures.size)
     }
 }
