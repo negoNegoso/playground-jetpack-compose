@@ -95,4 +95,13 @@ class WorkspaceStoreTest {
         assertEquals("Já existe um item com esse nome.", store.createFolder("pasta"))
         assertEquals("Já existe um item com esse nome.", store.createFile("Pasta/main.kt"))
     }
+
+    @Test
+    fun `renomear so maiusculas nao passa por cima de outro arquivo com o nome exato`() = runTest {
+        val disk = InMemoryWorkspaceRepository(WorkspaceSnapshot(mapOf("a/Tela.kt" to "1", "a/tela.kt" to "2"), setOf("a")))
+        val store = WorkspaceStore(disk, backgroundScope, ioDispatcher = StandardTestDispatcher(testScheduler))
+
+        assertEquals("Já existe um item com esse nome.", store.rename("a/Tela.kt", "a/tela.kt"))
+        assertEquals(mapOf("a/Tela.kt" to "1", "a/tela.kt" to "2"), store.snapshot.value.files)
+    }
 }

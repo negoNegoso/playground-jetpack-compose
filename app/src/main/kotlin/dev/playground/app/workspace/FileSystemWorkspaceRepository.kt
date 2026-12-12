@@ -72,11 +72,16 @@ class FileSystemWorkspaceRepository(private val root: Path) : WorkspaceRepositor
         val source = resolve(from)
         val target = resolve(to)
         target.parent.createDirectories()
-        if (from.equals(to, ignoreCase = true)) {
-            // Só maiúsculas: no Mac/Windows origem e destino são "o mesmo arquivo" e o move não faz nada.
+        if (target.exists() && runCatching { Files.isSameFile(source, target) }.getOrDefault(false)) {
+            // Só maiúsculas no Mac/Windows: origem e destino são "o mesmo arquivo" e o move não faz nada.
             val temporary = source.resolveSibling(source.fileName.toString() + ".renomeando")
             source.moveTo(temporary)
-            temporary.moveTo(target)
+            try {
+                temporary.moveTo(target)
+            } catch (e: IOException) {
+                temporary.moveTo(source) // devolve o nome original: nada some
+                throw e
+            }
         } else {
             source.moveTo(target)
         }

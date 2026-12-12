@@ -77,7 +77,9 @@ class WorkspaceStore(
     fun rename(from: String, to: String): String? {
         if (from == to) return null
         val sameItem = from.equals(to, ignoreCase = true) // só trocando maiúsculas
-        if (!sameItem && _snapshot.value.existsIgnoringCase(to)) return "Já existe um item com esse nome."
+        val snapshot = _snapshot.value
+        // Só maiúsculas: pula a checagem sem maiúsculas, mas nunca por cima de outro item com o nome exato.
+        if (snapshot.exists(to) || (!sameItem && snapshot.existsIgnoringCase(to))) return "Já existe um item com esse nome."
         flushPendingUnder(from)
         _snapshot.update { WorkspaceOperations.rename(it, from, to) }
         scope.launch(ioDispatcher) {

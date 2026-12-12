@@ -84,4 +84,13 @@ class FileSystemWorkspaceRepositoryTest {
 
         assertEquals(setOf("aula/tela.kt"), repository.load().files.keys)
     }
+
+    @Test
+    fun `renomear para arquivo que ja existe falha sem perder nenhum dos dois`() {
+        repository.writeFile("aula/Tela.kt", "1")
+        repository.writeFile("aula/tela.kt", "2")
+        assertFailsWith<java.nio.file.FileAlreadyExistsException> { repository.rename("aula/Tela.kt", "aula/tela.kt") }
+
+        assertEquals(mapOf("aula/Tela.kt" to "1", "aula/tela.kt" to "2"), repository.load().files)
+    }
 }
