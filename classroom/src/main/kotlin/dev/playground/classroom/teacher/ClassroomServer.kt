@@ -177,6 +177,8 @@ class ClassroomServer(
                 when (val message = channel.receive(StudentMessage.serializer()) ?: break) {
                     is StudentMessage.StatusChanged -> registry.statusChanged(sessionId, studentId, message.status)
                     is StudentMessage.HandChanged -> registry.handChanged(sessionId, studentId, message.raised)
+                    // Entregas de prova: tratadas na tarefa 5 do plano 4a.
+                    is StudentMessage.ExamSubmission -> Unit
                     // Aviso desligado no professor: o código ao vivo não entra, mesmo de cliente antigo ou com bug.
                     is StudentMessage.CodeChanged -> if (_settings.value.showMonitoringNotice) {
                         liveWork.codeChanged(studentId, LiveCodeRules.fit(message.code))

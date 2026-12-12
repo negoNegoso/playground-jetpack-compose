@@ -66,6 +66,16 @@ sealed interface StudentMessage {
     data class PreviewFrame(val png: String, val width: Int, val height: Int) : StudentMessage
 
     /** O aviso foi desligado: o aluno parou de mandar código e foto. */
+    /** Entrega da prova: os arquivos da pasta da prova. [lateByNetwork]: enviada depois do fim, por falha de rede. */
+    @Serializable
+    @SerialName("exam-submission")
+    data class ExamSubmission(
+        val examId: String,
+        val files: Map<String, String>,
+        val submittedAtMillis: Long,
+        val lateByNetwork: Boolean,
+    ) : StudentMessage
+
     @Serializable
     @SerialName("live-stopped")
     data object LiveStopped : StudentMessage
@@ -144,7 +154,44 @@ sealed interface TeacherMessage {
     @Serializable
     @SerialName("keep-alive")
     data object KeepAlive : TeacherMessage
+
+    /** Prova começou. O aluno recebe o enunciado e o tempo que falta (ou nenhum, se não tem horário). */
+    @Serializable
+    @SerialName("exam-started")
+    data class ExamStarted(val exam: ExamInfo) : TeacherMessage
+
+    /** Prova prorrogada: o novo fim, no relógio do professor. */
+    @Serializable
+    @SerialName("exam-extended")
+    data class ExamExtended(val examId: String, val endsAtMillis: Long, val serverNowMillis: Long) : TeacherMessage
+
+    /** Prova encerrada: o aluno deve entregar agora. */
+    @Serializable
+    @SerialName("exam-ended")
+    data class ExamEnded(val examId: String, val serverNowMillis: Long) : TeacherMessage
+
+    /** Comprovante de uma entrega gravada no professor. */
+    @Serializable
+    @SerialName("exam-receipt")
+    data class ExamReceipt(
+        val examId: String,
+        val receivedAtMillis: Long,
+        val fileCount: Int,
+        val code: String,
+        val droppedFiles: Int,
+        val lateByNetwork: Boolean,
+    ) : TeacherMessage
 }
+
+/** Prova em andamento, como o aluno a recebe. [endsAtMillis] nulo: sem horário. */
+@Serializable
+data class ExamInfo(
+    val id: String,
+    val title: String,
+    val files: Map<String, String>,
+    val endsAtMillis: Long?,
+    val serverNowMillis: Long,
+)
 
 /**
  * Enunciado enviado pelo professor. [files] usa caminhos relativos com "/"

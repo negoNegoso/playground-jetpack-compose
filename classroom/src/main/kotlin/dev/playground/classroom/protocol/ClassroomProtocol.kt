@@ -7,7 +7,7 @@ object ClassroomProtocol {
     const val SERVICE = "compose-playground-classroom"
 
     /** Sobe quando uma mudança quebra a compatibilidade entre versões dos apps. */
-    const val VERSION = 3
+    const val VERSION = 4
 
     /** Maior foto (PNG) aceita: em base64 cabe na linha de [MAX_MESSAGE_CHARS] com folga. */
     const val MAX_FRAME_BYTES = 512 * 1024
@@ -25,6 +25,9 @@ object ClassroomProtocol {
 
     /** Limite de uma mensagem, para um cliente malformado não esgotar a memória. */
     const val MAX_MESSAGE_CHARS = 1_000_000
+
+    /** Texto total de uma entrega de prova. Com aspas escapadas no JSON (o pior caso, o dobro) ainda cabe em [MAX_MESSAGE_CHARS]. */
+    const val EXAM_MAX_TOTAL_CHARS = 400_000
 
     val json: Json = Json {
         classDiscriminator = "type"
