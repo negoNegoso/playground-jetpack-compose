@@ -44,6 +44,7 @@ class ExamRegistry(private val clock: () -> Long = System::currentTimeMillis) {
     val current: StateFlow<ExamRun?> = _current.asStateFlow()
 
     /** Inicia a prova. Falso se já há uma rodando ou se a duração está fora de 5 a 360 minutos. */
+    @Synchronized
     fun start(title: String, files: Map<String, String>, durationMinutes: Int?): Boolean {
         val running = _current.value
         if (running != null && !running.ended) return false
@@ -61,6 +62,7 @@ class ExamRegistry(private val clock: () -> Long = System::currentTimeMillis) {
     }
 
     /** Prorroga a prova com horário, para todos. Falso sem prova com horário em andamento. */
+    @Synchronized
     fun extend(minutes: Int): Boolean {
         val run = _current.value ?: return false
         val end = run.endsAtMillis ?: return false
@@ -70,6 +72,7 @@ class ExamRegistry(private val clock: () -> Long = System::currentTimeMillis) {
     }
 
     /** Encerra a prova agora (com ou sem horário). Falso se não há prova em andamento. */
+    @Synchronized
     fun end(): Boolean {
         val run = _current.value ?: return false
         if (run.ended) return false
@@ -78,6 +81,7 @@ class ExamRegistry(private val clock: () -> Long = System::currentTimeMillis) {
     }
 
     /** Encerra sozinha a prova com horário que chegou ao fim. Chamar periodicamente. */
+    @Synchronized
     fun expireIfDue() {
         val run = _current.value ?: return
         val end = run.endsAtMillis ?: return
@@ -88,6 +92,7 @@ class ExamRegistry(private val clock: () -> Long = System::currentTimeMillis) {
      * Grava a entrega do computador. Entrega depois do fim só entra se veio marcada como atrasada por rede.
      * Reenvio com o mesmo conteúdo devolve o comprovante anterior, sem gravar de novo.
      */
+    @Synchronized
     fun recordSubmission(computer: String, submission: StudentMessage.ExamSubmission): SubmitResult {
         expireIfDue()
         val run = _current.value ?: return SubmitResult.Refused("Nenhuma prova em andamento.")

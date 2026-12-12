@@ -26,8 +26,9 @@ class ExamMessagesTest {
     @Test
     fun examEndedEReceiptFazemIdaEVolta() {
         val ended = TeacherMessage.ExamEnded("p1", serverNowMillis = 5L)
+        val refused = TeacherMessage.ExamRefused("p1", "A prova já terminou.")
         val receipt = TeacherMessage.ExamReceipt("p1", receivedAtMillis = 6L, fileCount = 2, code = "ABC234", droppedFiles = 0, lateByNetwork = false)
-        for (m in listOf<TeacherMessage>(ended, receipt)) {
+        for (m in listOf<TeacherMessage>(ended, receipt, refused)) {
             assertEquals(m, json.decodeFromString(TeacherMessage.serializer(), json.encodeToString(TeacherMessage.serializer(), m)))
         }
     }

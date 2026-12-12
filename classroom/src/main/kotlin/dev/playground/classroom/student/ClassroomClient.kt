@@ -252,7 +252,7 @@ class ClassroomClient(
                         (_state.value as? ConnectionState.Connected)?.copy(settings = message.settings) ?: _state.value
                     // Prova: tratada na tarefa 6 do plano 4a.
                     is TeacherMessage.ExamStarted, is TeacherMessage.ExamExtended,
-                    is TeacherMessage.ExamEnded, is TeacherMessage.ExamReceipt -> Unit
+                    is TeacherMessage.ExamEnded, is TeacherMessage.ExamReceipt, is TeacherMessage.ExamRefused -> Unit
                     is TeacherMessage.UpdateAvailable -> _updateOffers.tryEmit(UpdateOffer(teacher.host, message.updatePort))
                     is TeacherMessage.AssignmentSent ->
                         _events.emit(ClassroomEvent.AssignmentReceived(AssignmentRules.sanitize(message.assignment)))

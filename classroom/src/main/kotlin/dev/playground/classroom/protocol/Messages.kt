@@ -170,6 +170,11 @@ sealed interface TeacherMessage {
     @SerialName("exam-ended")
     data class ExamEnded(val examId: String, val serverNowMillis: Long) : TeacherMessage
 
+    /** Entrega recusada (prova encerrada, outra prova, nenhuma prova). O aluno não deve reenviar. */
+    @Serializable
+    @SerialName("exam-refused")
+    data class ExamRefused(val examId: String, val reason: String) : TeacherMessage
+
     /** Comprovante de uma entrega gravada no professor. */
     @Serializable
     @SerialName("exam-receipt")
