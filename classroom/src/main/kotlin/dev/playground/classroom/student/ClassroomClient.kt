@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
@@ -194,7 +195,9 @@ class ClassroomClient(
         var sharing = false
         var sentCode: LiveCode? = null
         var sentFrame: FramePng? = null
-        combine(isLiveSharing, latestCode, latestFrame, ::Triple).collect { (allowed, code, frame) ->
+        // Lê o estado direto (não o StateFlow derivado): uma sessão nova com aviso desligado não deixa sair nada.
+        val allowedNow = _state.map { (it as? ConnectionState.Connected)?.settings?.showMonitoringNotice == true }.distinctUntilChanged()
+        combine(allowedNow, latestCode, latestFrame, ::Triple).collect { (allowed, code, frame) ->
             if (!allowed) {
                 if (sharing) channel.send(StudentMessage.serializer(), StudentMessage.LiveStopped)
                 sharing = false
@@ -204,10 +207,12 @@ class ClassroomClient(
             }
             sharing = true
             if (code != null && code != sentCode) {
-                channel.send(StudentMessage.serializer(), StudentMessage.CodeChanged(LiveCodeRules.fit(code)))
+                // Acima do limite da linha o professor derrubaria a conexão: melhor não mandar.
+                val line = ClassroomProtocol.json.encodeToString(StudentMessage.serializer(), StudentMessage.CodeChanged(LiveCodeRules.fit(code)))
+                if (line.length <= LIVE_LINE_BUDGET_CHARS) channel.sendLine(line)
                 sentCode = code
             }
-            if (frame != null && frame != sentFrame) {
+            if (frame != null && frame != sentFrame && frame.png.size <= ClassroomProtocol.MAX_FRAME_BYTES) {
                 val base64 = Base64.getEncoder().encodeToString(frame.png)
                 channel.send(StudentMessage.serializer(), StudentMessage.PreviewFrame(base64, frame.width, frame.height))
                 sentFrame = frame
@@ -262,6 +267,9 @@ class ClassroomClient(
 }
 
 /** PNG com igualdade por conteúdo (para não reenviar a mesma foto). */
+/** Folga em relação ao limite de 1 milhão de caracteres por linha (escape do JSON já incluído). */
+private const val LIVE_LINE_BUDGET_CHARS = ClassroomProtocol.MAX_MESSAGE_CHARS - 50_000
+
 private class FramePng(val png: ByteArray, val width: Int, val height: Int) {
     override fun equals(other: Any?) = other is FramePng && width == other.width && height == other.height && png.contentEquals(other.png)
     override fun hashCode() = png.contentHashCode()

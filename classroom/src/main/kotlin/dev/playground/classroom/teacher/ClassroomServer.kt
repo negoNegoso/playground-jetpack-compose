@@ -73,6 +73,7 @@ class ClassroomServer(
 
     fun updateSettings(settings: ClassroomSettings) {
         _settings.value = settings
+        if (!settings.showMonitoringNotice) liveWork.stopAll() // inclusive quem está offline agora
         broadcast(TeacherMessage.SettingsChanged(settings))
     }
 
@@ -176,8 +177,11 @@ class ClassroomServer(
                 when (val message = channel.receive(StudentMessage.serializer()) ?: break) {
                     is StudentMessage.StatusChanged -> registry.statusChanged(sessionId, studentId, message.status)
                     is StudentMessage.HandChanged -> registry.handChanged(sessionId, studentId, message.raised)
-                    is StudentMessage.CodeChanged -> liveWork.codeChanged(studentId, LiveCodeRules.fit(message.code))
-                    is StudentMessage.PreviewFrame -> PreviewFrames.decode(message.png, message.width, message.height)?.let { frame ->
+                    // Aviso desligado no professor: o código ao vivo não entra, mesmo de cliente antigo ou com bug.
+                    is StudentMessage.CodeChanged -> if (_settings.value.showMonitoringNotice) {
+                        liveWork.codeChanged(studentId, LiveCodeRules.fit(message.code))
+                    }
+                    is StudentMessage.PreviewFrame -> PreviewFrames.decode(message.png, message.width, message.height)?.takeIf { _settings.value.showMonitoringNotice }?.let { frame ->
                         liveWork.frameReceived(studentId, frame.png, frame.width, frame.height)
                     }
                     StudentMessage.LiveStopped -> liveWork.stopped(studentId)

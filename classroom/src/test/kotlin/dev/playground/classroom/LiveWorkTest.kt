@@ -103,4 +103,13 @@ class LiveWorkTest {
         assertTrue(!work.isStopped)
         assertEquals(code, work.code)
     }
+
+    @Test
+    fun `aviso desligado no professor para quem esta offline tambem`() {
+        val registry = LiveWorkRegistry()
+        registry.codeChanged("PC-OFF", code)
+        registry.stopAll()
+        assertTrue(registry.work.value["PC-OFF"]!!.isStopped)
+        assertNull(registry.work.value["PC-OFF"]!!.code)
+    }
 }

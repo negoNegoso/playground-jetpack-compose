@@ -13,9 +13,10 @@ class EncodedFrame(val png: ByteArray, val width: Int, val height: Int)
 object PreviewFrameEncoder {
     const val MAX_WIDTH = 640
 
-    fun encode(image: BufferedImage?, maxWidth: Int = MAX_WIDTH): EncodedFrame? {
+    /** Cabe numa caixa de [maxSide] x [maxSide] (proporção mantida, nunca aumenta). */
+    fun encode(image: BufferedImage?, maxSide: Int = MAX_WIDTH): EncodedFrame? {
         if (image == null || image.width <= 0 || image.height <= 0) return null
-        val scale = minOf(1.0, maxWidth.toDouble() / image.width)
+        val scale = minOf(1.0, maxSide.toDouble() / image.width, maxSide.toDouble() / image.height)
         val width = (image.width * scale).roundToInt().coerceAtLeast(1)
         val height = (image.height * scale).roundToInt().coerceAtLeast(1)
         val scaled = BufferedImage(width, height, BufferedImage.TYPE_INT_RGB)

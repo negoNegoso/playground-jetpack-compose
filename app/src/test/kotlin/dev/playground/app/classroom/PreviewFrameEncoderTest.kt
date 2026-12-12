@@ -27,4 +27,11 @@ class PreviewFrameEncoderTest {
     fun `preview sem tamanho nao vira foto`() {
         assertNull(PreviewFrameEncoder.encode(null))
     }
+
+    @Test
+    fun `foto alta tambem cabe na caixa de 640`() {
+        val frame = PreviewFrameEncoder.encode(BufferedImage(300, 3000, BufferedImage.TYPE_INT_ARGB))!!
+        assertEquals(640, frame.height)
+        assertEquals(64, frame.width)
+    }
 }

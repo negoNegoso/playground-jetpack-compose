@@ -20,8 +20,13 @@ class GraphicsLayerPreviewCapture : PreviewCapture {
     @Volatile
     private var layer: GraphicsLayer? = null
 
-    internal fun attach(layer: GraphicsLayer?) {
+    internal fun attach(layer: GraphicsLayer) {
         this.layer = layer
+    }
+
+    /** Só solta a camada se for a atual: uma composição antiga terminando não apaga a nova. */
+    internal fun detach(layer: GraphicsLayer) {
+        if (this.layer === layer) this.layer = null
     }
 
     override suspend fun capture(): BufferedImage? = withContext(Dispatchers.Main) {

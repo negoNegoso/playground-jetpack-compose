@@ -1,5 +1,6 @@
 package dev.playground.classroom.teacher
 
+import dev.playground.classroom.protocol.ClassroomProtocol
 import dev.playground.classroom.protocol.LiveCode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -39,13 +40,17 @@ class LiveWorkRegistry(private val clock: () -> Long = System::currentTimeMillis
 
     fun forget(id: String) = _work.update { it - id }
 
+    /** O professor desligou o aviso: ninguém (online ou não) continua mostrando código ou foto como ao vivo. */
+    fun stopAll() = _work.update { map -> map.mapValues { LiveWork(isStopped = true) } }
+
     private fun change(id: String, transform: (LiveWork) -> LiveWork) =
         _work.update { it + (id to transform(it[id] ?: LiveWork())) }
 }
 
 /** Validação da foto que chega pela rede: qualquer máquina pode mandar qualquer coisa. */
 object PreviewFrames {
-    const val MAX_BYTES = 2 * 1024 * 1024
+    /** Teto da foto em bytes: em base64 (~4/3) cabe com folga na linha de 1 milhão de caracteres. */
+    const val MAX_BYTES = ClassroomProtocol.MAX_FRAME_BYTES
     const val MAX_SIDE = 2_000
     private val SIGNATURE = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
 

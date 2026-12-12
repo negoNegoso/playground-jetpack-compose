@@ -48,7 +48,7 @@ fun IsolatedPreviewHost(
                 val layer = rememberGraphicsLayer()
                 DisposableEffect(layer) {
                     capture?.attach(layer)
-                    onDispose { capture?.attach(null) }
+                    onDispose { capture?.detach(layer) }
                 }
                 MaterialTheme {
                     // O desenho passa pela camada (para a foto) e vai para a tela normalmente.

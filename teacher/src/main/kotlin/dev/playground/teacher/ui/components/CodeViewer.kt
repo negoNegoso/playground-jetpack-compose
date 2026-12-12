@@ -39,12 +39,13 @@ fun CodeViewer(files: List<String>, activeFile: String?, code: Map<String, Strin
         } else if (shown != null) {
             Text(shown, style = MaterialTheme.typography.labelMedium, color = AcademicTheme.colors.textMuted, modifier = Modifier.padding(8.dp))
         }
-        val text = shown?.let { code[it] }.orEmpty()
+        val source = shown?.let { code[it] }.orEmpty()
+        val text = remember(source) { source.lines().mapIndexed { i, line -> "${(i + 1).toString().padStart(3)}  $line" }.joinToString("\n") }
         SelectionContainer(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).horizontalScroll(rememberScrollState()).padding(12.dp),
         ) {
             Text(
-                text.lines().mapIndexed { i, line -> "${(i + 1).toString().padStart(3)}  $line" }.joinToString("\n"),
+                text,
                 fontFamily = FontFamily.Monospace,
                 style = MaterialTheme.typography.bodySmall,
                 color = AcademicTheme.colors.text,
