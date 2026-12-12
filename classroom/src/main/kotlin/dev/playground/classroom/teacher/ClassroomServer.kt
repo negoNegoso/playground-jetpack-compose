@@ -247,7 +247,11 @@ class ClassroomServer(
             _settings.value.takeIf { it != welcomeSettings }?.let { current.enqueue(encode(TeacherMessage.SettingsChanged(it))) }
             updatePort?.takeIf { it != welcomeUpdatePort }?.let { current.enqueue(encode(TeacherMessage.UpdateAvailable(it))) }
             // Prova rodando quando o aluno conectou: ele entra com o tempo que falta.
-            exam.current.value?.takeIf { !it.ended }?.let { current.enqueue(encode(TeacherMessage.ExamStarted(examInfo(it)))) }
+            exam.current.value?.let { run ->
+                if (!run.ended) current.enqueue(encode(TeacherMessage.ExamStarted(examInfo(run))))
+                // Prova já encerrada: quem caiu no meio manda a cópia da pasta, marcada como atrasada.
+                else current.enqueue(encode(TeacherMessage.ExamEnded(run.id, System.currentTimeMillis())))
+            }
             registry.connected(sessionId, hello.machine, channel.remoteAddress, hello.status, hello.handRaised)
             val keepAliveLine = encode(TeacherMessage.KeepAlive)
             keepAlive = scope.launch {
