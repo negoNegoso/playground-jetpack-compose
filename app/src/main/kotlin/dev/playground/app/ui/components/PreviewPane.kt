@@ -25,6 +25,7 @@ fun PreviewPane(
     isCompiling: Boolean,
     onPreviewCrashed: (Throwable) -> Unit,
     modifier: Modifier = Modifier,
+    capture: GraphicsLayerPreviewCapture? = null,
 ) {
     Column(modifier.fillMaxSize()) {
         PanelHeader("Preview") { PreviewStatus(preview, isCompiling) }
@@ -32,7 +33,7 @@ fun PreviewPane(
         Box(Modifier.weight(1f).padding(AcademicTheme.spacing.stackSm)) {
             when (preview) {
                 is PreviewState.Ready -> key(preview.version) {
-                    IsolatedPreviewHost(content = preview.content, onCrash = onPreviewCrashed)
+                    IsolatedPreviewHost(content = preview.content, onCrash = onPreviewCrashed, capture = capture)
                 }
                 PreviewState.Idle -> Placeholder(if (isCompiling) "Compilando…" else "Abra um arquivo .kt para ver o preview.")
                 PreviewState.MissingEntry -> Placeholder("Crie a função de entrada do preview:\n\n@Composable\nfun App() { ... }")

@@ -70,6 +70,8 @@ fun main() = application {
                 }
                 override fun onSendAnnouncement(text: String, studentId: String?) = viewModel.sendAnnouncement(text, studentId)
                 override fun onLowerHand(studentId: String) = viewModel.lowerHand(studentId)
+                override fun onOpenStudent(studentId: String) = viewModel.openStudent(studentId)
+                override fun onCloseStudent() = viewModel.closeStudent()
             }
         }
 

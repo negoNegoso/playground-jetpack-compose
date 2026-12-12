@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -35,6 +36,9 @@ interface StudentCardActions {
     fun onLowerHand()
     fun onSendAnnouncement()
     fun onSendAssignment()
+
+    /** Abre a tela do aluno (código, problemas e preview). */
+    fun onOpen()
 }
 
 /**
@@ -50,6 +54,7 @@ fun StudentCard(student: StudentCardUiState, actions: StudentCardActions, modifi
         else -> BorderStroke(1.dp, colors.cardBorder)
     }
     Surface(
+        onClick = actions::onOpen,
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainerLowest,
@@ -74,6 +79,9 @@ fun StudentCard(student: StudentCardUiState, actions: StudentCardActions, modifi
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            if (student.thumbnail != null || student.liveText != null) {
+                PreviewThumbnail(student.thumbnail, student.liveText, Modifier.heightIn(max = 160.dp))
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 StatusPill(student.statusText, student.statusTone)
                 if (student.isHandRaised) StatusPill("Mão levantada", PillTone.Warning)

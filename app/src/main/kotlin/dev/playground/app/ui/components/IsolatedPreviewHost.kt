@@ -8,6 +8,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.awt.ComposePanel
@@ -27,6 +30,8 @@ fun IsolatedPreviewHost(
     content: @Composable () -> Unit,
     onCrash: (Throwable) -> Unit,
     modifier: Modifier = Modifier,
+    /** Recebe a camada onde o preview é desenhado, para a foto que vai ao professor. */
+    capture: GraphicsLayerPreviewCapture? = null,
 ) {
     val currentOnCrash = rememberUpdatedState(onCrash)
     val panel = remember {
@@ -40,8 +45,19 @@ fun IsolatedPreviewHost(
             setContent {
                 // Tema Material padrão, como num app Android novo: o visual do
                 // playground não vaza para o código do aluno.
+                val layer = rememberGraphicsLayer()
+                DisposableEffect(layer) {
+                    capture?.attach(layer)
+                    onDispose { capture?.detach(layer) }
+                }
                 MaterialTheme {
-                    Surface(Modifier.fillMaxSize()) {
+                    // O desenho passa pela camada (para a foto) e vai para a tela normalmente.
+                    Surface(
+                        Modifier.fillMaxSize().drawWithContent {
+                            layer.record { this@drawWithContent.drawContent() }
+                            drawLayer(layer)
+                        },
+                    ) {
                         // Box não repassa o tamanho mínimo: o layout do aluno mede como num app real.
                         Box(Modifier.fillMaxSize()) { content() }
                     }

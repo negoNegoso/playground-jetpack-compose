@@ -32,6 +32,7 @@ import dev.playground.app.ui.components.DiagnosticsPanel
 import dev.playground.app.ui.components.EditorTabsBar
 import dev.playground.app.ui.components.FileTreeActions
 import dev.playground.app.ui.components.FileTreePanel
+import dev.playground.app.ui.components.GraphicsLayerPreviewCapture
 import dev.playground.app.ui.components.PreviewPane
 import dev.playground.app.ui.components.StatusBar
 import dev.playground.app.ui.components.TopBar
@@ -64,6 +65,8 @@ fun PlaygroundScreen(
     statusBarTrailing: @Composable RowScope.() -> Unit = {},
     /** Faixa acima dos painéis (ex.: aviso do professor). */
     banner: @Composable () -> Unit = {},
+    /** Foto do preview para o professor (só usada com "Professor acompanhando"). */
+    previewCapture: GraphicsLayerPreviewCapture? = null,
 ) {
     val spacing = AcademicTheme.spacing
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -93,6 +96,7 @@ fun PlaygroundScreen(
                         preview = state.compilation.preview,
                         isCompiling = state.compilation.isCompiling,
                         onPreviewCrashed = actions::onPreviewCrashed,
+                        capture = previewCapture,
                     )
                 }
             }

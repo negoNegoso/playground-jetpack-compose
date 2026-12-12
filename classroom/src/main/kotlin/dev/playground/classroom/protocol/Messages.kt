@@ -55,10 +55,47 @@ sealed interface StudentMessage {
     @SerialName("hand")
     data class HandChanged(val raised: Boolean) : StudentMessage
 
+    /** Código do projeto aberto e problemas do compilador (só com "Professor acompanhando"). */
+    @Serializable
+    @SerialName("code")
+    data class CodeChanged(val code: LiveCode) : StudentMessage
+
+    /** Foto do preview: PNG em base64, já reduzida. */
+    @Serializable
+    @SerialName("frame")
+    data class PreviewFrame(val png: String, val width: Int, val height: Int) : StudentMessage
+
+    /** O aviso foi desligado: o aluno parou de mandar código e foto. */
+    @Serializable
+    @SerialName("live-stopped")
+    data object LiveStopped : StudentMessage
+
     @Serializable
     @SerialName("keep-alive")
     data object KeepAlive : StudentMessage
 }
+
+@Serializable
+enum class DiagnosticSeverity { Error, Warning, Info }
+
+@Serializable
+data class LiveDiagnostic(
+    val severity: DiagnosticSeverity,
+    val message: String,
+    /** Caminho relativo ao projeto. */
+    val file: String? = null,
+    val line: Int? = null,
+    val column: Int? = null,
+)
+
+/** O que o professor vê do projeto aberto no playground. Caminhos relativos ao [project]. */
+@Serializable
+data class LiveCode(
+    val project: String?,
+    val activeFile: String?,
+    val files: Map<String, String>,
+    val diagnostics: List<LiveDiagnostic>,
+)
 
 /** Mensagens que o app do professor envia ao aluno. */
 @Serializable

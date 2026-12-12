@@ -1,6 +1,8 @@
 package dev.playground.teacher.presentation
 
 import dev.playground.classroom.protocol.CompileStatus
+import androidx.compose.ui.graphics.ImageBitmap
+import dev.playground.classroom.teacher.LiveWork
 import dev.playground.classroom.teacher.StudentPresence
 import dev.playground.designsystem.components.PillTone
 import dev.playground.updater.AppVersion
@@ -11,8 +13,14 @@ import java.time.format.DateTimeFormatter
 /** Converte a presença vinda da rede nos textos do card. */
 class StudentCardMapper(private val zone: ZoneId = ZoneId.systemDefault()) {
     private val timeFormat = DateTimeFormatter.ofPattern("HH:mm")
+    private val secondsFormat = DateTimeFormatter.ofPattern("HH:mm:ss")
 
-    fun map(presence: StudentPresence, latestVersion: AppVersion? = null): StudentCardUiState {
+    fun map(
+        presence: StudentPresence,
+        latestVersion: AppVersion? = null,
+        live: LiveWork? = null,
+        bitmap: ImageBitmap? = null,
+    ): StudentCardUiState {
         val version = AppVersion.parse(presence.machine.appVersion)
         val (statusText, tone) = statusOf(presence)
         return StudentCardUiState(
@@ -32,7 +40,17 @@ class StudentCardMapper(private val zone: ZoneId = ZoneId.systemDefault()) {
             isOnline = presence.isOnline,
             isOutdated = version != null && latestVersion != null && version < latestVersion,
             isHandRaised = presence.isHandRaised,
+            thumbnail = bitmap.takeIf { live?.isStopped != true },
+            liveText = liveTextOf(presence, live),
         )
+    }
+
+    private fun liveTextOf(presence: StudentPresence, live: LiveWork?): String? {
+        if (live?.isStopped == true) return "Acompanhamento desligado"
+        val frame = live?.frame ?: return null
+        // Sem preview agora (erro, sem arquivo): a foto é a última que funcionou.
+        if (presence.status.compile != CompileStatus.Success) return "Último preview que funcionou"
+        return "Preview das ${secondsFormat.format(Instant.ofEpochMilli(frame.receivedAtMillis).atZone(zone))}"
     }
 
     private fun statusOf(presence: StudentPresence): Pair<String, PillTone> {

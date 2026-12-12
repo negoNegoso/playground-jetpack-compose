@@ -135,6 +135,12 @@ horário.
   ordem de chegada) e "Atender" abaixa a mão nos dois lados.
 - **Regra:** se algo da rede falhar, o playground abre e funciona
   normalmente, com o modo prova ligado.
+- **Código ao vivo:** com o aviso ligado, o playground manda ao professor o
+  código do projeto aberto (~2 s depois da última mudança), os problemas do
+  compilador e uma foto do preview a cada ~3 s (só quando muda). No card, a
+  miniatura mostra o preview; clicar abre a tela do aluno, com código somente
+  leitura e o preview maior. Aviso desligado: o aluno para de enviar e o card
+  mostra "Acompanhamento desligado".
 
 Para rodar: `./gradlew :teacher:run`.
 
