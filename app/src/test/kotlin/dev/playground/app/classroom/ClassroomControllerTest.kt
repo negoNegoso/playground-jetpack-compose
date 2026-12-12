@@ -60,4 +60,26 @@ class ClassroomControllerTest {
             StudentStatusMapper.from(withErrors.copy(compilation = CompilationUiState(isCompiling = true))).compile,
         )
     }
+
+    @Test
+    fun `codigo do projeto aberto chega ao professor`() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val server = dev.playground.classroom.teacher.ClassroomServer("Prof", scope, tcpPort = 0, discoveryPort = 0)
+        val port = server.start()
+        val workspace = MutableStateFlow(dev.playground.app.workspace.WorkspaceSnapshot(mapOf("aula/Main.kt" to "fun App() {}"), setOf("aula")))
+        val playground = MutableStateFlow(PlaygroundUiState(activeTab = "aula/Main.kt", activeProject = "aula"))
+        ClassroomController.create(
+            playground,
+            scope,
+            discovery = { listOf(dev.playground.classroom.discovery.TeacherEndpoint("127.0.0.1", port)) },
+            workspace = workspace,
+        )!!
+
+        kotlinx.coroutines.withTimeout(10_000) {
+            while (server.liveWork.work.value.values.firstOrNull()?.code == null) delay(50)
+        }
+        assertEquals(mapOf("Main.kt" to "fun App() {}"), server.liveWork.work.value.values.single().code!!.files)
+        server.stop()
+        scope.cancel()
+    }
 }

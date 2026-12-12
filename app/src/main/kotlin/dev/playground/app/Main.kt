@@ -63,9 +63,10 @@ private fun runPlayground() = application {
     ) {
         val scope = rememberCoroutineScope()
         val pasteGuard = remember { PasteGuard(AlwaysOnExamMode) }
+        val workspace = remember { WorkspaceStore(FileSystemWorkspaceRepository(workspaceRoot()), scope) }
         val viewModel = remember {
             PlaygroundViewModel(
-                workspace = WorkspaceStore(FileSystemWorkspaceRepository(workspaceRoot()), scope),
+                workspace = workspace,
                 pipeline = PreviewPipeline(EmbeddedKotlinCompiler(), ClassLoaderPreviewLoader()),
                 scope = scope,
                 defaultExample = ExampleCatalog.default,
@@ -79,6 +80,7 @@ private fun runPlayground() = application {
             updates.checkPeriodically(UpdateSource.internet())
             ClassroomController.create(
                 playgroundState = viewModel.state,
+                workspace = workspace.snapshot,
                 scope = scope,
                 machine = { MachineInfoProvider.current(AppVersion.current()?.toString(), Platform.current()?.id) },
                 onUpdateOffer = { updates.offer(UpdateSource.teacher(it.host, it.port)) },

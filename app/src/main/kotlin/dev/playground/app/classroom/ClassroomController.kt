@@ -1,6 +1,7 @@
 package dev.playground.app.classroom
 
 import dev.playground.app.presentation.PlaygroundUiState
+import dev.playground.app.workspace.WorkspaceSnapshot
 import dev.playground.classroom.discovery.TeacherDiscovery
 import dev.playground.classroom.discovery.TeacherEndpoint
 import dev.playground.classroom.discovery.UdpTeacherDiscovery
@@ -16,6 +17,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -28,9 +30,11 @@ import kotlinx.coroutines.launch
  * normalmente, com o modo prova ligado. Por isso nada aqui lança exceção e
  * [create] devolve null em vez de falhar.
  */
+@OptIn(kotlinx.coroutines.FlowPreview::class)
 class ClassroomController private constructor(
     private val client: ClassroomClient,
     playgroundState: StateFlow<PlaygroundUiState>,
+    workspace: StateFlow<WorkspaceSnapshot>,
     scope: CoroutineScope,
     onUpdateOffer: (UpdateOffer) -> Unit,
     onAssignment: (Assignment) -> Unit,
@@ -45,6 +49,14 @@ class ClassroomController private constructor(
         scope.launch {
             runCatching {
                 playgroundState.map(StudentStatusMapper::from).distinctUntilChanged().collect(client::updateStatus)
+            }
+        }
+        scope.launch {
+            runCatching {
+                combine(workspace, playgroundState, LiveCodeMapper::from)
+                    .distinctUntilChanged()
+                    .debounce(LIVE_CODE_DEBOUNCE_MILLIS)
+                    .collect(client::publishCode)
             }
         }
         scope.launch { runCatching { client.updateOffers.collect { runCatching { onUpdateOffer(it) } } } }
@@ -95,17 +107,22 @@ class ClassroomController private constructor(
         /** Mais que isso por minuto é defeito ou abuso: o resto é ignorado. */
         private const val MAX_ASSIGNMENTS_PER_MINUTE = 10
 
+        /** O código vai alguns segundos depois da última mudança, não a cada tecla. */
+        private const val LIVE_CODE_DEBOUNCE_MILLIS = 2_000L
+
         fun create(
             playgroundState: StateFlow<PlaygroundUiState>,
             scope: CoroutineScope,
             discovery: TeacherDiscovery = UdpTeacherDiscovery(),
             machine: () -> MachineInfo = MachineInfoProvider::current,
+            /** Arquivos do playground: o código do projeto aberto vai para o professor. */
+            workspace: StateFlow<WorkspaceSnapshot> = MutableStateFlow(WorkspaceSnapshot()),
             /** Professor tem versão nova do playground para distribuir. */
             onUpdateOffer: (UpdateOffer) -> Unit = {},
             /** Enunciado do professor (já sanitizado). */
             onAssignment: (Assignment) -> Unit = {},
         ): ClassroomController? = runCatching {
-            ClassroomController(ClassroomClient(discovery, scope, machine = machine), playgroundState, scope, onUpdateOffer, onAssignment)
+            ClassroomController(ClassroomClient(discovery, scope, machine = machine), playgroundState, workspace, scope, onUpdateOffer, onAssignment)
         }.getOrNull()
     }
 }
