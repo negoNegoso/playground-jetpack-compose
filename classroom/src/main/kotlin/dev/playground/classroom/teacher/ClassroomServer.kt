@@ -165,7 +165,8 @@ class ClassroomServer(
                 when (val message = channel.receive(StudentMessage.serializer()) ?: break) {
                     is StudentMessage.StatusChanged -> registry.statusChanged(sessionId, studentId, message.status)
                     is StudentMessage.HandChanged -> registry.handChanged(sessionId, studentId, message.raised)
-                    StudentMessage.KeepAlive, is StudentMessage.Hello -> Unit
+                    StudentMessage.KeepAlive, is StudentMessage.Hello,
+                    is StudentMessage.CodeChanged, is StudentMessage.PreviewFrame, StudentMessage.LiveStopped -> Unit
                 }
             }
         } catch (_: Exception) {

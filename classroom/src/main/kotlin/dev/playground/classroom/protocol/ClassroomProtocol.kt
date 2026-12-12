@@ -7,7 +7,7 @@ object ClassroomProtocol {
     const val SERVICE = "compose-playground-classroom"
 
     /** Sobe quando uma mudança quebra a compatibilidade entre versões dos apps. */
-    const val VERSION = 2
+    const val VERSION = 3
 
     /** Porta UDP em que o professor escuta as perguntas de descoberta. */
     const val DISCOVERY_PORT = 47810
