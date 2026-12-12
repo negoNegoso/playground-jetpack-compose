@@ -1,6 +1,7 @@
 package dev.playground.teacher.presentation
 
 import androidx.compose.runtime.Immutable
+import androidx.compose.ui.graphics.ImageBitmap
 import dev.playground.designsystem.components.PillTone
 import dev.playground.teacher.update.LibraryState
 import dev.playground.updater.UpdateNotice
@@ -16,6 +17,8 @@ data class TeacherUiState(
     val selfUpdate: UpdateNotice? = null,
     /** Resultado da última ação (ex.: "Enunciado enviado para 12 alunos"). */
     val notice: String? = null,
+    /** Tela de um aluno aberta (código, problemas e preview); null mostra a grade. */
+    val detail: StudentDetailUiState? = null,
 ) {
     val onlineCount: Int get() = students.count { it.isOnline }
     val offlineCount: Int get() = students.count { !it.isOnline }
@@ -44,4 +47,8 @@ data class StudentCardUiState(
     /** Playground mais antigo que a versão que o professor tem para distribuir. */
     val isOutdated: Boolean = false,
     val isHandRaised: Boolean = false,
+    /** Foto do preview do aluno (código ao vivo); null sem foto ou com o aviso desligado. */
+    val thumbnail: ImageBitmap? = null,
+    /** Legenda da foto: "Acompanhamento desligado", "Último preview que funcionou"... */
+    val liveText: String? = null,
 )

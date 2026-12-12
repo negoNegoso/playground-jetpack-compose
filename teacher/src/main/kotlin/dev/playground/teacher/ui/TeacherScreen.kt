@@ -66,7 +66,12 @@ fun TeacherScreen(state: TeacherUiState, actions: TeacherActions) {
                         onImportUpdate = actions::onImportStudentUpdate,
                     )
                 }
-                PanelCard(Modifier.weight(1f).fillMaxHeight()) {
+                val detail = state.detail
+                if (detail != null) {
+                    PanelCard(Modifier.weight(1f).fillMaxHeight()) {
+                        StudentDetailScreen(detail, onBack = actions::onCloseStudent)
+                    }
+                } else PanelCard(Modifier.weight(1f).fillMaxHeight()) {
                     PanelHeader("Computadores dos alunos") {
                         SecondaryButton(
                             onClick = { announcementTarget = AnnouncementTarget(null, "a turma") },
@@ -105,4 +110,5 @@ private fun cardActions(
     override fun onLowerHand() = actions.onLowerHand(student.id)
     override fun onSendAnnouncement() = openAnnouncement(AnnouncementTarget(student.id, student.title))
     override fun onSendAssignment() = actions.onSendAssignment(student.id)
+    override fun onOpen() = actions.onOpenStudent(student.id)
 }

@@ -4,6 +4,7 @@ import dev.playground.classroom.discovery.DiscoveryResponder
 import dev.playground.classroom.protocol.Assignment
 import dev.playground.classroom.protocol.ClassroomProtocol
 import dev.playground.classroom.protocol.ClassroomSettings
+import dev.playground.classroom.protocol.LiveCodeRules
 import dev.playground.classroom.protocol.StudentMessage
 import dev.playground.classroom.protocol.TeacherMessage
 import dev.playground.classroom.transport.JsonLineChannel
@@ -34,6 +35,8 @@ class ClassroomServer(
     private val tcpPort: Int = ClassroomProtocol.TCP_PORT,
     private val discoveryPort: Int = ClassroomProtocol.DISCOVERY_PORT,
     val registry: PresenceRegistry = PresenceRegistry(),
+    /** Código, problemas e foto do preview de cada aluno (etapa 3). */
+    val liveWork: LiveWorkRegistry = LiveWorkRegistry(),
     private val keepAliveMillis: Long = ClassroomProtocol.KEEP_ALIVE_MILLIS,
     private val readTimeoutMillis: Int = ClassroomProtocol.READ_TIMEOUT_MILLIS,
 ) {
@@ -70,6 +73,7 @@ class ClassroomServer(
 
     fun updateSettings(settings: ClassroomSettings) {
         _settings.value = settings
+        if (!settings.showMonitoringNotice) liveWork.stopAll() // inclusive quem está offline agora
         broadcast(TeacherMessage.SettingsChanged(settings))
     }
 
@@ -88,6 +92,14 @@ class ClassroomServer(
 
     /** Envia um aviso. [to]: id do aluno, ou null para a turma toda. Devolve quantos receberam. */
     fun sendAnnouncement(text: String, to: String? = null): Int = send(TeacherMessage.AnnouncementSent(text), to)
+
+    /** Tira da lista um computador que saiu da rede, junto com o código ao vivo dele. */
+    fun dismiss(studentId: String) {
+        if (registry.students.value.any { it.id == studentId && !it.isOnline }) {
+            registry.dismiss(studentId)
+            liveWork.forget(studentId)
+        }
+    }
 
     /** Professor atendeu o aluno: a mão abaixa nos dois lados. */
     fun lowerHand(studentId: String) {
@@ -165,6 +177,14 @@ class ClassroomServer(
                 when (val message = channel.receive(StudentMessage.serializer()) ?: break) {
                     is StudentMessage.StatusChanged -> registry.statusChanged(sessionId, studentId, message.status)
                     is StudentMessage.HandChanged -> registry.handChanged(sessionId, studentId, message.raised)
+                    // Aviso desligado no professor: o código ao vivo não entra, mesmo de cliente antigo ou com bug.
+                    is StudentMessage.CodeChanged -> if (_settings.value.showMonitoringNotice) {
+                        liveWork.codeChanged(studentId, LiveCodeRules.fit(message.code))
+                    }
+                    is StudentMessage.PreviewFrame -> PreviewFrames.decode(message.png, message.width, message.height)?.takeIf { _settings.value.showMonitoringNotice }?.let { frame ->
+                        liveWork.frameReceived(studentId, frame.png, frame.width, frame.height)
+                    }
+                    StudentMessage.LiveStopped -> liveWork.stopped(studentId)
                     StudentMessage.KeepAlive, is StudentMessage.Hello -> Unit
                 }
             }
