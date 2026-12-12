@@ -2,6 +2,8 @@ package dev.playground.teacher.presentation
 
 import dev.playground.classroom.protocol.ClassroomSettings
 import dev.playground.classroom.teacher.ClassroomServer
+import dev.playground.classroom.teacher.LiveWork
+import dev.playground.classroom.teacher.StudentPresence
 import dev.playground.teacher.update.LibraryState
 import dev.playground.teacher.update.StudentUpdatesController
 import dev.playground.updater.UpdateManager
@@ -20,6 +22,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import java.nio.file.Path
 
@@ -33,7 +36,11 @@ class TeacherViewModel(
     private val mapper: StudentCardMapper = StudentCardMapper(),
     /** Onde ler o enunciado do disco: fora da thread da tela. */
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    /** Onde montar os cards (decodifica as fotos dos alunos): fora da thread da tela. */
+    computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
+    private val selectedStudent = MutableStateFlow<String?>(null)
+    private val imageCache = PreviewImageCache()
     private val serverState = MutableStateFlow<ServerUiState>(ServerUiState.Starting)
     private val notice = MutableStateFlow<String?>(null)
     private var noticeJob: Job? = null
@@ -42,24 +49,44 @@ class TeacherViewModel(
     /** Atualizações (dos alunos e do próprio app) juntas, para o combine abaixo continuar tipado. */
     private data class Updates(val library: LibraryState, val self: UpdateState)
 
+    /** Alunos, código ao vivo e aluno aberto juntos (mesmo motivo). */
+    private data class Classroom(val students: List<StudentPresence>, val live: Map<String, LiveWork>, val selected: String?)
+
     val state: StateFlow<TeacherUiState> =
         combine(
             serverState,
-            server.students,
+            combine(server.students, server.liveWork.work, selectedStudent, ::Classroom),
             server.settings,
             combine(studentUpdates.state, selfUpdate.state, ::Updates),
             notice,
-        ) { serverUi, students, settings, updates, noticeText ->
+        ) { serverUi, classroom, settings, updates, noticeText ->
             val latest = (updates.library as? LibraryState.Ready)?.version
+            imageCache.retainOnly(classroom.students.mapTo(mutableSetOf()) { it.id })
+            val cards = classroom.students.map { presence ->
+                val live = classroom.live[presence.id]
+                mapper.map(presence, latest, live, live?.frame?.let { imageCache.bitmapOf(presence.id, it) })
+            }
             TeacherUiState(
                 server = serverUi,
-                students = students.map { mapper.map(it, latest) },
+                students = cards,
+                detail = classroom.selected?.let { id ->
+                    cards.firstOrNull { it.id == id }?.let { StudentDetailMapper.map(it, classroom.live[id]) }
+                },
                 showMonitoringNotice = settings.showMonitoringNotice,
                 studentUpdate = updates.library,
                 selfUpdate = UpdateNotice.from(updates.self),
                 notice = noticeText,
             )
-        }.stateIn(scope, SharingStarted.Eagerly, TeacherUiState())
+        }.flowOn(computeDispatcher).stateIn(scope, SharingStarted.Eagerly, TeacherUiState())
+
+    /** Abre a tela do aluno (código, problemas e preview). */
+    fun openStudent(studentId: String) {
+        selectedStudent.value = studentId
+    }
+
+    fun closeStudent() {
+        selectedStudent.value = null
+    }
 
     fun start() {
         studentUpdates.start()

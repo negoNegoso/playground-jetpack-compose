@@ -13,4 +13,8 @@ interface TeacherActions {
     fun onSendAssignment(studentId: String?)
     fun onSendAnnouncement(text: String, studentId: String?)
     fun onLowerHand(studentId: String)
+
+    /** Abre a tela do aluno (código ao vivo) e volta para a grade. */
+    fun onOpenStudent(studentId: String)
+    fun onCloseStudent()
 }
