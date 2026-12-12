@@ -7,10 +7,12 @@ import dev.playground.teacher.update.StudentUpdatesController
 import dev.playground.updater.UpdateManager
 import dev.playground.updater.UpdateNotice
 import dev.playground.updater.source.UpdateSource
-import dev.playground.classroom.teacher.StudentPresence
 import dev.playground.teacher.assignment.AssignmentLoader
 import dev.playground.updater.UpdateState
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -29,26 +31,32 @@ class TeacherViewModel(
     private val studentUpdates: StudentUpdatesController,
     private val selfUpdate: UpdateManager,
     private val mapper: StudentCardMapper = StudentCardMapper(),
+    /** Onde ler o enunciado do disco: fora da thread da tela. */
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     private val serverState = MutableStateFlow<ServerUiState>(ServerUiState.Starting)
     private val notice = MutableStateFlow<String?>(null)
     private var noticeJob: Job? = null
 
+    /** Atualizações (dos alunos e do próprio app) juntas, para o combine abaixo continuar tipado. */
+    private data class Updates(val library: LibraryState, val self: UpdateState)
+
     val state: StateFlow<TeacherUiState> =
-        combine(serverState, server.students, server.settings, studentUpdates.state, selfUpdate.state, notice) { values ->
-            val serverUi = values[0] as ServerUiState
-            @Suppress("UNCHECKED_CAST") val students = values[1] as List<StudentPresence>
-            val settings = values[2] as ClassroomSettings
-            val library = values[3] as LibraryState
-            val self = values[4] as UpdateState
-            val latest = (library as? LibraryState.Ready)?.version
+        combine(
+            serverState,
+            server.students,
+            server.settings,
+            combine(studentUpdates.state, selfUpdate.state, ::Updates),
+            notice,
+        ) { serverUi, students, settings, updates, noticeText ->
+            val latest = (updates.library as? LibraryState.Ready)?.version
             TeacherUiState(
                 server = serverUi,
                 students = students.map { mapper.map(it, latest) },
                 showMonitoringNotice = settings.showMonitoringNotice,
-                studentUpdate = library,
-                selfUpdate = UpdateNotice.from(self),
-                notice = values[5] as String?,
+                studentUpdate = updates.library,
+                selfUpdate = UpdateNotice.from(updates.self),
+                notice = noticeText,
             )
         }.stateIn(scope, SharingStarted.Eagerly, TeacherUiState())
 
@@ -76,14 +84,14 @@ class TeacherViewModel(
 
     /** Envia o arquivo ou a pasta [path] como enunciado. [to]: um aluno, ou null para a turma. */
     fun sendAssignment(path: Path, to: String? = null) {
-        val result = runCatching { AssignmentLoader.load(path) }.fold(
-            onSuccess = { assignment ->
-                val count = server.sendAssignment(assignment, to)
-                "Enunciado \"${assignment.title}\" enviado para ${plural(count)}."
-            },
-            onFailure = { "Não foi possível enviar o enunciado: ${it.message}" },
-        )
-        showNotice(result)
+        showNotice("Preparando o enunciado…")
+        scope.launch {
+            val result = runCatching {
+                val assignment = withContext(ioDispatcher) { AssignmentLoader.load(path) }
+                "Enunciado \"${assignment.title}\" enviado para ${plural(server.sendAssignment(assignment, to))}."
+            }.getOrElse { "Não foi possível enviar o enunciado: ${it.message}" }
+            showNotice(result)
+        }
     }
 
     fun sendAnnouncement(text: String, to: String? = null) {

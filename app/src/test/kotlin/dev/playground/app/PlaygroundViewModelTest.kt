@@ -206,4 +206,17 @@ class PlaygroundViewModelTest {
         assertEquals("fun App() {}", repository.snapshot.files["contador/Main.kt"])
         assertTrue(vm.state.value.notice!!.contains("Lista 1"))
     }
+
+    @Test
+    fun `enunciado sem nenhum arquivo valido avisa o aluno`() = runTest {
+        val (vm, repository) = viewModel()
+        settle()
+        val before = repository.snapshot
+
+        vm.importAssignment("Lista 3", emptyMap())
+        settle()
+
+        assertEquals(before, repository.snapshot)
+        assertTrue(vm.state.value.notice!!.contains("nenhum arquivo"))
+    }
 }

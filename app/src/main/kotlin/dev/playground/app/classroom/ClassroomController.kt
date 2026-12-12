@@ -36,6 +36,7 @@ class ClassroomController private constructor(
     onAssignment: (Assignment) -> Unit,
 ) {
     private val announcement = MutableStateFlow<String?>(null)
+    private val assignmentLimiter = RateLimiter(MAX_ASSIGNMENTS_PER_MINUTE, windowMillis = 60_000)
 
     val state: StateFlow<ClassroomUiState> = combine(client.state, client.handRaised, announcement, ::toUiState)
         .stateIn(scope, SharingStarted.Eagerly, ClassroomUiState())
@@ -52,7 +53,8 @@ class ClassroomController private constructor(
                 client.events.collect { event ->
                     runCatching {
                         when (event) {
-                            is ClassroomEvent.AssignmentReceived -> onAssignment(event.assignment)
+                            is ClassroomEvent.AssignmentReceived ->
+                                if (assignmentLimiter.tryAcquire()) onAssignment(event.assignment)
                             is ClassroomEvent.AnnouncementReceived -> announcement.value = event.text
                         }
                     }
@@ -90,6 +92,9 @@ class ClassroomController private constructor(
     )
 
     companion object {
+        /** Mais que isso por minuto é defeito ou abuso: o resto é ignorado. */
+        private const val MAX_ASSIGNMENTS_PER_MINUTE = 10
+
         fun create(
             playgroundState: StateFlow<PlaygroundUiState>,
             scope: CoroutineScope,

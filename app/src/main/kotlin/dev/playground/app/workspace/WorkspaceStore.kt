@@ -33,7 +33,7 @@ class WorkspaceStore(
         pendingSaves.remove(path)?.cancel()
         pendingSaves[path] = scope.launch(ioDispatcher) {
             delay(saveDelayMillis)
-            repository.writeFile(path, content)
+            safely { writeFile(path, content) }
         }
     }
 
@@ -73,7 +73,16 @@ class WorkspaceStore(
     fun flushAll() = flushPendingUnder("")
 
     private fun persist(action: WorkspaceRepository.() -> Unit) {
-        scope.launch(ioDispatcher) { repository.action() }
+        scope.launch(ioDispatcher) { safely(action) }
+    }
+
+    /**
+     * Erro de disco (nome que o sistema recusa, disco cheio, permissão) nunca
+     * derruba o app: o escopo vem da tela, que fecharia a janela. O conteúdo
+     * continua na memória e o aluno pode exportar.
+     */
+    private fun safely(action: WorkspaceRepository.() -> Unit) {
+        runCatching { repository.action() }
     }
 
     /** Grava já o que estava pendente antes de mover, para não perder digitação. */
@@ -81,7 +90,7 @@ class WorkspaceStore(
         val snapshot = _snapshot.value
         pendingSaves.keys.filter { folder.isEmpty() || WorkspacePaths.isSameOrInside(it, folder) }.toList().forEach { path ->
             pendingSaves.remove(path)?.cancel()
-            snapshot.files[path]?.let { content -> repository.writeFile(path, content) }
+            snapshot.files[path]?.let { content -> safely { writeFile(path, content) } }
         }
     }
 

@@ -26,7 +26,6 @@ interface ClassroomActions {
     fun connectTo(address: String): String?
     fun connectTo(teacher: TeacherEndpoint)
     fun toggleHand()
-    fun dismissAnnouncement()
 }
 
 /** Rodapé da aula: aviso de monitoramento, escolha de professor e conexão manual. */

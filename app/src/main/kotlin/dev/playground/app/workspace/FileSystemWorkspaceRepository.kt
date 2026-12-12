@@ -26,7 +26,7 @@ class FileSystemWorkspaceRepository(private val root: Path) : WorkspaceRepositor
             .filter { it != root && !isHidden(it) }
             .toList()
         return WorkspaceSnapshot(
-            files = entries.filter { it.isRegularFile() && WorkspacePaths.isKotlinFile(it.toString()) }
+            files = entries.filter { it.isRegularFile() && WorkspacePaths.isWorkspaceFile(it.toString()) }
                 .associate { relative(it) to it.readText() },
             folders = entries.filter { it.isDirectory() }.map(::relative).toSet(),
         )

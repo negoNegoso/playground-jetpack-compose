@@ -19,7 +19,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import java.io.IOException
 import java.net.ServerSocket
 import java.net.Socket
 import java.util.concurrent.ConcurrentHashMap
@@ -47,9 +46,7 @@ class ClassroomServer(
         parentScope.coroutineContext + SupervisorJob(parentScope.coroutineContext[Job]) + Dispatchers.IO +
             CoroutineExceptionHandler { _, _ -> },
     )
-    private val sessions = ConcurrentHashMap<Long, Session>()
-
-    private class Session(val studentId: String, val channel: JsonLineChannel)
+    private val sessions = ConcurrentHashMap<Long, StudentSession>()
     private val nextSessionId = AtomicLong()
     private val _settings = MutableStateFlow(ClassroomSettings())
 
@@ -82,7 +79,10 @@ class ClassroomServer(
         broadcast(TeacherMessage.UpdateAvailable(port))
     }
 
-    /** Envia um enunciado. [to]: id do aluno, ou null para a turma toda. Devolve quantos receberam. */
+    /**
+     * Envia um enunciado. [to]: id do aluno, ou null para a turma toda. Devolve quantos alunos
+     * vão receber. Não espera a rede. Lança [MessageTooLargeException] se o aluno fosse recusar.
+     */
     fun sendAssignment(assignment: Assignment, to: String? = null): Int =
         send(TeacherMessage.AssignmentSent(assignment), to)
 
@@ -99,15 +99,26 @@ class ClassroomServer(
         send(message, to = null)
     }
 
-    private fun send(message: TeacherMessage, to: String?): Int =
-        sessions.values
+    /** Codifica uma vez e põe na fila de cada aluno. Devolve quantos computadores diferentes vão receber. */
+    private fun send(message: TeacherMessage, to: String?): Int {
+        val line = encode(message)
+        return sessions.values
             .filter { to == null || it.studentId == to }
-            .count { session -> runCatching { session.channel.send(TeacherMessage.serializer(), message) }.isSuccess }
+            .filter { it.enqueue(line) }
+            .distinctBy { it.studentId } // conexão antiga do mesmo computador, ainda não expirada
+            .size
+    }
+
+    private fun encode(message: TeacherMessage): String {
+        val line = ClassroomProtocol.json.encodeToString(TeacherMessage.serializer(), message)
+        if (line.length > ClassroomProtocol.MAX_MESSAGE_CHARS) throw MessageTooLargeException()
+        return line
+    }
 
     fun stop() {
         runCatching { serverSocket?.close() }
         runCatching { responder?.close() }
-        sessions.values.forEach { it.channel.close() }
+        sessions.values.forEach { it.close() }
         scope.cancel()
     }
 
@@ -124,6 +135,7 @@ class ClassroomServer(
         val channel = JsonLineChannel(socket)
         val sessionId = nextSessionId.incrementAndGet()
         var studentId: String? = null
+        var session: StudentSession? = null
         var keepAlive: Job? = null
         try {
             val hello = channel.receive(StudentMessage.serializer()) as? StudentMessage.Hello ?: return
@@ -132,17 +144,16 @@ class ClassroomServer(
                 return
             }
             studentId = hello.machine.hostName
+            val current = StudentSession(studentId, channel, scope).also { session = it }
+            // Welcome entra na fila antes de a sessão ficar visível: é sempre a primeira mensagem.
+            current.enqueue(encode(TeacherMessage.Welcome(teacherName, _settings.value, updatePort)))
+            sessions[sessionId] = current
             registry.connected(sessionId, hello.machine, channel.remoteAddress, hello.status, hello.handRaised)
-            sessions[sessionId] = Session(studentId, channel)
-            channel.send(TeacherMessage.serializer(), TeacherMessage.Welcome(teacherName, _settings.value, updatePort))
+            val keepAliveLine = encode(TeacherMessage.KeepAlive)
             keepAlive = scope.launch {
-                try {
-                    while (isActive) {
-                        delay(keepAliveMillis)
-                        channel.send(TeacherMessage.serializer(), TeacherMessage.KeepAlive)
-                    }
-                } catch (_: IOException) {
-                    channel.close() // aluno caiu: a leitura abaixo termina e marca "saiu da rede"
+                while (isActive) {
+                    delay(keepAliveMillis)
+                    if (!current.enqueue(keepAliveLine)) break
                 }
             }
             while (true) {
@@ -157,8 +168,12 @@ class ClassroomServer(
         } finally {
             keepAlive?.cancel()
             sessions.remove(sessionId)
+            session?.close()
             channel.close()
             studentId?.let { registry.disconnected(sessionId, it) }
         }
     }
 }
+
+/** A mensagem passaria do limite que o aluno aceita ([ClassroomProtocol.MAX_MESSAGE_CHARS]). */
+class MessageTooLargeException : IllegalArgumentException("Enunciado grande demais para enviar pela rede")

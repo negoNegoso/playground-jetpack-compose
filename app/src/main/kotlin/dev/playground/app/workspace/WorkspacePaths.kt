@@ -1,5 +1,7 @@
 package dev.playground.app.workspace
 
+import dev.playground.classroom.protocol.AssignmentRules
+
 /**
  * Caminhos do workspace são sempre relativos à raiz e usam "/" (ex.: "aula1/telas/Home.kt"),
  * independentemente do sistema operacional.
@@ -30,9 +32,13 @@ object WorkspacePaths {
             .replace(Regex("[^a-z0-9]+"), "-")
             .trim('-')
             .take(40)
+            .trimEnd('-')
             .ifEmpty { "enunciado" }
 
     fun isKotlinFile(path: String): Boolean = path.endsWith(KOTLIN_EXTENSION)
+
+    /** Arquivos que o workspace guarda: .kt e os de texto que um enunciado do professor pode trazer. */
+    fun isWorkspaceFile(path: String): Boolean = isKotlinFile(path) || AssignmentRules.isTextFile(path)
 
     /** Garante a extensão .kt em nomes de arquivo digitados pelo aluno. */
     fun asKotlinFileName(name: String): String =

@@ -1,5 +1,6 @@
 package dev.playground.teacher
 
+import dev.playground.classroom.protocol.AssignmentRules
 import dev.playground.teacher.assignment.AssignmentLoader
 import java.io.IOException
 import java.nio.file.Files
@@ -34,5 +35,30 @@ class AssignmentLoaderTest {
     @Test
     fun `pasta sem arquivos de texto e recusada`() {
         assertFailsWith<IOException> { AssignmentLoader.load(Files.createTempDirectory("vazia")) }
+    }
+
+    @Test
+    fun `arquivo unico que nao e de texto e recusado`() {
+        val file = Files.createTempDirectory("e").resolve("foto.png").also { it.writeText("binário") }
+        assertFailsWith<IOException> { AssignmentLoader.load(file) }
+    }
+
+    @Test
+    fun `pasta grande demais e recusada sem ler tudo`() {
+        val dir = Files.createTempDirectory("home")
+        repeat(AssignmentRules.MAX_FILES + 30) { dir.resolve("A$it.kt").writeText("x") }
+        assertFailsWith<IOException> { AssignmentLoader.load(dir) }
+
+        val big = Files.createTempDirectory("grande").resolve("Main.kt")
+        big.writeText("x".repeat(AssignmentRules.MAX_TOTAL_CHARS + 1))
+        assertFailsWith<IOException> { AssignmentLoader.load(big) }
+    }
+
+    @Test
+    fun `envia so o que o aluno vai aceitar`() {
+        val dir = Files.createTempDirectory("lista")
+        dir.resolve("Main.kt").writeText("fun App() {}")
+        dir.resolve("NUL.kt").writeText("x") // nome que o Windows recusa
+        assertEquals(setOf("Main.kt"), AssignmentLoader.load(dir).files.keys)
     }
 }

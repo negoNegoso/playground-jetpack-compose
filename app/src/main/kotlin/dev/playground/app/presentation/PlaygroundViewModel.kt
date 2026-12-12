@@ -132,7 +132,10 @@ class PlaygroundViewModel(
      * aluno já fez) e o primeiro arquivo abre no editor.
      */
     fun importAssignment(title: String, files: Map<String, String>) {
-        if (files.isEmpty()) return
+        if (files.isEmpty()) {
+            showNotice("O professor enviou \"$title\", mas nenhum arquivo pôde ser aberto aqui. Avise o professor.")
+            return
+        }
         val folder = addProject(WorkspacePaths.slugOf(title), files)
         showNotice("Novo enunciado do professor: \"$title\" (pasta $folder).")
     }

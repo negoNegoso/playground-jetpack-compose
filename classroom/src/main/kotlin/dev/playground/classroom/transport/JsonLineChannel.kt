@@ -20,8 +20,11 @@ class JsonLineChannel(private val socket: Socket) : Closeable {
 
     val remoteAddress: String get() = socket.inetAddress?.hostAddress ?: "?"
 
-    fun <T> send(serializer: SerializationStrategy<T>, message: T) {
-        val line = ClassroomProtocol.json.encodeToString(serializer, message)
+    fun <T> send(serializer: SerializationStrategy<T>, message: T) =
+        sendLine(ClassroomProtocol.json.encodeToString(serializer, message))
+
+    /** Envia uma mensagem já codificada (o professor codifica uma vez para a turma toda). */
+    fun sendLine(line: String) {
         synchronized(writeLock) {
             writer.write(line)
             writer.write('\n'.code)

@@ -50,4 +50,35 @@ class PresenceRegistryTest {
         registry.dismiss("PC-B")
         assertEquals(listOf("PC-A"), registry.students.value.map { it.id })
     }
+
+    @Test
+    fun `ordem offline, maos levantadas por chegada e depois nome`() {
+        registry.connected(1, machine("pc-c"), "10.0.0.3", StudentStatus())
+        registry.connected(2, machine("PC-A"), "10.0.0.1", StudentStatus())
+        registry.connected(3, machine("PC-B"), "10.0.0.2", StudentStatus())
+        registry.connected(4, machine("PC-D"), "10.0.0.4", StudentStatus())
+        now = 2_000L
+        registry.handChanged(3, "PC-B", raised = true)
+        now = 3_000L
+        registry.handChanged(1, "pc-c", raised = true)
+        registry.disconnected(4, "PC-D")
+
+        assertEquals(listOf("PC-D", "PC-B", "pc-c", "PC-A"), registry.students.value.map { it.id })
+
+        registry.lowerHand("PC-B")
+        assertEquals(listOf("PC-D", "pc-c", "PC-A", "PC-B"), registry.students.value.map { it.id })
+    }
+
+    @Test
+    fun `mao levantada mantem a hora da primeira vez e conexao antiga e ignorada`() {
+        registry.connected(1, machine("PC01"), "10.0.0.5", StudentStatus())
+        registry.handChanged(1, "PC01", raised = true)
+        now = 9_000L
+        registry.handChanged(1, "PC01", raised = true)
+        assertEquals(1_000L, registry.students.value.single().handRaisedAtMillis)
+
+        registry.connected(2, machine("PC01"), "10.0.0.5", StudentStatus())
+        registry.handChanged(1, "PC01", raised = true) // conexão que já caiu
+        assertTrue(!registry.students.value.single().isHandRaised)
+    }
 }

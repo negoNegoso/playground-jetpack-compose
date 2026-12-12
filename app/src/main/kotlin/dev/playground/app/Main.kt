@@ -118,7 +118,6 @@ private fun ClassroomSection(controller: ClassroomController) {
             override fun connectTo(address: String) = controller.connectTo(address)
             override fun connectTo(teacher: TeacherEndpoint) = controller.connectTo(teacher)
             override fun toggleHand() = controller.toggleHand()
-            override fun dismissAnnouncement() = controller.dismissAnnouncement()
         }
     }
     ClassroomStatus(state, actions)

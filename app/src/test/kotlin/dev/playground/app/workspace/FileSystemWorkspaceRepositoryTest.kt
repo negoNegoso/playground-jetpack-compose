@@ -33,4 +33,13 @@ class FileSystemWorkspaceRepositoryTest {
     fun `impede escrita fora da pasta do workspace`() {
         assertFailsWith<IllegalArgumentException> { repository.writeFile("../fora.kt", "x") }
     }
+
+    @Test
+    fun `arquivos de texto do enunciado continuam depois de reiniciar`() {
+        repository.writeFile("lista/LEIAME.md", "leia")
+        repository.writeFile("lista/Main.kt", "fun App() {}")
+        root.resolve("lista/foto.png").toFile().writeBytes(byteArrayOf(1, 2, 3))
+
+        assertEquals(setOf("lista/LEIAME.md", "lista/Main.kt"), repository.load().files.keys)
+    }
 }
