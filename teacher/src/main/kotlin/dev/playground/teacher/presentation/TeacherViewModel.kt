@@ -24,6 +24,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
+import dev.playground.teacher.presentation.ExamBarMapper
+import dev.playground.teacher.presentation.ExamBarUiState
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.flow
 import java.nio.file.Path
 
 /** Liga o servidor da aula à tela do professor. */
@@ -109,6 +114,46 @@ class TeacherViewModel(
     fun setShowMonitoringNotice(show: Boolean) = server.updateSettings(ClassroomSettings(showMonitoringNotice = show))
 
     fun dismiss(studentId: String) = server.dismiss(studentId)
+
+    /** Faixa da prova em andamento; nula sem prova. Atualiza a cada segundo. */
+    val exam: StateFlow<ExamBarUiState?> = combine(server.exam.current, ticker(), server.students) { run, now, students ->
+        ExamBarMapper.map(run, now, connectedCount = students.count { it.isOnline })
+    }.stateIn(scope, SharingStarted.Eagerly, null)
+
+    /** Problema ao gravar uma entrega aparece como aviso, para o professor ver. */
+    init {
+        scope.launch { server.deliveryFailure.filterNotNull().collect { showNotice(it) } }
+    }
+
+    /** Inicia a prova com a pasta [path] como enunciado. [durationMinutes] nulo: sem horário. */
+    fun startExam(path: Path, durationMinutes: Int?) {
+        scope.launch {
+            val result = runCatching {
+                val assignment = withContext(ioDispatcher) { AssignmentLoader.load(path) }
+                if (server.startExam(assignment.title, assignment.files, durationMinutes)) {
+                    "Prova \"${assignment.title}\" começou."
+                } else {
+                    "Já há uma prova em andamento. Encerre a atual antes de começar outra."
+                }
+            }.getOrElse { "Não foi possível iniciar a prova: ${it.message}" }
+            showNotice(result)
+        }
+    }
+
+    fun extendExam(minutes: Int) {
+        showNotice(if (server.extendExam(minutes)) "Prova prorrogada em $minutes minutos." else "Não foi possível prorrogar a prova.")
+    }
+
+    fun endExam() {
+        showNotice(if (server.endExam()) "Prova encerrada. As entregas estão chegando." else "Não há prova em andamento.")
+    }
+
+    private fun ticker(): Flow<Long> = flow {
+        while (true) {
+            emit(System.currentTimeMillis())
+            delay(1_000)
+        }
+    }
 
     /** Envia o arquivo ou a pasta [path] como enunciado. [to]: um aluno, ou null para a turma. */
     fun sendAssignment(path: Path, to: String? = null) {

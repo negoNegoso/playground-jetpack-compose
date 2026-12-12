@@ -1,5 +1,7 @@
 package dev.playground.classroom.student
 
+import dev.playground.classroom.protocol.Assignment
+import dev.playground.classroom.protocol.AssignmentRules
 import dev.playground.classroom.protocol.ExamClock
 import dev.playground.classroom.protocol.ExamInfo
 import dev.playground.classroom.protocol.TeacherMessage
@@ -33,7 +35,8 @@ class ExamTracker(private val clock: () -> Long) {
         _view.value = ExamView(
             examId = info.id,
             title = info.title,
-            files = info.files,
+            // O professor é de confiança, mas o nome dos arquivos ainda passa pelas regras de segurança.
+            files = AssignmentRules.sanitize(Assignment(info.title, info.files)).files,
             endsAtMillis = info.endsAtMillis,
             serverNowMillis = info.serverNowMillis,
             receivedAtMillis = clock(),

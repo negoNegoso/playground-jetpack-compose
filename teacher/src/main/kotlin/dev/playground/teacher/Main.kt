@@ -11,6 +11,7 @@ import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import dev.playground.classroom.machine.MachineInfoProvider
 import dev.playground.classroom.teacher.ClassroomServer
+import dev.playground.classroom.teacher.ExamDeliveryStore
 import dev.playground.designsystem.AcademicTheme
 import dev.playground.teacher.network.LocalAddresses
 import dev.playground.teacher.presentation.TeacherViewModel
@@ -38,7 +39,7 @@ fun main() = application {
         val scope = rememberCoroutineScope()
         val viewModel = remember {
             val teacherName = MachineInfoProvider.current().let { "${it.userName} (${it.hostName})" }
-            val server = ClassroomServer(teacherName, scope)
+            val server = ClassroomServer(teacherName, scope, deliveries = ExamDeliveryStore(dataDir.resolve("entregas-provas")))
             TeacherViewModel(
                 server = server,
                 scope = scope,
@@ -51,6 +52,7 @@ fun main() = application {
         val folderPicker = remember { SwingFolderPicker(window) }
         DisposableEffect(viewModel) { onDispose { viewModel.stop() } }
         val state by viewModel.state.collectAsState()
+        val exam by viewModel.exam.collectAsState()
 
         val assignmentPicker = remember { SwingAssignmentPicker(window) }
         val actions = remember(viewModel) {
@@ -70,13 +72,22 @@ fun main() = application {
                 }
                 override fun onSendAnnouncement(text: String, studentId: String?) = viewModel.sendAnnouncement(text, studentId)
                 override fun onLowerHand(studentId: String) = viewModel.lowerHand(studentId)
+                override fun onStartExam(timed: Boolean) {
+                    // Com horário: 30 minutos por enquanto; a escolha de duração vem na próxima tela.
+                    assignmentPicker.pick()?.let { viewModel.startExam(it, if (timed) EXAM_MINUTES else null) }
+                }
+                override fun onExtendExam() = viewModel.extendExam(EXTENSION_MINUTES)
+                override fun onEndExam() = viewModel.endExam()
                 override fun onOpenStudent(studentId: String) = viewModel.openStudent(studentId)
                 override fun onCloseStudent() = viewModel.closeStudent()
             }
         }
 
         AcademicTheme {
-            TeacherScreen(state = state, actions = actions)
+            TeacherScreen(state = state, exam = exam, actions = actions)
         }
     }
 }
+
+private const val EXAM_MINUTES = 30
+private const val EXTENSION_MINUTES = 5

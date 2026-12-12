@@ -88,6 +88,8 @@ private fun runPlayground() = application {
                 machine = { MachineInfoProvider.current(AppVersion.current()?.toString(), Platform.current()?.id) },
                 onUpdateOffer = { updates.offer(UpdateSource.teacher(it.host, it.port)) },
                 onAssignment = { viewModel.importAssignment(it.title, it.files) },
+                onExamStarted = { viewModel.importExam(it.title, it.files) },
+                pendingDir = examPendingDirectory(),
             )
         }
         LaunchedEffect(classroom) { classroom?.attachPreviewCapture(previewCapture) }
@@ -135,3 +137,7 @@ private fun AnnouncementSection(controller: ClassroomController) {
     val state by controller.state.collectAsState()
     state.announcement?.let { AnnouncementBanner(it, controller::dismissAnnouncement) }
 }
+
+/** Entregas de prova que ainda não tiveram comprovante: ficam aqui até o professor confirmar. */
+private fun examPendingDirectory(): java.nio.file.Path =
+    java.nio.file.Paths.get(System.getProperty("user.home"), ".compose-playground", "entregas-pendentes")

@@ -24,8 +24,10 @@ import dev.playground.designsystem.components.PanelHeader
 import dev.playground.designsystem.components.PrimaryButton
 import dev.playground.designsystem.components.SecondaryButton
 import dev.playground.teacher.presentation.StudentCardUiState
+import dev.playground.teacher.presentation.ExamBarUiState
 import dev.playground.teacher.presentation.TeacherUiState
 import dev.playground.teacher.ui.components.AnnouncementDialog
+import dev.playground.teacher.ui.components.ExamBar
 import dev.playground.teacher.ui.components.ConnectionPanel
 import dev.playground.teacher.ui.components.OfflineBanner
 import dev.playground.teacher.ui.components.StudentCardActions
@@ -37,7 +39,7 @@ private data class AnnouncementTarget(val studentId: String?, val label: String)
 
 /** Tela do professor: só desenha [state] e repassa eventos para [actions]. */
 @Composable
-fun TeacherScreen(state: TeacherUiState, actions: TeacherActions) {
+fun TeacherScreen(state: TeacherUiState, exam: ExamBarUiState?, actions: TeacherActions) {
     val spacing = AcademicTheme.spacing
     var announcementTarget by remember { mutableStateOf<AnnouncementTarget?>(null) }
 
@@ -77,9 +79,23 @@ fun TeacherScreen(state: TeacherUiState, actions: TeacherActions) {
                             onClick = { announcementTarget = AnnouncementTarget(null, "a turma") },
                             size = ButtonSize.Small,
                         ) { Text("Aviso para a turma…", style = MaterialTheme.typography.labelMedium) }
+                        SecondaryButton(onClick = { actions.onStartExam(timed = false) }, size = ButtonSize.Small) {
+                            Text("Prova sem horário…", style = MaterialTheme.typography.labelMedium)
+                        }
+                        SecondaryButton(onClick = { actions.onStartExam(timed = true) }, size = ButtonSize.Small) {
+                            Text("Prova com horário…", style = MaterialTheme.typography.labelMedium)
+                        }
                         PrimaryButton(onClick = { actions.onSendAssignment(null) }, size = ButtonSize.Small) {
                             Text("Enviar enunciado…", style = MaterialTheme.typography.labelMedium)
                         }
+                    }
+                    if (exam != null) {
+                        ExamBar(
+                            state = exam,
+                            onExtend = actions::onExtendExam,
+                            onEnd = actions::onEndExam,
+                            modifier = Modifier.padding(top = spacing.stackMd),
+                        )
                     }
                     if (state.offlineCount > 0) OfflineBanner(state.offlineCount, Modifier.padding(spacing.stackMd))
                     StudentGrid(

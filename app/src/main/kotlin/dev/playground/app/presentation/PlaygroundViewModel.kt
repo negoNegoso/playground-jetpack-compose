@@ -153,6 +153,20 @@ class PlaygroundViewModel(
     }
 
     /**
+     * Prova começou: abre a pasta com o enunciado, igual ao enunciado normal, e devolve o nome da pasta.
+     * Sem arquivos, avisa e não abre pasta (a prova continua, sem o enunciado aqui).
+     */
+    fun importExam(title: String, files: Map<String, String>): String? {
+        if (files.isEmpty()) {
+            showNotice("A prova \"$title\" começou, mas nenhum arquivo pôde ser aberto aqui. Avise o professor.")
+            return null
+        }
+        val folder = addProject(WorkspacePaths.slugOf(title), files)
+        showNotice("A prova \"$title\" começou. Os arquivos estão na pasta $folder.")
+        return folder
+    }
+
+    /**
      * Copia [files] para uma pasta nova ([baseName], [baseName]-2, ...), já aberta na árvore.
      * A comparação ignora maiúsculas: no Windows e no Mac "Lista-1" e "lista-1" são a mesma pasta.
      */
