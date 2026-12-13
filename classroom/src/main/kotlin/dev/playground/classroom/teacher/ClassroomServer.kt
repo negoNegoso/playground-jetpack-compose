@@ -4,6 +4,7 @@ import dev.playground.classroom.discovery.DiscoveryResponder
 import dev.playground.classroom.protocol.Assignment
 import dev.playground.classroom.protocol.ClassroomProtocol
 import dev.playground.classroom.protocol.ClassroomSettings
+import dev.playground.classroom.protocol.ExamInfo
 import dev.playground.classroom.protocol.LiveCodeRules
 import dev.playground.classroom.protocol.StudentMessage
 import dev.playground.classroom.protocol.TeacherMessage
@@ -39,6 +40,10 @@ class ClassroomServer(
     val liveWork: LiveWorkRegistry = LiveWorkRegistry(),
     private val keepAliveMillis: Long = ClassroomProtocol.KEEP_ALIVE_MILLIS,
     private val readTimeoutMillis: Int = ClassroomProtocol.READ_TIMEOUT_MILLIS,
+    /** A prova em andamento (etapa 4a). */
+    val exam: ExamRegistry = ExamRegistry(),
+    /** Onde as entregas são gravadas. Sem ele, a entrega não recebe comprovante. */
+    private val deliveries: ExamDeliveryStore? = null,
 ) {
     /**
      * Escopo próprio, com handler que engole exceções: o escopo do app vem da
@@ -52,6 +57,11 @@ class ClassroomServer(
     private val sessions = ConcurrentHashMap<Long, StudentSession>()
     private val nextSessionId = AtomicLong()
     private val _settings = MutableStateFlow(ClassroomSettings())
+    private val examEndsAnnounced = ConcurrentHashMap.newKeySet<String>()
+    private val _deliveryFailure = MutableStateFlow<String?>(null)
+
+    /** Último problema ao gravar uma entrega, para o professor ver. Nulo quando tudo certo. */
+    val deliveryFailure: StateFlow<String?> = _deliveryFailure.asStateFlow()
 
     @Volatile
     private var updatePort: Int? = null
@@ -98,6 +108,77 @@ class ClassroomServer(
         if (registry.students.value.any { it.id == studentId && !it.isOnline }) {
             registry.dismiss(studentId)
             liveWork.forget(studentId)
+        }
+    }
+
+    /** Começa a prova para a turma. Os alunos que conectarem depois também recebem. */
+    fun startExam(title: String, files: Map<String, String>, durationMinutes: Int?): Boolean {
+        if (!exam.start(title, files, durationMinutes)) return false
+        val run = exam.current.value ?: return true
+        broadcast(TeacherMessage.ExamStarted(examInfo(run)))
+        watchExam(run.id)
+        return true
+    }
+
+    /** Prorroga a prova com horário, para todos os conectados. */
+    fun extendExam(minutes: Int): Boolean {
+        if (!exam.extend(minutes)) return false
+        exam.current.value?.let { run ->
+            run.endsAtMillis?.let { end -> broadcast(TeacherMessage.ExamExtended(run.id, end, System.currentTimeMillis())) }
+        }
+        return true
+    }
+
+    /** Encerra a prova agora. Os alunos entregam ao receber a mensagem. */
+    fun endExam(): Boolean {
+        if (!exam.end()) return false
+        exam.current.value?.let { announceEnd(it.id) }
+        return true
+    }
+
+    /** Confere o horário a cada meio segundo; ao chegar o fim, avisa os alunos uma vez só. */
+    private fun watchExam(runId: String) = scope.launch {
+        while (isActive) {
+            delay(EXAM_TICK_MILLIS)
+            exam.expireIfDue()
+            val run = exam.current.value?.takeIf { it.id == runId } ?: break
+            if (run.ended) {
+                announceEnd(run.id)
+                break
+            }
+        }
+    }
+
+    private fun announceEnd(examId: String) {
+        if (examEndsAnnounced.add(examId)) {
+            broadcast(TeacherMessage.ExamEnded(examId, System.currentTimeMillis()))
+        }
+    }
+
+    private fun examInfo(run: ExamRun) = ExamInfo(
+        id = run.id,
+        title = run.title,
+        files = run.files,
+        endsAtMillis = run.endsAtMillis,
+        serverNowMillis = System.currentTimeMillis(),
+    )
+
+    /**
+     * Grava a entrega e responde. O comprovante só sai depois de gravado: se a gravação falhar,
+     * o aluno não recebe comprovante e reenvia ao reconectar.
+     */
+    private fun handleSubmission(studentId: String, message: StudentMessage.ExamSubmission) {
+        when (val result = exam.recordSubmission(studentId, message)) {
+            is SubmitResult.Refused -> send(TeacherMessage.ExamRefused(message.examId, result.reason), to = studentId)
+            is SubmitResult.Accepted -> {
+                val title = exam.current.value?.takeIf { it.id == message.examId }?.title ?: return
+                val failure = deliveries?.save(title, message.examId, studentId, studentId, result.delivery)?.exceptionOrNull()
+                if (failure != null) {
+                    _deliveryFailure.value = "Não foi possível gravar a entrega de $studentId: ${failure.message ?: failure::class.simpleName}"
+                    return
+                }
+                send(result.receipt, to = studentId)
+            }
         }
     }
 
@@ -165,6 +246,12 @@ class ClassroomServer(
             // Mudou entre o Welcome e a sessão ficar visível? O broadcast não pegou este aluno: reenvia.
             _settings.value.takeIf { it != welcomeSettings }?.let { current.enqueue(encode(TeacherMessage.SettingsChanged(it))) }
             updatePort?.takeIf { it != welcomeUpdatePort }?.let { current.enqueue(encode(TeacherMessage.UpdateAvailable(it))) }
+            // Prova rodando quando o aluno conectou: ele entra com o tempo que falta.
+            exam.current.value?.let { run ->
+                if (!run.ended) current.enqueue(encode(TeacherMessage.ExamStarted(examInfo(run))))
+                // Prova já encerrada: quem caiu no meio manda a cópia da pasta, marcada como atrasada.
+                else current.enqueue(encode(TeacherMessage.ExamEnded(run.id, System.currentTimeMillis())))
+            }
             registry.connected(sessionId, hello.machine, channel.remoteAddress, hello.status, hello.handRaised)
             val keepAliveLine = encode(TeacherMessage.KeepAlive)
             keepAlive = scope.launch {
@@ -177,6 +264,7 @@ class ClassroomServer(
                 when (val message = channel.receive(StudentMessage.serializer()) ?: break) {
                     is StudentMessage.StatusChanged -> registry.statusChanged(sessionId, studentId, message.status)
                     is StudentMessage.HandChanged -> registry.handChanged(sessionId, studentId, message.raised)
+                    is StudentMessage.ExamSubmission -> handleSubmission(studentId, message)
                     // Aviso desligado no professor: o código ao vivo não entra, mesmo de cliente antigo ou com bug.
                     is StudentMessage.CodeChanged -> if (_settings.value.showMonitoringNotice) {
                         liveWork.codeChanged(studentId, LiveCodeRules.fit(message.code))
@@ -199,6 +287,9 @@ class ClassroomServer(
         }
     }
 }
+
+/** Intervalo em que o professor confere o horário da prova. */
+private const val EXAM_TICK_MILLIS = 500L
 
 /** A mensagem passaria do limite que o aluno aceita ([ClassroomProtocol.MAX_MESSAGE_CHARS]). */
 class MessageTooLargeException : IllegalArgumentException("Enunciado grande demais para enviar pela rede")

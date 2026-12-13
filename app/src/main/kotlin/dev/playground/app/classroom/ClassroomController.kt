@@ -9,6 +9,9 @@ import dev.playground.classroom.machine.MachineInfoProvider
 import dev.playground.classroom.protocol.MachineInfo
 import dev.playground.classroom.protocol.Assignment
 import dev.playground.classroom.student.ClassroomClient
+import dev.playground.classroom.student.ExamView
+import dev.playground.app.workspace.WorkspacePaths
+import java.util.concurrent.ConcurrentHashMap
 import dev.playground.classroom.student.ClassroomEvent
 import dev.playground.classroom.student.UpdateOffer
 import dev.playground.classroom.student.ConnectionState
@@ -17,7 +20,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -40,12 +48,19 @@ import dev.playground.app.ui.components.PreviewCapture
 class ClassroomController private constructor(
     private val client: ClassroomClient,
     playgroundState: StateFlow<PlaygroundUiState>,
-    workspace: StateFlow<WorkspaceSnapshot>,
+    private val workspace: StateFlow<WorkspaceSnapshot>,
     private val scope: CoroutineScope,
     onUpdateOffer: (UpdateOffer) -> Unit,
     onAssignment: (Assignment) -> Unit,
     private val frameIntervalMillis: Long,
+    /** Abre a pasta da prova no playground. Devolve o nome da pasta, ou nulo se não deu. */
+    private val onExamStarted: (ExamView) -> String?,
+    /** A prova acabou: a pasta dela fica só para leitura (regra 14). */
+    private val onExamEnded: (String) -> Unit,
 ) {
+    /** Pasta de cada prova no playground, para ler as respostas no fim. */
+    private val examFolders = ConcurrentHashMap<String, String>()
+
     private var frameJob: kotlinx.coroutines.Job? = null
 
     /** Conectado e com "Professor acompanhando" ligado. */
@@ -55,6 +70,22 @@ class ClassroomController private constructor(
 
     val state: StateFlow<ClassroomUiState> = combine(client.state, client.handRaised, announcement, ::toUiState)
         .stateIn(scope, SharingStarted.Eagerly, ClassroomUiState())
+
+    /** Faixa da prova no aluno (tempo, comprovante). Nula sem prova. Atualiza a cada segundo. */
+    val exam: StateFlow<ExamBandUiState?> = combine(client.exam, ticker()) { view, now ->
+        // O tempo sai do rastreador (relógio do professor). O "now" só faz a faixa se redesenhar.
+        ExamBandMapper.map(view, remainingMillis = client.remainingMillisOrNull(), elapsedMillis = client.elapsedMillisOrNull()).also { now.hashCode() }
+    }.stateIn(scope, SharingStarted.Eagerly, null)
+
+    /** "Entregar agora": manda a cópia atual antes do fim. */
+    fun submitNow() = client.submitNow()
+
+    private fun ticker(): Flow<Long> = flow {
+        while (true) {
+            emit(System.currentTimeMillis())
+            delay(1_000)
+        }
+    }
 
     init {
         scope.launch {
@@ -85,7 +116,32 @@ class ClassroomController private constructor(
                 }
             }
         }
+        scope.launch {
+            runCatching {
+                client.exam.filterNotNull().filter { it.ended }.distinctUntilChangedBy { it.examId }.collect { view ->
+                    runCatching { examFolders[view.examId]?.let(onExamEnded) }
+                }
+            }
+        }
+        scope.launch {
+            runCatching {
+                client.exam.filterNotNull().distinctUntilChangedBy { it.examId }.collect { view ->
+                    runCatching {
+                        if (!examFolders.containsKey(view.examId)) onExamStarted(view)?.let { examFolders[view.examId] = it }
+                    }
+                }
+            }
+        }
         client.start()
+    }
+
+    /** Cópia da pasta da prova, lida no fim. Vazia se a prova não tem pasta aqui. */
+    private fun answersOf(examId: String): Map<String, String> {
+        val folder = examFolders[examId] ?: return emptyMap()
+        val prefix = folder + WorkspacePaths.SEPARATOR
+        return workspace.value.files
+            .filterKeys { it.startsWith(prefix) }
+            .mapKeys { it.key.removePrefix(prefix) }
     }
 
     /**
@@ -156,8 +212,23 @@ class ClassroomController private constructor(
             onAssignment: (Assignment) -> Unit = {},
             /** De quanto em quanto tempo a foto do preview é tirada. */
             frameIntervalMillis: Long = FRAME_INTERVAL_MILLIS,
+            /** Prova começou: abre a pasta da prova. */
+            onExamStarted: (ExamView) -> String? = { null },
+            /** Onde guardar entregas sem comprovante. Nulo: não guarda em disco. */
+            pendingDir: java.nio.file.Path? = null,
+            /** Prova terminou: trava a pasta da prova. */
+            onExamEnded: (String) -> Unit = {},
         ): ClassroomController? = runCatching {
-            ClassroomController(ClassroomClient(discovery, scope, machine = machine), playgroundState, workspace, scope, onUpdateOffer, onAssignment, frameIntervalMillis)
+            lateinit var controller: ClassroomController
+            val client = ClassroomClient(
+                discovery = discovery,
+                parentScope = scope,
+                machine = machine,
+                examAnswers = { id -> controller.answersOf(id) },
+                pendingDir = pendingDir,
+            )
+            controller = ClassroomController(client, playgroundState, workspace, scope, onUpdateOffer, onAssignment, frameIntervalMillis, onExamStarted, onExamEnded)
+            controller
         }.getOrNull()
     }
 }

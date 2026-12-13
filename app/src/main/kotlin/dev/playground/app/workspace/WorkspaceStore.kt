@@ -32,12 +32,23 @@ class WorkspaceStore(
 
     private val pendingSaves = mutableMapOf<String, Job>()
 
+    /** Pastas só para leitura (prova que terminou): nada dentro delas muda. */
+    private val lockedFolders = MutableStateFlow<Set<String>>(emptySet())
+
+    fun lockFolder(folder: String) {
+        lockedFolders.update { it + folder }
+    }
+
+    private fun isLocked(path: String): Boolean =
+        lockedFolders.value.any { folder -> path == folder || path.startsWith(folder + WorkspacePaths.SEPARATOR) }
+
     private val _writeFailures = MutableSharedFlow<Throwable>(extraBufferCapacity = 8, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
     /** Gravações que o disco recusou: o conteúdo segue na memória, mas o aluno precisa saber. */
     val writeFailures: SharedFlow<Throwable> = _writeFailures.asSharedFlow()
 
     fun updateFile(path: String, content: String) {
+        if (isLocked(path)) return
         val current = _snapshot.value.files
         // Arquivo que saiu da memória (ex.: criação recusada) nunca é gravado por cima.
         if (path !in current || current[path] == content) return
@@ -51,6 +62,7 @@ class WorkspaceStore(
 
     /** Cria arquivo (e pastas ancestrais). Retorna mensagem de erro ou null. */
     fun createFile(path: String, content: String = ""): String? {
+        if (isLocked(path)) return LOCKED_MESSAGE
         if (_snapshot.value.existsIgnoringCase(path)) return "Já existe um item com esse nome."
         _snapshot.update {
             it.copy(files = it.files + (path to content), folders = WorkspaceOperations.withParents(it.folders, path))
@@ -68,6 +80,7 @@ class WorkspaceStore(
     }
 
     fun createFolder(path: String): String? {
+        if (isLocked(path)) return LOCKED_MESSAGE
         if (_snapshot.value.existsIgnoringCase(path)) return "Já existe um item com esse nome."
         _snapshot.update { it.copy(folders = WorkspaceOperations.withParents(it.folders + path, path)) }
         persist { createFolder(path) }
@@ -76,6 +89,7 @@ class WorkspaceStore(
 
     fun rename(from: String, to: String): String? {
         if (from == to) return null
+        if (isLocked(from) || isLocked(to)) return LOCKED_MESSAGE
         val sameItem = from.equals(to, ignoreCase = true) // só trocando maiúsculas
         val snapshot = _snapshot.value
         // Só maiúsculas: pula a checagem sem maiúsculas, mas nunca por cima de outro item com o nome exato.
@@ -93,6 +107,7 @@ class WorkspaceStore(
     }
 
     fun delete(path: String) {
+        if (isLocked(path)) return
         cancelPendingUnder(path)
         _snapshot.update { WorkspaceOperations.delete(it, path) }
         persist { delete(path) }
@@ -127,3 +142,6 @@ class WorkspaceStore(
         pendingSaves.keys.filter { WorkspacePaths.isSameOrInside(it, folder) }.forEach { pendingSaves.remove(it)?.cancel() }
     }
 }
+
+/** Mensagem para quem tenta mudar uma pasta só para leitura. */
+const val LOCKED_MESSAGE = "Esta pasta é só para leitura: a prova já terminou."

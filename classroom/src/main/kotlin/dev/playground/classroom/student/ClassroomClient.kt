@@ -58,6 +58,11 @@ class ClassroomClient(
     private val connectTimeoutMillis: Int = 3_000,
     private val keepAliveMillis: Long = ClassroomProtocol.KEEP_ALIVE_MILLIS,
     private val readTimeoutMillis: Int = ClassroomProtocol.READ_TIMEOUT_MILLIS,
+    /** Cópia da pasta da prova do aluno, lida no fim (etapa 4a). */
+    private val examAnswers: (examId: String) -> Map<String, String> = { emptyMap() },
+    /** Onde guardar entregas sem comprovante. Nulo: sem guarda em disco. */
+    pendingDir: java.nio.file.Path? = null,
+    private val clock: () -> Long = System::currentTimeMillis,
 ) {
     /** Handler que engole exceções: o escopo do app vem da tela, que fecharia a janela com elas. */
     private val scope = CoroutineScope(
@@ -86,6 +91,18 @@ class ClassroomClient(
     private val _handRaised = MutableStateFlow(false)
     val handRaised: StateFlow<Boolean> = _handRaised.asStateFlow()
 
+    private val tracker = ExamTracker(clock)
+    private val pending: PendingDelivery? = pendingDir?.let { PendingDelivery(it) }
+
+    /** A prova em andamento, para a tela do aluno. Nulo sem prova. */
+    val exam: StateFlow<ExamView?> = tracker.view
+
+    /** Segundos que faltam (prova com horário), no relógio do professor. Nulo sem horário ou sem prova. */
+    fun remainingMillisOrNull(): Long? = tracker.remainingMillis()
+
+    /** Tempo de prova que já passou. Nulo sem prova. */
+    fun elapsedMillisOrNull(): Long? = tracker.elapsedMillis()
+
     private val latestCode = MutableStateFlow<LiveCode?>(null)
     private val latestFrame = MutableStateFlow<FramePng?>(null)
 
@@ -107,6 +124,16 @@ class ClassroomClient(
     /** Levanta ou abaixa a mão. Fica guardado e vai junto quando (re)conectar. */
     fun setHandRaised(raised: Boolean) {
         _handRaised.value = raised
+    }
+
+    init {
+        // Fim da prova sem conexão: o tempo acaba aqui, então a cópia sai daqui (ver checkOfflineEnd).
+        scope.launch {
+            while (isActive) {
+                delay(OFFLINE_CHECK_MILLIS)
+                runCatching { checkOfflineEnd() }
+            }
+        }
     }
 
     fun start() = restart(chosen = null)
@@ -236,6 +263,10 @@ class ClassroomClient(
             }
             else -> throw IllegalStateException("O professor não respondeu")
         }
+        // Entregas que ficaram sem comprovante (fim sem conexão, ou queda antes do comprovante) vão de novo.
+        pending?.all()?.forEach { entry ->
+            channel.send(StudentMessage.serializer(), StudentMessage.ExamSubmission(entry.examId, entry.files, entry.submittedAtMillis, entry.lateByNetwork))
+        }
         val senders = launch {
             launch { status.collect { channel.send(StudentMessage.serializer(), StudentMessage.StatusChanged(it)) } }
             launch { _handRaised.collect { channel.send(StudentMessage.serializer(), StudentMessage.HandChanged(it)) } }
@@ -250,6 +281,17 @@ class ClassroomClient(
                 when (val message = channel.receive(TeacherMessage.serializer()) ?: break) {
                     is TeacherMessage.SettingsChanged -> _state.value =
                         (_state.value as? ConnectionState.Connected)?.copy(settings = message.settings) ?: _state.value
+                    is TeacherMessage.ExamStarted -> tracker.started(message.exam)
+                    is TeacherMessage.ExamExtended -> tracker.extended(message.examId, message.endsAtMillis, message.serverNowMillis)
+                    is TeacherMessage.ExamEnded -> endExam(channel, message)
+                    is TeacherMessage.ExamReceipt -> {
+                        tracker.receipt(message)
+                        pending?.clear(message.examId)
+                    }
+                    is TeacherMessage.ExamRefused -> {
+                        tracker.refused(message.examId, message.reason)
+                        pending?.clear(message.examId)
+                    }
                     is TeacherMessage.UpdateAvailable -> _updateOffers.tryEmit(UpdateOffer(teacher.host, message.updatePort))
                     is TeacherMessage.AssignmentSent ->
                         _events.emit(ClassroomEvent.AssignmentReceived(AssignmentRules.sanitize(message.assignment)))
@@ -262,12 +304,63 @@ class ClassroomClient(
             }
         } finally {
             senders.cancel()
+            tracker.markDisconnected()
         }
+    }
+
+    /**
+     * "Entregar agora": manda a cópia atual antes do fim. Pode repetir até o fim; vale a última.
+     * Sem conexão, a cópia fica pendente e vai ao reconectar.
+     */
+    fun submitNow() {
+        val view = tracker.view.value ?: return
+        if (view.ended || view.receipt != null) return
+        scope.launch(Dispatchers.IO) {
+            runCatching {
+                val channel = activeChannel
+                if (channel != null) {
+                    submitExam(channel, view.examId, late = false)
+                } else {
+                    pending?.save(view.examId, examAnswers(view.examId), clock(), lateByNetwork = false)
+                }
+            }
+        }
+    }
+
+    /** Fim da prova: copia a pasta da prova e entrega. Só para quem recebeu a prova. */
+    private fun endExam(channel: JsonLineChannel, message: TeacherMessage.ExamEnded) {
+        val view = tracker.view.value?.takeIf { it.examId == message.examId } ?: return
+        val late = tracker.lateForEnd()
+        tracker.ended(message.examId, message.serverNowMillis)
+        if (view.receipt != null) return
+        submitExam(channel, message.examId, late)
+    }
+
+    private fun submitExam(channel: JsonLineChannel, examId: String, late: Boolean) {
+        val files = examAnswers(examId)
+        val now = clock()
+        pending?.save(examId, files, now, late)
+        channel.send(StudentMessage.serializer(), StudentMessage.ExamSubmission(examId, files, now, late))
+    }
+
+    /**
+     * Sem conexão no fim: o tempo acabou aqui. Guarda a cópia da pasta (atrasada por rede) para
+     * entregar ao reconectar. Com conexão, quem avisa o fim é o professor.
+     */
+    private fun checkOfflineEnd() {
+        val view = tracker.view.value ?: return
+        if (view.ended || view.receipt != null || view.endsAtMillis == null) return
+        if (tracker.remainingMillis() != 0L || _state.value is ConnectionState.Connected) return
+        tracker.endedLocally(view.examId)
+        pending?.save(view.examId, examAnswers(view.examId), clock(), lateByNetwork = true)
     }
 }
 
 /** PNG com igualdade por conteúdo (para não reenviar a mesma foto). */
 /** Folga em relação ao limite de 1 milhão de caracteres por linha (escape do JSON já incluído). */
+/** De quanto em quanto tempo o aluno confere se a prova acabou sem conexão. */
+private const val OFFLINE_CHECK_MILLIS = 1_000L
+
 private const val LIVE_LINE_BUDGET_CHARS = ClassroomProtocol.MAX_MESSAGE_CHARS - 50_000
 
 private class FramePng(val png: ByteArray, val width: Int, val height: Int) {
