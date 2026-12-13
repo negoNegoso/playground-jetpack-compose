@@ -74,4 +74,12 @@ class ExamTrackerTest {
         local += 90_000L
         assertEquals(90_000L, tracker.elapsedMillis())
     }
+
+    @Test
+    fun reconectarNaProvaNaoApagaOComprovanteJaRecebido() {
+        tracker.started(info)
+        tracker.receipt(TeacherMessage.ExamReceipt("p1", 1L, 1, "ABC234", 0, false))
+        tracker.started(info) // professor manda a prova de novo ao reconectar
+        assertEquals("ABC234", tracker.view.value!!.receipt!!.code)
+    }
 }

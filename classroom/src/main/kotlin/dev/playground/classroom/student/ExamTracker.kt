@@ -34,6 +34,8 @@ class ExamTracker(private val clock: () -> Long) {
     val view: StateFlow<ExamView?> = _view.asStateFlow()
 
     fun started(info: ExamInfo) {
+        // Reconectar no meio da prova: o professor manda a prova de novo, mas o comprovante já recebido continua valendo.
+        val keptReceipt = _view.value?.takeIf { it.examId == info.id }?.receipt
         _view.value = ExamView(
             examId = info.id,
             title = info.title,
@@ -43,6 +45,7 @@ class ExamTracker(private val clock: () -> Long) {
             serverNowMillis = info.serverNowMillis,
             startedAtMillis = info.serverNowMillis,
             receivedAtMillis = clock(),
+            receipt = keptReceipt,
         )
     }
 
