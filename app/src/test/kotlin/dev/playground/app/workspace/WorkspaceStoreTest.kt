@@ -8,6 +8,8 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.test.assertFalse
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class WorkspaceStoreTest {
@@ -103,5 +105,24 @@ class WorkspaceStoreTest {
 
         assertEquals("Já existe um item com esse nome.", store.rename("a/Tela.kt", "a/tela.kt"))
         assertEquals(mapOf("a/Tela.kt" to "1", "a/tela.kt" to "2"), store.snapshot.value.files)
+    }
+
+    @Test
+    fun `pasta travada so le edicao criacao renomear e apagar nao mudam nada`() = runTest {
+        val disk = InMemoryWorkspaceRepository(WorkspaceSnapshot(mapOf("prova/Main.kt" to "resposta"), setOf("prova")))
+        val store = WorkspaceStore(disk, backgroundScope, ioDispatcher = StandardTestDispatcher(testScheduler))
+        store.lockFolder("prova")
+
+        store.updateFile("prova/Main.kt", "mudou")
+        assertTrue(store.createFile("prova/Novo.kt", "x") != null)
+        assertTrue(store.rename("prova/Main.kt", "prova/Outro.kt") != null)
+        store.delete("prova/Main.kt")
+        store.flushAll()
+        advanceTimeBy(1_000)
+        runCurrent()
+
+        assertEquals("resposta", disk.snapshot.files["prova/Main.kt"])
+        assertEquals("resposta", store.snapshot.value.files["prova/Main.kt"])
+        assertFalse(store.snapshot.value.files.containsKey("prova/Novo.kt"))
     }
 }

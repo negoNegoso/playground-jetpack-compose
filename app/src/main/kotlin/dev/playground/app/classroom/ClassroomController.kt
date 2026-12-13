@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -54,6 +55,8 @@ class ClassroomController private constructor(
     private val frameIntervalMillis: Long,
     /** Abre a pasta da prova no playground. Devolve o nome da pasta, ou nulo se não deu. */
     private val onExamStarted: (ExamView) -> String?,
+    /** A prova acabou: a pasta dela fica só para leitura (regra 14). */
+    private val onExamEnded: (String) -> Unit,
 ) {
     /** Pasta de cada prova no playground, para ler as respostas no fim. */
     private val examFolders = ConcurrentHashMap<String, String>()
@@ -110,6 +113,13 @@ class ClassroomController private constructor(
                             is ClassroomEvent.AnnouncementReceived -> announcement.value = event.text
                         }
                     }
+                }
+            }
+        }
+        scope.launch {
+            runCatching {
+                client.exam.filterNotNull().filter { it.ended }.distinctUntilChangedBy { it.examId }.collect { view ->
+                    runCatching { examFolders[view.examId]?.let(onExamEnded) }
                 }
             }
         }
@@ -206,6 +216,8 @@ class ClassroomController private constructor(
             onExamStarted: (ExamView) -> String? = { null },
             /** Onde guardar entregas sem comprovante. Nulo: não guarda em disco. */
             pendingDir: java.nio.file.Path? = null,
+            /** Prova terminou: trava a pasta da prova. */
+            onExamEnded: (String) -> Unit = {},
         ): ClassroomController? = runCatching {
             lateinit var controller: ClassroomController
             val client = ClassroomClient(
@@ -215,7 +227,7 @@ class ClassroomController private constructor(
                 examAnswers = { id -> controller.answersOf(id) },
                 pendingDir = pendingDir,
             )
-            controller = ClassroomController(client, playgroundState, workspace, scope, onUpdateOffer, onAssignment, frameIntervalMillis, onExamStarted)
+            controller = ClassroomController(client, playgroundState, workspace, scope, onUpdateOffer, onAssignment, frameIntervalMillis, onExamStarted, onExamEnded)
             controller
         }.getOrNull()
     }

@@ -91,6 +91,7 @@ private fun runPlayground() = application {
                 onAssignment = { viewModel.importAssignment(it.title, it.files) },
                 onExamStarted = { viewModel.importExam(it.title, it.files) },
                 pendingDir = examPendingDirectory(),
+                onExamEnded = { workspace.lockFolder(it) },
             )
         }
         LaunchedEffect(classroom) { classroom?.attachPreviewCapture(previewCapture) }
