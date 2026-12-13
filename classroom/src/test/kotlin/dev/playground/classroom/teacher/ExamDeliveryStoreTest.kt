@@ -51,6 +51,12 @@ class ExamDeliveryStoreTest {
     }
 
     @Test
+    fun nomeDoComputadorVindoDoAlunoNaoSaiDaPasta() {
+        val path = store.save("Prova 1", "a1b2c3d4", "../../fora/aluno", "../../fora", delivery("ABC234", "x")).getOrThrow()
+        assertTrue(path.normalize().startsWith(root.normalize()), "gravou fora da pasta da prova: $path")
+    }
+
+    @Test
     fun mesmoAlunoEMesmoCodigoNaoDuplica() {
         val first = store.save("Prova 1", "a1b2c3d4", "PC-01/aluno", "PC-01", delivery("ABC234", "x")).getOrThrow()
         val again = store.save("Prova 1", "a1b2c3d4", "PC-01/aluno", "PC-01", delivery("ABC234", "x")).getOrThrow()

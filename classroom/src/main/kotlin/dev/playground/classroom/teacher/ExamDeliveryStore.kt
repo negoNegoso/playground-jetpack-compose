@@ -25,7 +25,7 @@ class ExamDeliveryStore(private val root: Path) {
         val existing = findStudentFolder(examDir, student)
         if (existing != null && readRecord(existing)?.code == delivery.code) return@runCatching existing
 
-        val folder = existing ?: examDir.resolve(FolderNames.uniqueFolder(folderNames(examDir), computer))
+        val folder = existing ?: examDir.resolve(FolderNames.uniqueFolder(folderNames(examDir), safeName(computer)))
         if (existing != null) folder.deleteRecursively()
         folder.createDirectories()
         delivery.files.forEach { (name, content) ->
