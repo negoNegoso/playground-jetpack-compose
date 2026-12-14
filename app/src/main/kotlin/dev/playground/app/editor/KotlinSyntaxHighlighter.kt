@@ -1,6 +1,5 @@
 package dev.playground.app.editor
 
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -9,33 +8,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
-
-/** Cores do destaque de sintaxe; separadas para permitir tema claro/escuro. */
-data class SyntaxPalette(
-    val keyword: Color,
-    val string: Color,
-    val comment: Color,
-    val number: Color,
-    val annotation: Color,
-    val function: Color,
-) {
-    companion object {
-        val Light = SyntaxPalette(
-            keyword = Color(0xFF0033B3),
-            string = Color(0xFF067D17),
-            comment = Color(0xFF8C8C8C),
-            number = Color(0xFF1750EB),
-            annotation = Color(0xFF9E880D),
-            function = Color(0xFF00627A),
-        )
-    }
-}
+import dev.playground.designsystem.AcademicCodeColors
 
 /**
  * Destaque léxico simples, baseado em expressões regulares. Não substitui um
  * parser, mas é rápido e suficiente para leitura de código em aula.
  */
-class KotlinSyntaxHighlighter(private val palette: SyntaxPalette = SyntaxPalette.Light) {
+class KotlinSyntaxHighlighter(private val palette: AcademicCodeColors = AcademicCodeColors.Light) {
 
     private enum class Kind { COMMENT, STRING, ANNOTATION, KEYWORD, NUMBER, FUNCTION }
 

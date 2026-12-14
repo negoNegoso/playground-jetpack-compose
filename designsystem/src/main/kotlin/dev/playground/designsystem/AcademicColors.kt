@@ -70,4 +70,9 @@ data class AcademicExtraColors(
     val successContainer: Color = Color(0xFFDDF3E2),
     val warning: Color = Color(0xFF8A5A00),
     val warningContainer: Color = Color(0xFFFFEFC7),
+    /** Pílula de ação e destaque (tom Brand), diferente do fundo de erro. */
+    val brandTint: Color = Color(0xFFF9E3E3),
+    /** Botões desabilitados. */
+    val disabledContainer: Color = Color(0xFFE4E2E2),
+    val disabledContent: Color = Color(0xFF8A8A8A),
 )

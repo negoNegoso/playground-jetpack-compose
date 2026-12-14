@@ -34,6 +34,8 @@ fun PrimaryButton(
         colors = ButtonDefaults.buttonColors(
             containerColor = AcademicTheme.colors.brand,
             contentColor = MaterialTheme.colorScheme.onPrimary,
+            disabledContainerColor = AcademicTheme.colors.disabledContainer,
+            disabledContentColor = AcademicTheme.colors.disabledContent,
         ),
         modifier = modifier.heightIn(min = size.minHeight()),
         content = content,
@@ -57,7 +59,8 @@ fun SecondaryButton(
         colors = ButtonDefaults.buttonColors(
             containerColor = AcademicTheme.colors.inputBackground,
             contentColor = AcademicTheme.colors.text,
-            disabledContainerColor = AcademicTheme.colors.inputBackground,
+            disabledContainerColor = AcademicTheme.colors.disabledContainer,
+            disabledContentColor = AcademicTheme.colors.disabledContent,
         ),
         modifier = modifier.heightIn(min = size.minHeight()),
         content = content,

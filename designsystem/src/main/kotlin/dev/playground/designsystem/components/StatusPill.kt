@@ -27,7 +27,7 @@ private fun PillTone.colors(): Pair<Color, Color> {
     val scheme = MaterialTheme.colorScheme
     val extra = AcademicTheme.colors
     return when (this) {
-        PillTone.Brand -> scheme.primaryFixed to scheme.onPrimaryFixedVariant
+        PillTone.Brand -> extra.brandTint to scheme.primary
         PillTone.Error -> scheme.errorContainer to scheme.onErrorContainer
         PillTone.Warning -> extra.warningContainer to extra.warning
         PillTone.Success -> extra.successContainer to extra.success
