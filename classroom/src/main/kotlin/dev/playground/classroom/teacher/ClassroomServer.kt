@@ -253,7 +253,7 @@ class ClassroomServer(
                 // Prova já encerrada: quem caiu no meio manda a cópia da pasta, marcada como atrasada.
                 else current.enqueue(encode(TeacherMessage.ExamEnded(run.id, System.currentTimeMillis())))
             }
-            registry.connected(sessionId, hello.machine, channel.remoteAddress, hello.status, hello.handRaised)
+            registry.connected(sessionId, hello.machine, channel.remoteAddress, hello.status, hello.handRaised, hello.semesterId)
             val keepAliveLine = encode(TeacherMessage.KeepAlive)
             keepAlive = scope.launch {
                 while (isActive) {

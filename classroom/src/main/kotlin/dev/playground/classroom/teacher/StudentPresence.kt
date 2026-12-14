@@ -14,6 +14,8 @@ data class StudentPresence(
     val disconnectedAtMillis: Long? = null,
     /** Quando o aluno levantou a mão; null se está abaixada. */
     val handRaisedAtMillis: Long? = null,
+    /** Semestre escolhido ao conectar; null se o aluno tocou em "Agora não". */
+    val semesterId: String? = null,
 ) {
     val isHandRaised: Boolean get() = handRaisedAtMillis != null && isOnline
 

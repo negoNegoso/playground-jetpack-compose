@@ -44,6 +44,8 @@ sealed interface StudentMessage {
         val machine: MachineInfo,
         val status: StudentStatus,
         val handRaised: Boolean = false,
+        /** Semestre que o aluno escolheu ao conectar (etapa 4b). Nulo: "Agora não" ou versão sem semestre. */
+        val semesterId: String? = null,
     ) : StudentMessage
 
     @Serializable

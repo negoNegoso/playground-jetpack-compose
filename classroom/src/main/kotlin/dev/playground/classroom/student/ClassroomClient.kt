@@ -64,6 +64,8 @@ class ClassroomClient(
     /** Onde guardar entregas sem comprovante. Nulo: sem guarda em disco. */
     pendingDir: java.nio.file.Path? = null,
     private val clock: () -> Long = System::currentTimeMillis,
+    /** Semestre escolhido pelo aluno ao conectar (etapa 4b). Nulo: "Agora não". */
+    private val semesterId: String? = null,
 ) {
     /** Handler que engole exceções: o escopo do app vem da tela, que fecharia a janela com elas. */
     private val scope = CoroutineScope(
@@ -251,7 +253,7 @@ class ClassroomClient(
     private suspend fun runSession(channel: JsonLineChannel, teacher: TeacherEndpoint) = coroutineScope {
         channel.send(
             StudentMessage.serializer(),
-            StudentMessage.Hello(ClassroomProtocol.VERSION, machine(), status.value, _handRaised.value),
+            StudentMessage.Hello(ClassroomProtocol.VERSION, machine(), status.value, _handRaised.value, semesterId),
         )
         when (val reply = channel.receive(TeacherMessage.serializer())) {
             is TeacherMessage.Welcome -> {
