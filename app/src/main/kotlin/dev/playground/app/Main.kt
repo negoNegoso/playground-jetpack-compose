@@ -21,7 +21,7 @@ import dev.playground.app.presentation.ViewModelActions
 import dev.playground.app.preview.ClassLoaderPreviewLoader
 import dev.playground.app.ui.PlaygroundScreen
 import dev.playground.app.ui.components.GraphicsLayerPreviewCapture
-import dev.playground.app.ui.components.classroom.AnnouncementBanner
+import dev.playground.designsystem.components.AnnouncementBanner
 import dev.playground.app.ui.components.classroom.ClassroomActions
 import dev.playground.app.ui.components.classroom.ClassroomStatus
 import dev.playground.app.ui.components.classroom.ExamBand

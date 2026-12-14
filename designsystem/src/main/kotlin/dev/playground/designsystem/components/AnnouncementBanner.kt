@@ -1,4 +1,4 @@
-package dev.playground.app.ui.components.classroom
+package dev.playground.designsystem.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -12,8 +12,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import dev.playground.designsystem.AcademicTheme
-import dev.playground.designsystem.components.ButtonSize
-import dev.playground.designsystem.components.SecondaryButton
 
 /** Aviso do professor em destaque, acima do editor, até o aluno fechar. */
 @Composable
