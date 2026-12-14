@@ -1,4 +1,4 @@
-package dev.playground.teacher.ui.components
+package dev.playground.designsystem.components
 
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
