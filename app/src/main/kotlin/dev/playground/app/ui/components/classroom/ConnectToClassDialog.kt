@@ -13,7 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.input.TextFieldValue
-import dev.playground.app.ui.components.onEnter
+import dev.playground.designsystem.components.onEnter
 import dev.playground.classroom.discovery.TeacherEndpoint
 import dev.playground.designsystem.AcademicTheme
 import dev.playground.designsystem.components.SecondaryButton

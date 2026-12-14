@@ -1,4 +1,4 @@
-package dev.playground.app.ui.components
+package dev.playground.designsystem.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -30,9 +30,6 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindow
 import androidx.compose.ui.window.rememberDialogState
-import dev.playground.designsystem.components.DialogButtons
-import dev.playground.designsystem.components.FilledField
-import dev.playground.designsystem.components.PlaygroundDialog
 import dev.playground.designsystem.AcademicTheme
 
 
