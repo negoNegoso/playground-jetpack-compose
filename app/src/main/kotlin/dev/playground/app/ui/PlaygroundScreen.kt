@@ -27,7 +27,7 @@ import dev.playground.app.examples.Example
 import dev.playground.app.export.ExportTarget
 import dev.playground.app.presentation.DiagnosticItem
 import dev.playground.app.presentation.PlaygroundUiState
-import dev.playground.app.ui.components.CodeEditor
+import dev.playground.designsystem.components.CodeEditor
 import dev.playground.app.ui.components.DiagnosticsPanel
 import dev.playground.app.ui.components.EditorTabsBar
 import dev.playground.app.ui.components.FileTreeActions

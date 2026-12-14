@@ -1,5 +1,6 @@
 package dev.playground.app.presentation
 
+import dev.playground.designsystem.components.EditorNavigation
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import dev.playground.app.editor.EditorTabs

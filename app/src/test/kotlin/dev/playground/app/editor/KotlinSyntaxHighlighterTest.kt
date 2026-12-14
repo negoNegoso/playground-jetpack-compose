@@ -1,5 +1,6 @@
 package dev.playground.app.editor
 
+import dev.playground.designsystem.components.KotlinSyntaxHighlighter
 import dev.playground.designsystem.AcademicCodeColors
 
 import kotlin.test.Test
