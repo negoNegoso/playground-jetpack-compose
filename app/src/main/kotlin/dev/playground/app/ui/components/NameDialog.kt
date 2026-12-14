@@ -30,49 +30,12 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindow
 import androidx.compose.ui.window.rememberDialogState
-import dev.playground.designsystem.components.PrimaryButton
-import dev.playground.designsystem.components.SecondaryButton
+import dev.playground.designsystem.components.DialogButtons
+import dev.playground.designsystem.components.FilledField
+import dev.playground.designsystem.components.PlaygroundDialog
 import dev.playground.designsystem.AcademicTheme
 
-/**
- * Janela de diálogo nativa. Usamos janelas reais (e não diálogos desenhados na
- * tela) porque o preview é um painel Swing que ficaria por cima deles.
- */
-@Composable
-internal fun PlaygroundDialog(
-    title: String,
-    onDismiss: () -> Unit,
-    height: Int = 200,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    DialogWindow(
-        onCloseRequest = onDismiss,
-        title = title,
-        resizable = false,
-        state = rememberDialogState(size = DpSize(440.dp, height.dp)),
-    ) {
-        // Janela nova = composição nova: o tema precisa ser aplicado de novo.
-        AcademicTheme {
-            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surfaceContainerLowest) {
-                Column(
-                    Modifier.padding(AcademicTheme.spacing.stackLg),
-                    verticalArrangement = Arrangement.spacedBy(AcademicTheme.spacing.stackSm),
-                ) {
-                    Text(title, style = MaterialTheme.typography.headlineSmall, color = AcademicTheme.colors.text)
-                    content()
-                }
-            }
-        }
-    }
-}
 
-@Composable
-internal fun DialogButtons(confirmLabel: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(AcademicTheme.spacing.stackSm, Alignment.End)) {
-        SecondaryButton(onClick = onDismiss) { Text("Cancelar", style = MaterialTheme.typography.labelLarge) }
-        PrimaryButton(onClick = onConfirm) { Text(confirmLabel, style = MaterialTheme.typography.labelLarge) }
-    }
-}
 
 /**
  * Pede um nome (novo arquivo, nova pasta, renomear). [onConfirm] devolve uma
@@ -120,31 +83,3 @@ fun ConfirmDialog(
 }
 
 /** Campo do guia: fundo cinza claro, sem borda, cantos de 12 dp. */
-@Composable
-internal fun FilledField(
-    value: TextFieldValue,
-    onValueChange: (TextFieldValue) -> Unit,
-    error: String?,
-    modifier: Modifier = Modifier,
-) {
-    val extra = AcademicTheme.colors
-    TextField(
-        value = value,
-        onValueChange = onValueChange,
-        singleLine = true,
-        isError = error != null,
-        supportingText = { Text(error.orEmpty()) },
-        textStyle = MaterialTheme.typography.bodyLarge,
-        shape = MaterialTheme.shapes.medium,
-        colors = TextFieldDefaults.colors(
-            focusedContainerColor = extra.inputBackground,
-            unfocusedContainerColor = extra.inputBackground,
-            errorContainerColor = extra.inputBackground,
-            focusedIndicatorColor = Color.Transparent,
-            unfocusedIndicatorColor = Color.Transparent,
-            errorIndicatorColor = Color.Transparent,
-            cursorColor = extra.brand,
-        ),
-        modifier = modifier,
-    )
-}
