@@ -29,7 +29,7 @@ import dev.playground.teacher.presentation.TeacherUiState
 import dev.playground.teacher.ui.components.AnnouncementDialog
 import dev.playground.teacher.ui.components.ExamBar
 import dev.playground.teacher.ui.components.ConnectionPanel
-import dev.playground.teacher.ui.components.OfflineBanner
+import dev.playground.designsystem.components.OfflineBanner
 import dev.playground.teacher.ui.components.StudentCardActions
 import dev.playground.teacher.ui.components.StudentGrid
 import dev.playground.teacher.ui.components.TeacherTopBar
