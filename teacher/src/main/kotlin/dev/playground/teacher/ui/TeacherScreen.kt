@@ -1,5 +1,7 @@
 package dev.playground.teacher.ui
 
+import dev.playground.designsystem.components.StudentCardUiState
+import dev.playground.designsystem.components.StudentCardActions
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,14 +25,12 @@ import dev.playground.designsystem.components.PanelCard
 import dev.playground.designsystem.components.PanelHeader
 import dev.playground.designsystem.components.PrimaryButton
 import dev.playground.designsystem.components.SecondaryButton
-import dev.playground.teacher.presentation.StudentCardUiState
 import dev.playground.teacher.presentation.ExamBarUiState
 import dev.playground.teacher.presentation.TeacherUiState
 import dev.playground.teacher.ui.components.AnnouncementDialog
 import dev.playground.teacher.ui.components.ExamBar
 import dev.playground.teacher.ui.components.ConnectionPanel
 import dev.playground.designsystem.components.OfflineBanner
-import dev.playground.teacher.ui.components.StudentCardActions
 import dev.playground.teacher.ui.components.StudentGrid
 import dev.playground.teacher.ui.components.TeacherTopBar
 

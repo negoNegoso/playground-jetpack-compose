@@ -1,5 +1,6 @@
 package dev.playground.teacher.presentation
 
+import dev.playground.designsystem.components.StudentCardUiState
 import dev.playground.classroom.protocol.CompileStatus
 import androidx.compose.ui.graphics.ImageBitmap
 import dev.playground.classroom.teacher.LiveWork
