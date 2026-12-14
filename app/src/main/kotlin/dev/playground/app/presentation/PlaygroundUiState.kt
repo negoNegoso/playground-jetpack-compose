@@ -1,5 +1,7 @@
 package dev.playground.app.presentation
 
+import dev.playground.designsystem.components.EditorNavigation
+
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.text.input.TextFieldValue
@@ -33,10 +35,6 @@ data class CompilationUiState(
 /** Diagnóstico + caminho no workspace, para o clique levar ao arquivo certo. */
 @Immutable
 data class DiagnosticItem(val diagnostic: Diagnostic, val workspacePath: String?)
-
-/** Pedido para o editor rolar e posicionar o cursor. [id] distingue pedidos repetidos. */
-@Immutable
-data class EditorNavigation(val path: String, val line: Int, val id: Long)
 
 sealed interface PreviewState {
     data object Idle : PreviewState

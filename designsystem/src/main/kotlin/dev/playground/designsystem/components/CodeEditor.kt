@@ -1,4 +1,4 @@
-package dev.playground.app.ui.components
+package dev.playground.designsystem.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Row
@@ -38,8 +38,6 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.playground.app.editor.KotlinSyntaxHighlighter
-import dev.playground.app.presentation.EditorNavigation
 import dev.playground.designsystem.AcademicTheme
 
 private const val INDENT = "    "

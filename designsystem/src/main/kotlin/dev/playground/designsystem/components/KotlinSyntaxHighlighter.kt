@@ -1,4 +1,4 @@
-package dev.playground.app.editor
+package dev.playground.designsystem.components
 
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
