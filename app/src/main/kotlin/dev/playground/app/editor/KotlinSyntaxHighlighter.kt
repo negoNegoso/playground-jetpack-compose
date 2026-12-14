@@ -11,6 +11,10 @@ import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
 import dev.playground.designsystem.AcademicCodeColors
 
+/**
+ * Destaque léxico simples, baseado em expressões regulares. Não substitui um
+ * parser, mas é rápido e suficiente para leitura de código em aula.
+ */
 class KotlinSyntaxHighlighter(private val palette: AcademicCodeColors = AcademicCodeColors.Light) {
 
     private enum class Kind { COMMENT, STRING, ANNOTATION, KEYWORD, NUMBER, FUNCTION }
