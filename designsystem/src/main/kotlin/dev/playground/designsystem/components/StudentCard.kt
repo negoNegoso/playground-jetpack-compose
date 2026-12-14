@@ -1,4 +1,4 @@
-package dev.playground.teacher.ui.components
+package dev.playground.designsystem.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -23,12 +23,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.playground.designsystem.AcademicTheme
-import dev.playground.designsystem.components.ButtonSize
-import dev.playground.designsystem.components.PillTone
-import dev.playground.designsystem.components.PrimaryButton
-import dev.playground.designsystem.components.SecondaryButton
-import dev.playground.designsystem.components.StatusPill
-import dev.playground.teacher.presentation.StudentCardUiState
 
 /** Ações de um card (padrão: só repassa para a tela). */
 interface StudentCardActions {

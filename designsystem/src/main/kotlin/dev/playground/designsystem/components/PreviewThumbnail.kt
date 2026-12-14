@@ -1,4 +1,4 @@
-package dev.playground.teacher.ui.components
+package dev.playground.designsystem.components
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
