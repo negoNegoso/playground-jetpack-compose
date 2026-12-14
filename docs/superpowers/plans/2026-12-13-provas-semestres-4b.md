@@ -14,3 +14,11 @@
 6. **Telas e acessibilidade:** telas novas com testes em janela grande e pequena (critério 8).
 
 **Decisões do Yuri:** os casos marcados como "(proposta)" nas regras foram aprovados junto com o documento.
+
+## Regra nova (Yuri, 14/12): responsividade
+
+Todos os componentes e telas precisam ser responsivos. Em cada tela nova da 4b:
+
+- Usar breakpoints compartilhados do `designsystem` (ainda não existem: criar `AcademicBreakpoints` junto da primeira tela que precisar, e usar o mesmo nas seguintes).
+- Testar em janela grande e em janela pequena (critério 8 das regras).
+- Telas das fatias 4 e 6 seguem o canvas "Playground: fluxos e telas" (ver a thread "Centralizar design do playground").
