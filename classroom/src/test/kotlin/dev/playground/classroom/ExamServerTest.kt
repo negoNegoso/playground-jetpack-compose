@@ -104,6 +104,32 @@ class ExamServerTest {
         socket.close()
     }
 
+    @Test
+    fun duasProvasParaSemestresDiferentesChegamSoASuaPorAluno() = runBlocking {
+        val (socket, channel) = connect("PC")
+        channel.send(StudentMessage.serializer(), StudentMessage.Hello(
+            ClassroomProtocol.VERSION, MachineInfo("PC-01", "aluno", "Linux"), StudentStatus(), semesterId = "s1",
+        ))
+        channel.awaitMessage<TeacherMessage.Welcome>()
+
+        assertTrue(server.startExam("Prova A", mapOf("Main.kt" to "a"), 10, dev.playground.classroom.teacher.ExamTarget.Semester("s1")))
+        assertTrue(server.startExam("Prova B", mapOf("Main.kt" to "b"), 10, dev.playground.classroom.teacher.ExamTarget.Semester("s3")))
+        assertEquals("Prova A", channel.awaitMessage<TeacherMessage.ExamStarted>().exam.title)
+
+        // Marca de controle: tudo que chegou antes dela é o que o aluno recebeu.
+        server.sendAnnouncement("controle", to = "PC-01")
+        val seen = mutableListOf<String>()
+        while (true) {
+            when (val m = channel.receive(TeacherMessage.serializer()) ?: error("conexão fechada")) {
+                is TeacherMessage.ExamStarted -> seen += m.exam.title
+                is TeacherMessage.AnnouncementSent -> break
+                else -> Unit
+            }
+        }
+        assertTrue(seen.isEmpty(), "aluno do semestre s1 recebeu outra prova: $seen")
+        socket.close()
+    }
+
     private fun hello(name: String) = StudentMessage.Hello(
         ClassroomProtocol.VERSION, MachineInfo(name, "aluno", "Linux"), StudentStatus(),
     )
