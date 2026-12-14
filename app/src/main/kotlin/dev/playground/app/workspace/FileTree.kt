@@ -1,13 +1,7 @@
 package dev.playground.app.workspace
 
-/** Linha da árvore de arquivos já "achatada" para exibir numa lista. */
-data class TreeRow(
-    val path: String,
-    val name: String,
-    val depth: Int,
-    val isFolder: Boolean,
-    val isExpanded: Boolean = false,
-)
+import dev.playground.designsystem.components.TreeRow
+
 
 object FileTree {
 

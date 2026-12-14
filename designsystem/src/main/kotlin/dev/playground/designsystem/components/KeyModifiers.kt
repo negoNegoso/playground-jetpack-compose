@@ -1,4 +1,4 @@
-package dev.playground.app.ui.components
+package dev.playground.designsystem.components
 
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key

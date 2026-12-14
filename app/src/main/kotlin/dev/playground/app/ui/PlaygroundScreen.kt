@@ -30,8 +30,8 @@ import dev.playground.app.presentation.PlaygroundUiState
 import dev.playground.designsystem.components.CodeEditor
 import dev.playground.app.ui.components.DiagnosticsPanel
 import dev.playground.app.ui.components.EditorTabsBar
-import dev.playground.app.ui.components.FileTreeActions
-import dev.playground.app.ui.components.FileTreePanel
+import dev.playground.designsystem.components.FileTreeActions
+import dev.playground.designsystem.components.FileTreePanel
 import dev.playground.app.ui.components.GraphicsLayerPreviewCapture
 import dev.playground.app.ui.components.PreviewPane
 import dev.playground.app.ui.components.StatusBar
