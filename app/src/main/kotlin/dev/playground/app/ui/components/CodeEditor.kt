@@ -59,8 +59,8 @@ fun CodeEditor(
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     val textStyle = TextStyle(
         fontFamily = FontFamily.Monospace,
-        fontSize = 14.sp,
-        lineHeight = 20.sp,
+        fontSize = dev.playground.designsystem.AcademicCodeText.fontSize,
+        lineHeight = dev.playground.designsystem.AcademicCodeText.lineHeight,
         color = AcademicTheme.colors.text,
     )
 

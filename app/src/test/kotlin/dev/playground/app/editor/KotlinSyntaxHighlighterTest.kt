@@ -1,11 +1,13 @@
 package dev.playground.app.editor
 
+import dev.playground.designsystem.AcademicCodeColors
+
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class KotlinSyntaxHighlighterTest {
 
-    private val palette = SyntaxPalette.Light
+    private val palette = AcademicCodeColors.Light
     private val highlighter = KotlinSyntaxHighlighter(palette)
 
     private fun colorAt(text: String, token: String) =
