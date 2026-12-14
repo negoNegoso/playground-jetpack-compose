@@ -19,6 +19,10 @@ interface TeacherActions {
     fun onExtendExam()
     fun onEndExam()
 
+    /** Provas cadastradas: aplicar (começa uma prova nova) e duplicar. */
+    fun onApplyExamTemplate(id: String)
+    fun onDuplicateExamTemplate(id: String)
+
     /** Abre a tela do aluno (código ao vivo) e volta para a grade. */
     fun onOpenStudent(studentId: String)
     fun onCloseStudent()

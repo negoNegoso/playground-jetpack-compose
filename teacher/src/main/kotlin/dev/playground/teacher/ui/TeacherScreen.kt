@@ -26,6 +26,8 @@ import dev.playground.designsystem.components.PanelHeader
 import dev.playground.designsystem.components.PrimaryButton
 import dev.playground.designsystem.components.SecondaryButton
 import dev.playground.teacher.presentation.ExamBarUiState
+import dev.playground.teacher.presentation.ExamTemplateRow
+import dev.playground.teacher.ui.components.ExamTemplatesPanel
 import dev.playground.teacher.presentation.TeacherUiState
 import dev.playground.teacher.ui.components.AnnouncementDialog
 import dev.playground.teacher.ui.components.ExamBar
@@ -39,7 +41,12 @@ private data class AnnouncementTarget(val studentId: String?, val label: String)
 
 /** Tela do professor: só desenha [state] e repassa eventos para [actions]. */
 @Composable
-fun TeacherScreen(state: TeacherUiState, exam: ExamBarUiState?, actions: TeacherActions) {
+fun TeacherScreen(
+    state: TeacherUiState,
+    exam: ExamBarUiState?,
+    examTemplates: List<ExamTemplateRow> = emptyList(),
+    actions: TeacherActions,
+) {
     val spacing = AcademicTheme.spacing
     var announcementTarget by remember { mutableStateOf<AnnouncementTarget?>(null) }
 
@@ -97,6 +104,14 @@ fun TeacherScreen(state: TeacherUiState, exam: ExamBarUiState?, actions: Teacher
                             modifier = Modifier.padding(top = spacing.stackMd),
                         )
                     }
+                    ExamTemplatesPanel(
+                        rows = examTemplates,
+                        onApply = actions::onApplyExamTemplate,
+                        onEdit = {},
+                        onDuplicate = actions::onDuplicateExamTemplate,
+                        onNew = {},
+                        modifier = Modifier.padding(horizontal = spacing.stackMd, vertical = spacing.stackMd),
+                    )
                     if (state.offlineCount > 0) OfflineBanner(state.offlineCount, Modifier.padding(spacing.stackMd))
                     StudentGrid(
                         students = state.students,

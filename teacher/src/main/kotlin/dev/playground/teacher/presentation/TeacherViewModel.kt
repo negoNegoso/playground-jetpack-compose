@@ -25,6 +25,10 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import dev.playground.teacher.presentation.ExamBarMapper
+import dev.playground.classroom.teacher.ExamTemplateStore
+import dev.playground.teacher.presentation.ExamTemplateRow
+import dev.playground.teacher.presentation.ExamTemplateRowMapper
+import kotlinx.coroutines.flow.asStateFlow
 import dev.playground.teacher.presentation.ExamBarUiState
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.filterNotNull
@@ -43,11 +47,17 @@ class TeacherViewModel(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     /** Onde montar os cards (decodifica as fotos dos alunos): fora da thread da tela. */
     computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    /** Provas cadastradas (etapa 4b). Nulo: sem cadastro (testes e instalações antigas). */
+    private val templates: ExamTemplateStore? = null,
 ) {
     private val selectedStudent = MutableStateFlow<String?>(null)
     private val imageCache = PreviewImageCache()
     private val serverState = MutableStateFlow<ServerUiState>(ServerUiState.Starting)
     private val notice = MutableStateFlow<String?>(null)
+    private val templateRows = MutableStateFlow<List<ExamTemplateRow>>(emptyList())
+
+    /** Provas cadastradas, na ordem do cadastro, para a tela "Provas cadastradas". */
+    val examTemplates: StateFlow<List<ExamTemplateRow>> = templateRows.asStateFlow()
     private var noticeJob: Job? = null
     private var sendJob: Job? = null
 
@@ -123,6 +133,39 @@ class TeacherViewModel(
     /** Problema ao gravar uma entrega aparece como aviso, para o professor ver. */
     init {
         scope.launch { server.deliveryFailure.filterNotNull().collect { showNotice(it) } }
+        reloadExamTemplates()
+    }
+
+    /** Relê o cadastro de provas do disco (fora da thread da tela). */
+    fun reloadExamTemplates() {
+        scope.launch {
+            templateRows.value = withContext(ioDispatcher) {
+                templates?.all().orEmpty().map(ExamTemplateRowMapper::map)
+            }
+        }
+    }
+
+    /** Aplica uma prova cadastrada: inicia uma prova nova com o enunciado e o horário dela (regra P2). */
+    fun applyExamTemplate(id: String) {
+        scope.launch {
+            val template = withContext(ioDispatcher) { templates?.all()?.firstOrNull { it.id == id } }
+            if (template == null) {
+                showNotice("Prova cadastrada não encontrada.")
+                return@launch
+            }
+            val started = server.startExam(template.title, template.files, template.durationMinutes)
+            showNotice(
+                if (started) "Prova \"${template.title}\" começou." else "Não foi possível começar a prova agora.",
+            )
+        }
+    }
+
+    /** Duplica uma prova cadastrada (regra P2) e atualiza a lista. */
+    fun duplicateExamTemplate(id: String) {
+        scope.launch {
+            withContext(ioDispatcher) { templates?.duplicate(id) }
+            reloadExamTemplates()
+        }
     }
 
     /** Inicia a prova com a pasta [path] como enunciado. [durationMinutes] nulo: sem horário. */

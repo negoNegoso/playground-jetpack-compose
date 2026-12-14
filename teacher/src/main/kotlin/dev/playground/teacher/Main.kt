@@ -12,6 +12,7 @@ import androidx.compose.ui.window.rememberWindowState
 import dev.playground.classroom.machine.MachineInfoProvider
 import dev.playground.classroom.teacher.ClassroomServer
 import dev.playground.classroom.teacher.ExamDeliveryStore
+import dev.playground.classroom.teacher.ExamTemplateStore
 import dev.playground.designsystem.AcademicTheme
 import dev.playground.teacher.network.LocalAddresses
 import dev.playground.teacher.presentation.TeacherViewModel
@@ -41,6 +42,7 @@ fun main() = application {
             val teacherName = MachineInfoProvider.current().let { "${it.userName} (${it.hostName})" }
             val server = ClassroomServer(teacherName, scope, deliveries = ExamDeliveryStore(dataDir.resolve("entregas-provas")))
             TeacherViewModel(
+                templates = ExamTemplateStore(dataDir.resolve("provas-cadastradas.json")),
                 server = server,
                 scope = scope,
                 addresses = LocalAddresses::current,
@@ -53,6 +55,7 @@ fun main() = application {
         DisposableEffect(viewModel) { onDispose { viewModel.stop() } }
         val state by viewModel.state.collectAsState()
         val exam by viewModel.exam.collectAsState()
+        val examTemplates by viewModel.examTemplates.collectAsState()
 
         val assignmentPicker = remember { SwingAssignmentPicker(window) }
         val actions = remember(viewModel) {
@@ -78,13 +81,15 @@ fun main() = application {
                 }
                 override fun onExtendExam() = viewModel.extendExam(EXTENSION_MINUTES)
                 override fun onEndExam() = viewModel.endExam()
+                override fun onApplyExamTemplate(id: String) = viewModel.applyExamTemplate(id)
+                override fun onDuplicateExamTemplate(id: String) = viewModel.duplicateExamTemplate(id)
                 override fun onOpenStudent(studentId: String) = viewModel.openStudent(studentId)
                 override fun onCloseStudent() = viewModel.closeStudent()
             }
         }
 
         AcademicTheme {
-            TeacherScreen(state = state, exam = exam, actions = actions)
+            TeacherScreen(state = state, exam = exam, examTemplates = examTemplates, actions = actions)
         }
     }
 }
