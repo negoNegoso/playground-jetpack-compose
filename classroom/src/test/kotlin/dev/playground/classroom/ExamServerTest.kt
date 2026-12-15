@@ -130,6 +130,28 @@ class ExamServerTest {
         socket.close()
     }
 
+    @Test
+    fun alunoQueEscolheOSemestreDepoisDeConectarEntraNaProvaDele() = runBlocking {
+        val (socket, channel) = connect("PC")
+        channel.send(StudentMessage.serializer(), hello("PC-02"))
+        channel.awaitMessage<TeacherMessage.Welcome>()
+
+        assertTrue(server.startExam("Prova S2", mapOf("Main.kt" to "s2"), 10, dev.playground.classroom.teacher.ExamTarget.Semester("s2")))
+        // Sem semestre escolhido, a prova do semestre não chega a ele.
+        server.sendAnnouncement("antes", to = "PC-02")
+        loop@ while (true) {
+            when (channel.receive(TeacherMessage.serializer()) ?: error("conexão fechada")) {
+                is TeacherMessage.AnnouncementSent -> break@loop
+                is TeacherMessage.ExamStarted -> error("prova chegou antes da escolha")
+                else -> Unit
+            }
+        }
+
+        channel.send(StudentMessage.serializer(), StudentMessage.SemesterChosen("s2"))
+        assertEquals("Prova S2", channel.awaitMessage<TeacherMessage.ExamStarted>().exam.title)
+        socket.close()
+    }
+
     private fun hello(name: String) = StudentMessage.Hello(
         ClassroomProtocol.VERSION, MachineInfo(name, "aluno", "Linux"), StudentStatus(),
     )
