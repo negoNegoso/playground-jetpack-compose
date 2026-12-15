@@ -1,0 +1,141 @@
+# Arquitetura
+
+Visão de alto nível do Compose Playground: módulos, dependências e os fluxos
+principais. Para detalhes de cada etapa, veja os desenhos em
+[`superpowers/specs`](superpowers/specs) e os planos em
+[`superpowers/plans`](superpowers/plans).
+
+## Módulos
+
+```mermaid
+graph TD
+    app["app<br/>(playground do aluno)"] --> engine
+    app --> designsystem
+    app --> classroom
+    app --> updater
+    teacher["teacher<br/>(Playground Professor)"] --> designsystem
+    teacher --> classroom
+    teacher --> updater
+```
+
+| Módulo | Tipo | Responsabilidade | Depende de |
+|---|---|---|---|
+| `engine` | biblioteca JVM, sem UI | Compila código Kotlin + Compose em memória. | compilador Kotlin embutido |
+| `designsystem` | biblioteca Compose | Tokens (cores, tipografia, espaçamento, formas, breakpoints) e componentes reutilizáveis dos dois apps. Espelha o catálogo do canvas de design. | Compose Desktop, Material 3 |
+| `classroom` | biblioteca JVM, sem UI | Rede local professor/aluno: protocolo JSON por linha, descoberta UDP, servidor do professor, cliente do aluno, regras de prova. | coroutines, serialization |
+| `updater` | biblioteca JVM, sem UI | Atualização automática: versão, manifesto `atualizacao.json`, download conferido por SHA-256 e instalador por sistema. | coroutines, serialization |
+| `app` | aplicativo | Playground do aluno: editor, preview, modo prova, exportação, ligação com a aula. | todos acima |
+| `teacher` | aplicativo | Playground Professor: grade da turma, enunciados, avisos, provas, distribuição de atualizações. | `designsystem`, `classroom`, `updater` |
+
+Regras de dependência:
+
+- Os módulos sem UI (`engine`, `classroom`, `updater`) não importam Compose de
+  interface. Isso mantém o núcleo testável sem janela.
+- `app` e `teacher` não dependem um do outro. O que é comum vai para
+  `designsystem` (visual) ou `classroom` (rede e regras).
+- Telas só compõem componentes do `designsystem`; cor, fonte e espaçamento
+  soltos nas telas são tratados como dívida (veja a
+  [auditoria](qualidade/2026-12-15-auditoria.md)).
+
+## Camadas dentro dos apps
+
+Os dois apps seguem o mesmo desenho, próximo de MVVM com fluxo de dados em
+uma direção:
+
+```
+ui (Composables sem estado)  ->  ações  ->  ViewModel / Controller
+         ^                                        |
+         +---------- UiState (StateFlow) <--------+
+```
+
+- **`ui`**: telas e componentes que recebem estado e devolvem eventos
+  (*state hoisting*). Não guardam regra de negócio.
+- **`presentation`**: `PlaygroundViewModel` e `TeacherViewModel` expõem um
+  `StateFlow` de estado imutável e recebem ações (`ViewModelActions`,
+  `TeacherActions`). Mapeadores puros (`*Mapper`) convertem modelo em estado
+  de tela e são testados sem UI.
+- **Domínio e infraestrutura**: `workspace` (arquivos por trás de
+  `WorkspaceRepository`, com implementação em disco e em memória),
+  `exam` (política do modo prova atrás de `ExamModeController`),
+  `classroom` (controlador da aula), `export`, `update`.
+
+Padrões usados com frequência:
+
+| Padrão | Onde | Por quê |
+|---|---|---|
+| Repository | `WorkspaceRepository` | Trocar disco por memória nos testes. |
+| Decorator | `GuardedClipboard` | Interceptar copiar/colar do editor sem mudar o campo de texto. |
+| Strategy | `ExamModeController`, `Installer` (MSI, DMG) | Trocar a política ou o sistema sem mexer no resto. |
+| Facade | `ClassroomServer` sobre os registros (`PresenceRegistry`, `LiveWorkRegistry`, `ExamRegistry`) | Um ponto de entrada para a rede, registros testáveis isolados. |
+| Mapper puro | `StudentCardMapper`, `LiveCodeMapper`, `ExamBandUiState` | Regra de exibição testável sem Compose. |
+| Pipeline | `PreviewPipeline` | Debounce, compilação e carga do preview em etapas. |
+
+## Fluxo: do código ao preview
+
+1. O aluno digita no editor; `PlaygroundViewModel` atualiza o
+   `WorkspaceStore`.
+2. Após uma pausa, `PreviewPipeline` junta todos os `.kt` do projeto aberto e
+   chama `SourceCompiler` (`engine`).
+3. `EmbeddedKotlinCompiler` compila em memória com o plugin do Compose e o
+   classpath do próprio app (`ClasspathProvider`), então Compose, Material 3 e
+   Navigation ficam disponíveis offline.
+4. `PreviewLoader` carrega as classes num `ClassLoader` isolado que
+   compartilha o runtime Compose do app e procura `@Composable fun App()`.
+5. `IsolatedPreviewHost` renderiza num `ComposePanel` próprio. Exceção do
+   código do aluno derruba só o preview; o erro vai para o painel de
+   diagnósticos.
+
+## Fluxo: modo prova (sempre ligado)
+
+- `GuardedClipboard` envolve a área de transferência do editor e registra o
+  que foi copiado dentro do app.
+- `PasteGuard` só deixa colar conteúdo que saiu do próprio playground.
+- A política fica em `ExamModeController` (hoje `AlwaysOnExamMode`). Não há
+  botão nem senha para desligar: é regra fixa de produto.
+
+## Fluxo: aula em rede local
+
+```mermaid
+sequenceDiagram
+    participant A as Aluno (app)
+    participant P as Professor (teacher)
+    A->>P: DiscoveryRequest (UDP broadcast, porta 47810)
+    P-->>A: DiscoveryResponse (endereço, porta TCP)
+    A->>P: Hello (TCP 47811, versão do protocolo, nome do computador)
+    P-->>A: Welcome ou Rejected (versão antiga + porta de atualização)
+    loop aula
+        A->>P: StatusChanged / CodeChanged / PreviewFrame / HandChanged
+        P-->>A: SettingsChanged / AssignmentSent / AnnouncementSent / Exam*
+        A-->>P: KeepAlive (5 s)
+    end
+```
+
+- Uma mensagem JSON por linha (`JsonLineChannel`), limite de 1 milhão de
+  caracteres por linha.
+- `ClassroomProtocol.VERSION` sobe a cada mudança incompatível; o professor
+  recusa versões antigas e oferece a atualização pela porta HTTP 47812.
+- Só o professor recebe conexões, então os alunos não precisam liberar
+  firewall.
+- **Falha nunca trava o aluno:** qualquer erro de rede ou configuração é
+  absorvido e o playground segue com o modo prova ligado.
+
+## Fluxo: atualização automática
+
+- Cada release publica `atualizacao.json` (versão, SHA-256 e tamanho de cada
+  instalador), gerado por `.github/scripts/manifesto.py`.
+- `UpdateManager` procura a versão nova numa `UpdateSource`, que pode ser a
+  internet (`UpdateSource.internet()`, `releases/latest`) ou a máquina do
+  professor (`UpdateSource.teacher()`, servida por `UpdateFileServer`). As
+  duas falam HTTP do mesmo jeito.
+- O arquivo só é instalado se o hash confere. `Installer` escolhe o caminho
+  por sistema (MSI por usuário no Windows, troca do `.app` no macOS, comando
+  `apt` mostrado no Linux).
+
+## Build e entrega
+
+- Gradle com *version catalog* (`gradle/libs.versions.toml`) e toolchain JDK 21
+  baixada automaticamente.
+- CI (`.github/workflows/ci.yml`) roda os testes em todo PR.
+- `instaladores.yml` gera MSI, DEB e DMG dos dois apps; `gitflow.yml` cria a
+  tag e faz o merge back. O fluxo de branches está em
+  [CONTRIBUTING](../CONTRIBUTING.md).
