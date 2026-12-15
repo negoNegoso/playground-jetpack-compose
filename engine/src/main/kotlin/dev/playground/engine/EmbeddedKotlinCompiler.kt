@@ -1,5 +1,6 @@
 package dev.playground.engine
 
+import dev.playground.engine.dependencies.Library
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -34,15 +35,15 @@ class EmbeddedKotlinCompiler(
     private val mutex = Mutex()
     private var runCounter = 0
 
-    override suspend fun compile(sources: List<SourceFile>): CompilationResult =
+    override suspend fun compile(sources: List<SourceFile>, libraries: Set<Library>): CompilationResult =
         withContext(dispatcher) {
             mutex.withLock {
-                val (result, duration) = measureTimedValue { compileBlocking(sources) }
+                val (result, duration) = measureTimedValue { compileBlocking(sources, libraries) }
                 result(duration.inWholeMilliseconds)
             }
         }
 
-    private fun compileBlocking(sources: List<SourceFile>): (Long) -> CompilationResult {
+    private fun compileBlocking(sources: List<SourceFile>, libraries: Set<Library>): (Long) -> CompilationResult {
         val run = workDir.resolve("run-${runCounter++}")
         val srcDir = run.resolve("src").createDirectories()
         val outDir = run.resolve("classes").createDirectories()
@@ -58,8 +59,8 @@ class EmbeddedKotlinCompiler(
         val arguments = K2JVMCompilerArguments().apply {
             freeArgs = files.map { it.toString() }
             destination = outDir.toString()
-            classpath = classpathProvider.compileClasspath().joinToString(File.pathSeparator)
-            pluginClasspaths = arrayOf(classpathProvider.composeCompilerPlugin().toString())
+            classpath = classpathProvider.compileClasspath(libraries).joinToString(File.pathSeparator)
+            pluginClasspaths = classpathProvider.compilerPlugins().map(Path::toString).toTypedArray()
             jdkHome = System.getProperty("java.home")
             jvmTarget = JVM_TARGET
             moduleName = "playground"

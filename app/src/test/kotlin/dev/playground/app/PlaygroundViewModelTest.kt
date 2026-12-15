@@ -38,7 +38,7 @@ class PlaygroundViewModelTest {
     private val compiled = mutableListOf<Set<String>>()
     private var nextResult: CompilationResult = CompilationResult.Success(Path.of("."), emptyList(), 10)
 
-    private val compiler = SourceCompiler { sources ->
+    private val compiler = SourceCompiler { sources, _ ->
         compiled += sources.map { it.name }.filterNot { it.startsWith("PlaygroundGenerated") }.toSet()
         nextResult
     }

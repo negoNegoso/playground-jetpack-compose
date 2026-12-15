@@ -20,6 +20,9 @@ dependencies {
     implementation(libs.kotlinx.coroutines.swing)
     // Bibliotecas disponíveis para o código do aluno (o compilador usa o classpath do app).
     implementation(libs.navigation.compose)
+    // Catálogo embutido (engine/dependencies/LibraryCatalog): opcionais só entram no classpath do
+    // aluno quando declaradas no build.gradle.kts do projeto.
+    implementation(libs.compose.material.icons.extended)
 
     testImplementation(kotlin("test"))
     testImplementation(libs.kotlinx.coroutines.test)
