@@ -1,8 +1,8 @@
 package dev.playground.app.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -30,22 +30,22 @@ import dev.playground.app.examples.Example
 import dev.playground.app.export.ExportTarget
 import dev.playground.app.presentation.DiagnosticItem
 import dev.playground.app.presentation.PlaygroundUiState
-import dev.playground.designsystem.components.CodeEditor
-import dev.playground.designsystem.components.EditorNavigation
 import dev.playground.app.ui.components.DiagnosticsPanel
 import dev.playground.app.ui.components.DiagnosticsStatusPill
-import dev.playground.app.ui.components.PreviewStatusPill
-import dev.playground.designsystem.AcademicBreakpoints
 import dev.playground.app.ui.components.EditorTabsBar
-import dev.playground.designsystem.components.FileTreeActions
-import dev.playground.designsystem.components.FileTreePanel
 import dev.playground.app.ui.components.GraphicsLayerPreviewCapture
 import dev.playground.app.ui.components.PreviewPane
+import dev.playground.app.ui.components.PreviewStatusPill
 import dev.playground.app.ui.components.StatusBar
 import dev.playground.app.ui.components.TopBar
-import dev.playground.designsystem.components.CollapsiblePanel
-import dev.playground.designsystem.components.CollapseEdge
+import dev.playground.designsystem.AcademicBreakpoints
 import dev.playground.designsystem.AcademicTheme
+import dev.playground.designsystem.components.CodeEditor
+import dev.playground.designsystem.components.CollapseEdge
+import dev.playground.designsystem.components.CollapsiblePanel
+import dev.playground.designsystem.components.EditorNavigation
+import dev.playground.designsystem.components.FileTreeActions
+import dev.playground.designsystem.components.FileTreePanel
 
 /** Eventos da tela, agrupados para não passar uma dúzia de lambdas soltos. */
 interface PlaygroundActions : FileTreeActions {

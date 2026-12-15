@@ -13,9 +13,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.playground.app.presentation.PreviewState
+import dev.playground.designsystem.AcademicTheme
 import dev.playground.designsystem.components.PillTone
 import dev.playground.designsystem.components.StatusPill
-import dev.playground.designsystem.AcademicTheme
 
 /** Mostra o composable do aluno ou o motivo de não haver preview. */
 @Composable

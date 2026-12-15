@@ -58,39 +58,39 @@ fun TopBar(
             val widthClass = AcademicBreakpoints.widthClassOf(maxWidth)
             val compact = widthClass == WindowWidthClass.Compact
             Column {
-            Row(
-                Modifier.fillMaxWidth().height(64.dp).padding(horizontal = spacing.stackLg),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(spacing.stackMd),
-            ) {
-                Brand(showName = !compact)
-                if (widthClass == WindowWidthClass.Expanded) {
-                    StatusPill("Projeto: ${activeProject ?: "raiz"}", PillTone.Neutral, maxLines = 1)
+                Row(
+                    Modifier.fillMaxWidth().height(64.dp).padding(horizontal = spacing.stackLg),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(spacing.stackMd),
+                ) {
+                    Brand(showName = !compact)
+                    if (widthClass == WindowWidthClass.Expanded) {
+                        StatusPill("Projeto: ${activeProject ?: "raiz"}", PillTone.Neutral, maxLines = 1)
+                    }
+                    // O espaço livre fica todo com o aviso, alinhado à direita; só corta se não couber.
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                        if (!compact) ExamModeBadge()
+                    }
+                    DropdownButton(
+                        label = "Exportar",
+                        style = MenuButtonStyle.Secondary,
+                        options = listOfNotNull(
+                            activeFile?.let { MenuOption("Arquivo aberto", it) { onExport(ExportTarget.SingleFile(it)) } },
+                            activeProject?.let { MenuOption("Projeto atual (.zip)", it) { onExport(ExportTarget.Folder(it)) } },
+                            MenuOption("Todos os arquivos (.zip)") { onExport(ExportTarget.Everything) },
+                        ),
+                    )
+                    DropdownButton(
+                        label = "Exemplos",
+                        style = MenuButtonStyle.Primary,
+                        options = examples.map { MenuOption(it.title, it.description) { onExampleSelected(it) } },
+                    )
                 }
-                // O espaço livre fica todo com o aviso, alinhado à direita; só corta se não couber.
-                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-                    if (!compact) ExamModeBadge()
+                // Janela estreita: o aviso do modo prova ganha linha própria para não espremer as ações.
+                if (compact) {
+                    ExamModeBadge(Modifier.padding(start = spacing.stackLg, end = spacing.stackLg, bottom = spacing.stackSm))
                 }
-                DropdownButton(
-                    label = "Exportar",
-                    style = MenuButtonStyle.Secondary,
-                    options = listOfNotNull(
-                        activeFile?.let { MenuOption("Arquivo aberto", it) { onExport(ExportTarget.SingleFile(it)) } },
-                        activeProject?.let { MenuOption("Projeto atual (.zip)", it) { onExport(ExportTarget.Folder(it)) } },
-                        MenuOption("Todos os arquivos (.zip)") { onExport(ExportTarget.Everything) },
-                    ),
-                )
-                DropdownButton(
-                    label = "Exemplos",
-                    style = MenuButtonStyle.Primary,
-                    options = examples.map { MenuOption(it.title, it.description) { onExampleSelected(it) } },
-                )
-            }
-            // Janela estreita: o aviso do modo prova ganha linha própria para não espremer as ações.
-            if (compact) {
-                ExamModeBadge(Modifier.padding(start = spacing.stackLg, end = spacing.stackLg, bottom = spacing.stackSm))
-            }
-            HorizontalDivider(color = AcademicTheme.colors.cardBorder)
+                HorizontalDivider(color = AcademicTheme.colors.cardBorder)
             }
         }
     }

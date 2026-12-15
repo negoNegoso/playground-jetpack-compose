@@ -19,9 +19,9 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.playground.app.presentation.DiagnosticItem
+import dev.playground.designsystem.AcademicTheme
 import dev.playground.designsystem.components.PillTone
 import dev.playground.designsystem.components.StatusPill
-import dev.playground.designsystem.AcademicTheme
 import dev.playground.engine.Severity
 
 /** Pílula de resumo (erros, avisos ou "Tudo certo"), mostrada no cabeçalho do painel. */

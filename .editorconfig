@@ -41,8 +41,3 @@ trim_trailing_whitespace = false
 
 [{gradlew,gradlew.bat}]
 ktlint = disabled
-
-# Temporário: arquivos do PR aberto "Recolher painéis no app do aluno" (#19).
-# Saem daqui (e são formatados) quando ele entrar na develop.
-[{**/PlaygroundScreen.kt,**/DiagnosticsPanel.kt,**/PreviewPane.kt,**/FileTreePanel.kt}]
-ktlint_standard = disabled
