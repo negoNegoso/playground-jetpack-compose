@@ -27,15 +27,15 @@ O aluno precisa ganhar espaço na tela quando quiser: esconder o Preview, o pain
 - `CollapsiblePanel(title, expanded, onToggle, modifier, edge, trailing, content)` no designsystem: aberto, card com cabeçalho e botão com seta; fechado, faixa de 44 dp. `CollapseEdge` (Start, End, Bottom) define a seta e se a faixa é vertical ou horizontal.
 - Estado de "aberto/fechado" (`PanelLayout`, lógica pura testada) fica na própria tela (`WorkArea`), porque é só visual e depende da largura da janela. Decisão de implementação: mudou em relação ao rascunho, que previa o ViewModel.
 - Problemas fica embaixo de toda a área de trabalho (antes só embaixo do editor), para poder recolher o editor sem esconder os erros.
-- Abrir um arquivo ou clicar num erro reabre o editor, se ele estiver recolhido.
+- Clicar num erro ou num arquivo da árvore reabre o editor no mesmo clique (`EditorRevealingActions`, decorador testado) e vai à linha. Reabrir o editor pelo botão não repete a última ida a uma linha.
 - Só Arquivos aberto em cima: ele ocupa a largura toda.
-- Breakpoints: `AcademicBreakpoints.widthClassOf` decide o estado inicial em Compact.
+- Breakpoints: `AcademicBreakpoints.widthClassOf` decide o estado inicial (Compact e Medium). Ao cruzar uma faixa, o layout volta ao padrão dela (regra simples e previsível; as escolhas do aluno valem dentro da faixa).
 - Editor ("Conteúdo"): também recolhível, por decisão do Yuri (2026-12-15).
 - Regra: não é permitido recolher todos os painéis. Ao recolher o último aberto, o app mantém o último painel aberto (ou reabre o editor).
 
 ## Limites conhecidos
 - Preview recolhido não manda foto nova ao professor: ele vê o último preview, como já acontece quando o código tem erro. O código continua indo ao vivo.
-- Reabrir o Preview reinicia o app do aluno (como numa recompilação) e reabrir o editor volta a rolagem ao topo.
+- Reabrir o Preview reinicia o app do aluno (como numa recompilação). Reabrir o editor pelo botão volta a rolagem ao topo.
 
 ## O que fica para o construtor
 - Persistir a escolha entre aberturas do app (fora desta fatia, a menos que Yuri peça).

@@ -1,0 +1,62 @@
+package dev.playground.app.ui
+
+import androidx.compose.ui.text.input.TextFieldValue
+import dev.playground.app.examples.Example
+import dev.playground.app.export.ExportTarget
+import dev.playground.app.presentation.DiagnosticItem
+import dev.playground.engine.Diagnostic
+import dev.playground.engine.Severity
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+class EditorRevealingActionsTest {
+    private val calls = mutableListOf<String>()
+    private var reveals = 0
+
+    private val delegate = object : PlaygroundActions {
+        override fun onItemClick(path: String) { calls += "item:$path" }
+        override fun createFile(name: String): String? { calls += "createFile:$name"; return null }
+        override fun createFolder(name: String): String? = null
+        override fun renameSelected(newName: String): String? = null
+        override fun deleteSelected() { calls += "delete" }
+        override fun onExampleSelected(example: Example) {}
+        override fun onTabSelected(path: String) {}
+        override fun onTabClosed(path: String) {}
+        override fun onEditorChange(value: TextFieldValue) {}
+        override fun onDiagnosticClick(item: DiagnosticItem) { calls += "diagnostic" }
+        override fun onPreviewCrashed(error: Throwable) {}
+        override fun onExport(target: ExportTarget) {}
+        override fun onPasteBlocked() {}
+    }
+
+    private val actions = EditorRevealingActions(delegate, isFile = { it.endsWith(".kt") }, revealEditor = { reveals++ })
+
+    @Test
+    fun `clicar num erro mostra o editor e repassa o clique`() {
+        actions.onDiagnosticClick(DiagnosticItem(Diagnostic(Severity.ERROR, "x"), "Main.kt"))
+        assertEquals(1, reveals)
+        assertEquals(listOf("diagnostic"), calls)
+    }
+
+    @Test
+    fun `clicar num arquivo da árvore mostra o editor`() {
+        actions.onItemClick("Prova/Main.kt")
+        assertEquals(1, reveals)
+        assertEquals(listOf("item:Prova/Main.kt"), calls)
+    }
+
+    @Test
+    fun `clicar numa pasta só abre ou fecha a pasta`() {
+        actions.onItemClick("Prova")
+        assertEquals(0, reveals)
+        assertEquals(listOf("item:Prova"), calls)
+    }
+
+    @Test
+    fun `outras ações só repassam`() {
+        actions.createFile("Novo.kt")
+        actions.deleteSelected()
+        assertEquals(0, reveals)
+        assertEquals(listOf("createFile:Novo.kt", "delete"), calls)
+    }
+}

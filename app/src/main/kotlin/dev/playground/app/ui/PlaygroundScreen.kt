@@ -16,7 +16,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -32,7 +31,9 @@ import dev.playground.app.examples.Example
 import dev.playground.app.export.ExportTarget
 import dev.playground.app.presentation.DiagnosticItem
 import dev.playground.app.presentation.PlaygroundUiState
+import dev.playground.app.workspace.WorkspacePaths
 import dev.playground.designsystem.components.CodeEditor
+import dev.playground.designsystem.components.EditorNavigation
 import dev.playground.app.ui.components.DiagnosticsPanel
 import dev.playground.app.ui.components.DiagnosticsStatusPill
 import dev.playground.app.ui.components.PreviewStatusPill
@@ -123,8 +124,18 @@ private fun WorkArea(
     val spacing = AcademicTheme.spacing
     // Ao mudar de faixa de largura, volta ao padrão daquela faixa; dentro dela, vale a escolha do aluno.
     var layout by remember(widthClass) { mutableStateOf(PanelLayout.forWidth(widthClass)) }
-    fun toggle(panel: StudioPanel) { layout = layout.toggle(panel) }
-    ReopenEditorOnNavigation(state) { layout = layout.open(StudioPanel.EDITOR) }
+    // Ida ao código já aplicada: reabrir o editor pelo botão não repete a última ida a uma linha.
+    var appliedNavigationId by remember { mutableStateOf(state.navigation?.id) }
+    fun toggle(panel: StudioPanel) {
+        if (panel == StudioPanel.EDITOR) appliedNavigationId = state.navigation?.id
+        layout = layout.toggle(panel)
+    }
+    // Clicar num erro ou num arquivo mostra o editor no mesmo clique, antes da navegação chegar.
+    // Chave inclui widthClass: o estado de layout é recriado ao mudar de faixa, e o lambda precisa do novo.
+    val screenActions = remember(actions, widthClass) {
+        EditorRevealingActions(actions, WorkspacePaths::isWorkspaceFile) { layout = layout.open(StudioPanel.EDITOR) }
+    }
+    val navigation = state.navigation?.takeIf { it.id != appliedNavigationId }
     // Só Arquivos aberto em cima: ele ocupa a largura, em vez de deixar um vazio ao lado.
     val filesFillRow = layout.files && !layout.editor && !layout.preview
 
@@ -143,7 +154,7 @@ private fun WorkArea(
                     else -> Modifier.width(RAIL_WIDTH).fillMaxHeight()
                 },
             ) {
-                FileTreePanel(state.tree, state.selectedPath, actions)
+                FileTreePanel(state.tree, state.selectedPath, screenActions)
             }
             CollapsiblePanel(
                 title = "Editor",
@@ -152,7 +163,7 @@ private fun WorkArea(
                 modifier = if (layout.editor) Modifier.weight(1f).fillMaxHeight() else Modifier.width(RAIL_WIDTH).fillMaxHeight(),
             ) {
                 ProvideGuardedClipboard(pasteGuard, actions::onPasteBlocked) {
-                    EditorColumn(state, actions)
+                    EditorColumn(state, navigation, actions)
                 }
             }
             CollapsiblePanel(
@@ -181,25 +192,9 @@ private fun WorkArea(
         ) {
             DiagnosticsPanel(
                 state.compilation.diagnostics,
-                actions::onDiagnosticClick,
+                screenActions::onDiagnosticClick,
                 Modifier.fillMaxSize(),
             )
-        }
-    }
-}
-
-/**
- * Abrir um arquivo ou clicar num erro leva ao editor: se ele estiver recolhido, reabre.
- * Ignora o estado inicial, para não reabrir só por a tela ter sido montada.
- */
-@Composable
-private fun ReopenEditorOnNavigation(state: PlaygroundUiState, onNavigate: () -> Unit) {
-    val target = state.navigation?.id to state.activeTab
-    var seen by remember { mutableStateOf(target) }
-    LaunchedEffect(target) {
-        if (target != seen) {
-            seen = target
-            onNavigate()
         }
     }
 }
@@ -210,14 +205,14 @@ private val RAIL_HEIGHT = 44.dp
 private val PROBLEMS_HEIGHT = 160.dp
 
 @Composable
-private fun EditorColumn(state: PlaygroundUiState, actions: PlaygroundActions) {
+private fun EditorColumn(state: PlaygroundUiState, navigation: EditorNavigation?, actions: PlaygroundActions) {
     Column(Modifier.fillMaxHeight()) {
         EditorTabsBar(state.tabs, state.activeTab, actions::onTabSelected, actions::onTabClosed)
         Box(Modifier.weight(1f).fillMaxWidth()) {
             val value = state.editorValue
             if (value != null) {
                 // Cada aba tem seu próprio scroll e foco.
-                key(state.activeTab) { CodeEditor(value, actions::onEditorChange, state.navigation) }
+                key(state.activeTab) { CodeEditor(value, actions::onEditorChange, navigation) }
             } else {
                 Text(
                     "Selecione um arquivo na árvore ao lado.",
