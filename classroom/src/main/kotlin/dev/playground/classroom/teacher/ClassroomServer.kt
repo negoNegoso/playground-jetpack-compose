@@ -1,5 +1,7 @@
 package dev.playground.classroom.teacher
 
+import dev.playground.classroom.transport.BlockingIo
+
 import dev.playground.classroom.discovery.DiscoveryResponder
 import dev.playground.classroom.protocol.Assignment
 import dev.playground.classroom.protocol.ClassroomProtocol
@@ -11,7 +13,6 @@ import dev.playground.classroom.protocol.TeacherMessage
 import dev.playground.classroom.transport.JsonLineChannel
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -51,7 +52,7 @@ class ClassroomServer(
      * caindo nunca pode derrubar o app do professor.
      */
     private val scope = CoroutineScope(
-        parentScope.coroutineContext + SupervisorJob(parentScope.coroutineContext[Job]) + Dispatchers.IO +
+        parentScope.coroutineContext + SupervisorJob(parentScope.coroutineContext[Job]) + BlockingIo.dispatcher +
             CoroutineExceptionHandler { _, _ -> },
     )
     private val sessions = ConcurrentHashMap<Long, StudentSession>()
