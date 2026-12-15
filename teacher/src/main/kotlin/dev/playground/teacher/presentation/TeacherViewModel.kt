@@ -207,7 +207,9 @@ class TeacherViewModel(
     /** Relê os semestres do disco (fora da thread da tela). */
     fun reloadSemesters() {
         scope.launch {
-            semesterList.value = withContext(ioDispatcher) { semesters?.all().orEmpty() }
+            val list = withContext(ioDispatcher) { semesters?.all().orEmpty() }
+            semesterList.value = list
+            server.publishSemesters(list)
         }
     }
 

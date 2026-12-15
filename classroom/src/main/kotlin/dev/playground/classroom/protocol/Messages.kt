@@ -85,7 +85,16 @@ sealed interface StudentMessage {
     @Serializable
     @SerialName("keep-alive")
     data object KeepAlive : StudentMessage
+
+    /** Semestre escolhido na tela de entrada (etapa 4b). Nulo: "Agora não". */
+    @Serializable
+    @SerialName("semester-chosen")
+    data class SemesterChosen(val semesterId: String?) : StudentMessage
 }
+
+/** Um semestre como o aluno vê na escolha: só id e nome. */
+@Serializable
+data class SemesterOption(val id: String, val name: String)
 
 @Serializable
 enum class DiagnosticSeverity { Error, Warning, Info }
@@ -156,6 +165,11 @@ sealed interface TeacherMessage {
     @Serializable
     @SerialName("keep-alive")
     data object KeepAlive : TeacherMessage
+
+    /** Semestres cadastrados, para a tela de escolha do aluno. */
+    @Serializable
+    @SerialName("semesters-available")
+    data class SemestersAvailable(val semesters: List<SemesterOption>) : TeacherMessage
 
     /** Prova começou. O aluno recebe o enunciado e o tempo que falta (ou nenhum, se não tem horário). */
     @Serializable

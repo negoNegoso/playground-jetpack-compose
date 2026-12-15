@@ -6,6 +6,7 @@ import dev.playground.classroom.discovery.DiscoveryResponder
 import dev.playground.classroom.protocol.Assignment
 import dev.playground.classroom.protocol.ClassroomProtocol
 import dev.playground.classroom.protocol.ClassroomSettings
+import dev.playground.classroom.protocol.SemesterOption
 import dev.playground.classroom.protocol.ExamInfo
 import dev.playground.classroom.protocol.LiveCodeRules
 import dev.playground.classroom.protocol.StudentMessage
@@ -59,6 +60,7 @@ class ClassroomServer(
     private val nextSessionId = AtomicLong()
     private val _settings = MutableStateFlow(ClassroomSettings())
     private val examEndsAnnounced = ConcurrentHashMap.newKeySet<String>()
+    private val _semesterOptions = MutableStateFlow<List<SemesterOption>>(emptyList())
     private val watching = java.util.concurrent.atomic.AtomicBoolean(false)
     private val _deliveryFailure = MutableStateFlow<String?>(null)
 
@@ -113,6 +115,21 @@ class ClassroomServer(
         if (exam.assignedRun(studentId)?.ended == false) return false
         registry.semesterChanged(studentId, semesterId)
         return true
+    }
+
+    /** Semestres cadastrados pelo professor: os alunos que conectarem (e os já conectados) recebem a lista. */
+    fun publishSemesters(semesters: List<Semester>) {
+        val options = semesters.map { SemesterOption(it.id, it.name) }
+        _semesterOptions.value = options
+        broadcast(TeacherMessage.SemestersAvailable(options))
+    }
+
+    /** Aluno escolheu o semestre ao conectar. Se há prova desse semestre, ele entra nela agora. */
+    private fun chooseSemester(studentId: String, session: StudentSession?, semesterId: String?) {
+        registry.semesterChanged(studentId, semesterId)
+        exam.claim(studentId, semesterId)?.let { run ->
+            if (!run.ended) session?.enqueue(encode(TeacherMessage.ExamStarted(examInfo(run))))
+        }
     }
 
     /** Tira da lista um computador que saiu da rede, junto com o código ao vivo dele. */
@@ -286,6 +303,7 @@ class ClassroomServer(
             // Mudou entre o Welcome e a sessão ficar visível? O broadcast não pegou este aluno: reenvia.
             _settings.value.takeIf { it != welcomeSettings }?.let { current.enqueue(encode(TeacherMessage.SettingsChanged(it))) }
             updatePort?.takeIf { it != welcomeUpdatePort }?.let { current.enqueue(encode(TeacherMessage.UpdateAvailable(it))) }
+            _semesterOptions.value.takeIf { it.isNotEmpty() }?.let { current.enqueue(encode(TeacherMessage.SemestersAvailable(it))) }
             // Prova rodando quando o aluno conectou: ele entra com o tempo que falta.
             (exam.claim(studentId, hello.semesterId) ?: exam.assignedRun(studentId))?.let { run ->
                 if (!run.ended) current.enqueue(encode(TeacherMessage.ExamStarted(examInfo(run))))
@@ -313,6 +331,7 @@ class ClassroomServer(
                         liveWork.frameReceived(studentId, frame.png, frame.width, frame.height)
                     }
                     StudentMessage.LiveStopped -> liveWork.stopped(studentId)
+                    is StudentMessage.SemesterChosen -> chooseSemester(studentId, session, message.semesterId)
                     StudentMessage.KeepAlive, is StudentMessage.Hello -> Unit
                 }
             }
