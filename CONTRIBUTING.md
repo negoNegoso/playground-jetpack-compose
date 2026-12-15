@@ -30,6 +30,11 @@ o trabalho do dia a dia fica na `develop`.
 5. O merge back leva a `main` para a `develop` sozinho. Se houver conflito,
    o workflow abre um PR `main` -> `develop` para resolver.
 
+Se a tag foi criada mas a Release não saiu (por exemplo, um build que falhou),
+não crie a tag de novo: vá em *Actions* > *Instaladores* > *Run workflow*,
+escolha a tag `vX.Y.Z` no campo da branch e rode. O workflow refaz os
+instaladores e publica a Release dessa tag.
+
 ## Correção urgente (hotfix)
 
 1. `git switch main && git switch -c hotfix/<nome>`
