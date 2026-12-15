@@ -2,6 +2,8 @@ package dev.playground.teacher.presentation
 
 import dev.playground.classroom.protocol.ClassroomSettings
 import dev.playground.classroom.teacher.ClassroomServer
+import dev.playground.classroom.teacher.Semester
+import dev.playground.classroom.teacher.SemesterStore
 import dev.playground.classroom.teacher.LiveWork
 import dev.playground.classroom.teacher.StudentPresence
 import dev.playground.teacher.update.LibraryState
@@ -49,12 +51,18 @@ class TeacherViewModel(
     computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
     /** Provas cadastradas (etapa 4b). Nulo: sem cadastro (testes e instalações antigas). */
     private val templates: ExamTemplateStore? = null,
+    /** Semestres cadastrados (etapa 4b). Nulo: sem cadastro. */
+    private val semesters: SemesterStore? = null,
 ) {
     private val selectedStudent = MutableStateFlow<String?>(null)
     private val imageCache = PreviewImageCache()
     private val serverState = MutableStateFlow<ServerUiState>(ServerUiState.Starting)
     private val notice = MutableStateFlow<String?>(null)
     private val templateRows = MutableStateFlow<List<ExamTemplateRow>>(emptyList())
+    private val semesterList = MutableStateFlow<List<Semester>>(emptyList())
+
+    /** Semestres cadastrados, para a tela "Semestres". */
+    val semestersState: StateFlow<List<Semester>> = semesterList.asStateFlow()
 
     /** Provas cadastradas, na ordem do cadastro, para a tela "Provas cadastradas". */
     val examTemplates: StateFlow<List<ExamTemplateRow>> = templateRows.asStateFlow()
@@ -134,6 +142,35 @@ class TeacherViewModel(
     init {
         scope.launch { server.deliveryFailure.filterNotNull().collect { showNotice(it) } }
         reloadExamTemplates()
+        reloadSemesters()
+    }
+
+    /** Cria (id nulo) ou renomeia um semestre. Erros de nome vão para o aviso da tela. */
+    fun saveSemester(id: String?, name: String) {
+        val store = semesters ?: return showNotice("Semestres indisponíveis.")
+        scope.launch {
+            val result = withContext(ioDispatcher) {
+                if (id == null) store.add(name).map { } else store.rename(id, name)
+            }
+            reloadSemesters()
+            showNotice(result.fold(onSuccess = { "Semestre \"$name\" salvo." }, onFailure = { it.message ?: "Não foi possível salvar o semestre." }))
+        }
+    }
+
+    /** Remove um semestre do cadastro. As provas em andamento não mudam. */
+    fun removeSemester(id: String) {
+        val store = semesters ?: return
+        scope.launch {
+            withContext(ioDispatcher) { store.remove(id) }
+            reloadSemesters()
+        }
+    }
+
+    /** Relê os semestres do disco (fora da thread da tela). */
+    fun reloadSemesters() {
+        scope.launch {
+            semesterList.value = withContext(ioDispatcher) { semesters?.all().orEmpty() }
+        }
     }
 
     /** Relê o cadastro de provas do disco (fora da thread da tela). */

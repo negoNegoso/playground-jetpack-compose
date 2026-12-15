@@ -31,6 +31,9 @@ import dev.playground.teacher.ui.components.ExamTemplatesPanel
 import dev.playground.teacher.presentation.TeacherUiState
 import dev.playground.teacher.ui.components.AnnouncementDialog
 import dev.playground.teacher.ui.components.ExamTemplateDialog
+import dev.playground.teacher.ui.components.SemesterNameDialog
+import dev.playground.teacher.ui.components.SemestersPanel
+import dev.playground.classroom.teacher.Semester
 import java.nio.file.Path
 import dev.playground.teacher.ui.components.ExamBar
 import dev.playground.teacher.ui.components.ConnectionPanel
@@ -43,6 +46,8 @@ private data class AnnouncementTarget(val studentId: String?, val label: String)
 
 /** Tela do professor: só desenha [state] e repassa eventos para [actions]. */
 /** Prova em edição no diálogo: [id] nulo é uma prova nova. */
+private data class SemesterEditing(val id: String?, val name: String)
+
 private data class ExamEditing(val id: String?, val title: String, val durationMinutes: Int?)
 
 @Composable
@@ -50,12 +55,14 @@ fun TeacherScreen(
     state: TeacherUiState,
     exam: ExamBarUiState?,
     examTemplates: List<ExamTemplateRow> = emptyList(),
+    semesters: List<Semester> = emptyList(),
     actions: TeacherActions,
 ) {
     val spacing = AcademicTheme.spacing
     var announcementTarget by remember { mutableStateOf<AnnouncementTarget?>(null) }
     var examEditing by remember { mutableStateOf<ExamEditing?>(null) }
     var examFolder by remember { mutableStateOf<Path?>(null) }
+    var semesterEditing by remember { mutableStateOf<SemesterEditing?>(null) }
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column {
@@ -127,6 +134,13 @@ fun TeacherScreen(
                         },
                         modifier = Modifier.padding(horizontal = spacing.stackMd, vertical = spacing.stackMd),
                     )
+                    SemestersPanel(
+                        semesters = semesters,
+                        onNew = { semesterEditing = SemesterEditing(null, "") },
+                        onRename = { id -> semesters.firstOrNull { it.id == id }?.let { semesterEditing = SemesterEditing(it.id, it.name) } },
+                        onRemove = actions::onRemoveSemester,
+                        modifier = Modifier.padding(horizontal = spacing.stackMd, vertical = spacing.stackMd),
+                    )
                     if (state.offlineCount > 0) OfflineBanner(state.offlineCount, Modifier.padding(spacing.stackMd))
                     StudentGrid(
                         students = state.students,
@@ -136,6 +150,15 @@ fun TeacherScreen(
                 }
             }
         }
+    }
+
+    semesterEditing?.let { editing ->
+        SemesterNameDialog(
+            isNew = editing.id == null,
+            initialName = editing.name,
+            onSave = { actions.onSaveSemester(editing.id, it) },
+            onDismiss = { semesterEditing = null },
+        )
     }
 
     examEditing?.let { editing ->

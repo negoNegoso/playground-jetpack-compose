@@ -27,6 +27,8 @@ interface TeacherActions {
     /** Abre o seletor de pasta do enunciado; nulo se o professor cancelar. */
     fun onPickExamFolder(): Path?
     fun onSaveExamTemplate(id: String?, title: String, durationMinutes: Int?, folder: Path?)
+    fun onSaveSemester(id: String?, name: String)
+    fun onRemoveSemester(id: String)
 
     /** Abre a tela do aluno (código ao vivo) e volta para a grade. */
     fun onOpenStudent(studentId: String)

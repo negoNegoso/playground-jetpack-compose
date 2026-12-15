@@ -13,6 +13,7 @@ import dev.playground.classroom.machine.MachineInfoProvider
 import dev.playground.classroom.teacher.ClassroomServer
 import dev.playground.classroom.teacher.ExamDeliveryStore
 import dev.playground.classroom.teacher.ExamTemplateStore
+import dev.playground.classroom.teacher.SemesterStore
 import dev.playground.designsystem.AcademicTheme
 import dev.playground.teacher.network.LocalAddresses
 import dev.playground.teacher.presentation.TeacherViewModel
@@ -43,6 +44,7 @@ fun main() = application {
             val server = ClassroomServer(teacherName, scope, deliveries = ExamDeliveryStore(dataDir.resolve("entregas-provas")))
             TeacherViewModel(
                 templates = ExamTemplateStore(dataDir.resolve("provas-cadastradas.json")),
+                semesters = SemesterStore(dataDir.resolve("semestres.json")),
                 server = server,
                 scope = scope,
                 addresses = LocalAddresses::current,
@@ -56,6 +58,7 @@ fun main() = application {
         val state by viewModel.state.collectAsState()
         val exam by viewModel.exam.collectAsState()
         val examTemplates by viewModel.examTemplates.collectAsState()
+        val semesters by viewModel.semestersState.collectAsState()
 
         val assignmentPicker = remember { SwingAssignmentPicker(window) }
         val actions = remember(viewModel) {
@@ -84,6 +87,8 @@ fun main() = application {
                 override fun onApplyExamTemplate(id: String) = viewModel.applyExamTemplate(id)
                 override fun onDuplicateExamTemplate(id: String) = viewModel.duplicateExamTemplate(id)
                 override fun onPickExamFolder(): Path? = assignmentPicker.pick()
+                override fun onSaveSemester(id: String?, name: String) = viewModel.saveSemester(id, name)
+                override fun onRemoveSemester(id: String) = viewModel.removeSemester(id)
                 override fun onSaveExamTemplate(id: String?, title: String, durationMinutes: Int?, folder: Path?) =
                     viewModel.saveExamTemplate(id, title, durationMinutes, folder)
                 override fun onOpenStudent(studentId: String) = viewModel.openStudent(studentId)
@@ -92,7 +97,7 @@ fun main() = application {
         }
 
         AcademicTheme {
-            TeacherScreen(state = state, exam = exam, examTemplates = examTemplates, actions = actions)
+            TeacherScreen(state = state, exam = exam, examTemplates = examTemplates, semesters = semesters, actions = actions)
         }
     }
 }
