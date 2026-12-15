@@ -29,8 +29,9 @@ seguem o catálogo do canvas.
 | Componente | Arquivo | Uso |
 |------------|---------|-----|
 | `PrimaryButton`, `SecondaryButton`, `ButtonSize` | `Buttons.kt` | Botões de ação, com estados (desativado incluído). |
-| `PanelCard`, `PanelHeader` | `PanelCard.kt` | Cartão e cabeçalho de painel. |
-| `StatusPill`, `PillTone` | `StatusPill.kt` | Pílula de estado (tons de marca, aviso, sucesso, etc.). |
+| `PanelCard`, `PanelHeader` | `PanelCard.kt` | Cartão e cabeçalho de painel. O título fica em uma linha, com reticências. |
+| `CollapsiblePanel`, `CollapseEdge` | `CollapsiblePanel.kt` | Painel que recolhe para uma faixa de 44 dp e reabre pelo botão com seta. `Start`/`End` viram faixa vertical (painéis laterais); `Bottom`, faixa horizontal. Quem chama escolhe o tamanho de cada estado no `modifier`. |
+| `StatusPill`, `PillTone` | `StatusPill.kt` | Pílula de estado (tons de marca, aviso, sucesso, etc.). `maxLines` corta com reticências. |
 | `UpdateBadge` | `UpdateBadge.kt` | Aviso de versão nova disponível. |
 | `PlaygroundDialog`, `DialogButtons`, `FilledField` | `Dialogs.kt` | Diálogo padrão e seus campos e botões. |
 | `NameDialog` | `NameDialog.kt` | Pede um nome (novo arquivo, nova pasta, renomear). |
