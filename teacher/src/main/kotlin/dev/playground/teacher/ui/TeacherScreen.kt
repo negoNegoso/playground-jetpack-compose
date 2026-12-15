@@ -30,6 +30,8 @@ import dev.playground.teacher.presentation.ExamTemplateRow
 import dev.playground.teacher.ui.components.ExamTemplatesPanel
 import dev.playground.teacher.presentation.TeacherUiState
 import dev.playground.teacher.ui.components.AnnouncementDialog
+import dev.playground.teacher.ui.components.ExamTemplateDialog
+import java.nio.file.Path
 import dev.playground.teacher.ui.components.ExamBar
 import dev.playground.teacher.ui.components.ConnectionPanel
 import dev.playground.designsystem.components.OfflineBanner
@@ -40,6 +42,9 @@ import dev.playground.teacher.ui.components.TeacherTopBar
 private data class AnnouncementTarget(val studentId: String?, val label: String)
 
 /** Tela do professor: só desenha [state] e repassa eventos para [actions]. */
+/** Prova em edição no diálogo: [id] nulo é uma prova nova. */
+private data class ExamEditing(val id: String?, val title: String, val durationMinutes: Int?)
+
 @Composable
 fun TeacherScreen(
     state: TeacherUiState,
@@ -49,6 +54,8 @@ fun TeacherScreen(
 ) {
     val spacing = AcademicTheme.spacing
     var announcementTarget by remember { mutableStateOf<AnnouncementTarget?>(null) }
+    var examEditing by remember { mutableStateOf<ExamEditing?>(null) }
+    var examFolder by remember { mutableStateOf<Path?>(null) }
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column {
@@ -107,9 +114,17 @@ fun TeacherScreen(
                     ExamTemplatesPanel(
                         rows = examTemplates,
                         onApply = actions::onApplyExamTemplate,
-                        onEdit = {},
+                        onEdit = { id ->
+                            examTemplates.firstOrNull { it.id == id }?.let {
+                                examFolder = null
+                                examEditing = ExamEditing(it.id, it.title, it.durationMinutes)
+                            }
+                        },
                         onDuplicate = actions::onDuplicateExamTemplate,
-                        onNew = {},
+                        onNew = {
+                            examFolder = null
+                            examEditing = ExamEditing(null, "", null)
+                        },
                         modifier = Modifier.padding(horizontal = spacing.stackMd, vertical = spacing.stackMd),
                     )
                     if (state.offlineCount > 0) OfflineBanner(state.offlineCount, Modifier.padding(spacing.stackMd))
@@ -121,6 +136,18 @@ fun TeacherScreen(
                 }
             }
         }
+    }
+
+    examEditing?.let { editing ->
+        ExamTemplateDialog(
+            isNew = editing.id == null,
+            initialTitle = editing.title,
+            initialDurationMinutes = editing.durationMinutes,
+            folderName = examFolder?.fileName?.toString(),
+            onPickFolder = { actions.onPickExamFolder()?.let { examFolder = it } },
+            onSave = { draft -> actions.onSaveExamTemplate(editing.id, draft.title, draft.durationMinutes, examFolder) },
+            onDismiss = { examEditing = null },
+        )
     }
 
     announcementTarget?.let { target ->

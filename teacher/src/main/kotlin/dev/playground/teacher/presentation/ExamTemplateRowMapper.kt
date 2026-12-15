@@ -8,6 +8,8 @@ data class ExamTemplateRow(
     val title: String,
     val timeText: String,
     val filesText: String,
+    /** Duração em minutos para preencher o formulário de edição; nulo: sem horário. */
+    val durationMinutes: Int? = null,
 )
 
 object ExamTemplateRowMapper {
@@ -16,6 +18,7 @@ object ExamTemplateRowMapper {
         title = template.title,
         timeText = timeTextOf(template.durationMinutes),
         filesText = template.files.size.toString(),
+        durationMinutes = template.durationMinutes,
     )
 
     /** Nulo: sem horário. Abaixo de uma hora: minutos. Dali em diante: horas, com minutos se houver. */

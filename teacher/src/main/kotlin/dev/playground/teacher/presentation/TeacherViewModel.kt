@@ -160,6 +160,38 @@ class TeacherViewModel(
         }
     }
 
+    /**
+     * Cria (com [id] nulo, e [folder] obrigatório) ou atualiza uma prova cadastrada.
+     * Na edição, [folder] nulo mantém o enunciado atual.
+     */
+    fun saveExamTemplate(id: String?, title: String, durationMinutes: Int?, folder: Path?) {
+        val store = templates
+        if (store == null) {
+            showNotice("Provas cadastradas indisponíveis.")
+            return
+        }
+        scope.launch {
+            val result = runCatching {
+                withContext(ioDispatcher) {
+                    val files = folder?.let { AssignmentLoader.load(it).files }
+                    if (id == null) {
+                        store.add(title, requireNotNull(files) { "escolha a pasta do enunciado" }, durationMinutes).getOrThrow()
+                    } else {
+                        val current = store.all().firstOrNull { it.id == id } ?: error("prova não encontrada")
+                        store.update(id, title, files ?: current.files, durationMinutes).getOrThrow()
+                    }
+                }
+            }
+            reloadExamTemplates()
+            showNotice(
+                result.fold(
+                    onSuccess = { "Prova \"$title\" salva." },
+                    onFailure = { "Não foi possível salvar a prova: ${it.message}" },
+                ),
+            )
+        }
+    }
+
     /** Duplica uma prova cadastrada (regra P2) e atualiza a lista. */
     fun duplicateExamTemplate(id: String) {
         scope.launch {

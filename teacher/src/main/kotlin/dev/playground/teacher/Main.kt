@@ -83,6 +83,9 @@ fun main() = application {
                 override fun onEndExam() = viewModel.endExam()
                 override fun onApplyExamTemplate(id: String) = viewModel.applyExamTemplate(id)
                 override fun onDuplicateExamTemplate(id: String) = viewModel.duplicateExamTemplate(id)
+                override fun onPickExamFolder(): Path? = assignmentPicker.pick()
+                override fun onSaveExamTemplate(id: String?, title: String, durationMinutes: Int?, folder: Path?) =
+                    viewModel.saveExamTemplate(id, title, durationMinutes, folder)
                 override fun onOpenStudent(studentId: String) = viewModel.openStudent(studentId)
                 override fun onCloseStudent() = viewModel.closeStudent()
             }

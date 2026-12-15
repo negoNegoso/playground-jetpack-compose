@@ -105,7 +105,7 @@ fun ExamTemplateDialog(
                 }
                 Text("Enunciado", style = MaterialTheme.typography.titleSmall, color = AcademicTheme.colors.text)
                 Text(
-                    folderName?.let { "Pasta: $it" } ?: "Nenhuma pasta escolhida",
+                    folderName?.let { "Pasta: $it" } ?: if (isNew) "Nenhuma pasta escolhida" else "Mantém o enunciado atual",
                     style = MaterialTheme.typography.bodyMedium,
                     color = AcademicTheme.colors.textMuted,
                 )
