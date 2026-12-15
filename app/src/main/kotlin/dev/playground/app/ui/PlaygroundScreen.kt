@@ -2,6 +2,7 @@ package dev.playground.app.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -11,12 +12,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.TextFieldValue
@@ -27,17 +30,22 @@ import dev.playground.app.examples.Example
 import dev.playground.app.export.ExportTarget
 import dev.playground.app.presentation.DiagnosticItem
 import dev.playground.app.presentation.PlaygroundUiState
-import dev.playground.designsystem.components.CodeEditor
 import dev.playground.app.ui.components.DiagnosticsPanel
+import dev.playground.app.ui.components.DiagnosticsStatusPill
 import dev.playground.app.ui.components.EditorTabsBar
-import dev.playground.designsystem.components.FileTreeActions
-import dev.playground.designsystem.components.FileTreePanel
 import dev.playground.app.ui.components.GraphicsLayerPreviewCapture
 import dev.playground.app.ui.components.PreviewPane
+import dev.playground.app.ui.components.PreviewStatusPill
 import dev.playground.app.ui.components.StatusBar
 import dev.playground.app.ui.components.TopBar
-import dev.playground.designsystem.components.PanelCard
+import dev.playground.designsystem.AcademicBreakpoints
 import dev.playground.designsystem.AcademicTheme
+import dev.playground.designsystem.components.CodeEditor
+import dev.playground.designsystem.components.CollapseEdge
+import dev.playground.designsystem.components.CollapsiblePanel
+import dev.playground.designsystem.components.EditorNavigation
+import dev.playground.designsystem.components.FileTreeActions
+import dev.playground.designsystem.components.FileTreePanel
 
 /** Eventos da tela, agrupados para não passar uma dúzia de lambdas soltos. */
 interface PlaygroundActions : FileTreeActions {
@@ -52,8 +60,8 @@ interface PlaygroundActions : FileTreeActions {
 }
 
 /**
- * Tela principal: sem estado próprio, só desenha [state] e repassa eventos.
- * Três cards lado a lado (arquivos, editor, preview) sobre o fundo neutro.
+ * Tela principal: o estado do app vem em [state] e os eventos saem por [actions].
+ * Só guarda o estado visual dos painéis (abertos ou recolhidos), em [StudioPanelsState].
  */
 @Composable
 fun PlaygroundScreen(
@@ -68,57 +76,149 @@ fun PlaygroundScreen(
     /** Foto do preview para o professor (só usada com "Professor acompanhando"). */
     previewCapture: GraphicsLayerPreviewCapture? = null,
 ) {
-    val spacing = AcademicTheme.spacing
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Column {
-            TopBar(
-                activeProject = state.activeProject,
-                activeFile = state.activeTab,
-                examples = examples,
-                onExampleSelected = actions::onExampleSelected,
-                onExport = actions::onExport,
-            )
-            banner()
-            Row(
-                Modifier.weight(1f).padding(spacing.gutter),
-                horizontalArrangement = Arrangement.spacedBy(spacing.gutter),
+        BoxWithConstraints {
+            val widthClass = AcademicBreakpoints.widthClassOf(maxWidth)
+            val panels = remember { StudioPanelsState(widthClass, alreadyAppliedNavigationId = state.navigation?.id) }
+            // Na própria composição (idempotente): o layout novo já sai no primeiro quadro da nova largura.
+            remember(widthClass) { panels.adaptTo(widthClass) }
+            // Ir ao código (erro, arquivo, arquivo novo, exemplo) mostra o editor no mesmo clique.
+            // Pasta x arquivo vem da árvore (fonte da verdade), não da extensão do nome.
+            val tree by rememberUpdatedState(state.tree)
+            val screenActions = remember(actions, panels) {
+                EditorRevealingActions(
+                    delegate = actions,
+                    isFile = { path -> tree.firstOrNull { it.path == path }?.isFolder == false },
+                    revealEditor = { panels.reveal(StudioPanel.EDITOR) },
+                )
+            }
+            Column {
+                TopBar(
+                    activeProject = state.activeProject,
+                    activeFile = state.activeTab,
+                    examples = examples,
+                    onExampleSelected = screenActions::onExampleSelected,
+                    onExport = screenActions::onExport,
+                )
+                banner()
+                WorkArea(
+                    state = state,
+                    panels = panels,
+                    pasteGuard = pasteGuard,
+                    actions = screenActions,
+                    previewCapture = previewCapture,
+                    modifier = Modifier.weight(1f),
+                )
+                StatusBar(
+                    state.compilation.isCompiling,
+                    state.compilation.lastCompileMillis,
+                    state.notice,
+                    trailing = statusBarTrailing,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Área de trabalho: três painéis lado a lado (arquivos, editor, preview) e Problemas embaixo.
+ * Cada um recolhe para uma faixa. O estado inicial depende da largura da janela.
+ */
+@Composable
+private fun WorkArea(
+    state: PlaygroundUiState,
+    panels: StudioPanelsState,
+    pasteGuard: PasteGuard,
+    actions: PlaygroundActions,
+    previewCapture: GraphicsLayerPreviewCapture?,
+    modifier: Modifier = Modifier,
+) {
+    val spacing = AcademicTheme.spacing
+    val layout = panels.layout
+    fun toggle(panel: StudioPanel) = panels.toggle(panel)
+    val navigation = panels.pendingNavigation(state.navigation, state.activeTab)
+    // Só Arquivos aberto em cima: ele ocupa a largura, em vez de deixar um vazio ao lado.
+    val filesFillRow = layout.files && !layout.editor && !layout.preview
+
+    Column(modifier.fillMaxSize().padding(spacing.gutter), verticalArrangement = Arrangement.spacedBy(spacing.gutter)) {
+        Row(
+            Modifier.weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(spacing.gutter),
+        ) {
+            CollapsiblePanel(
+                title = "Arquivos",
+                expanded = layout.files,
+                onToggle = { toggle(StudioPanel.FILES) },
+                modifier = when {
+                    filesFillRow -> Modifier.weight(1f).fillMaxHeight()
+                    layout.files -> Modifier.width(FILES_WIDTH).fillMaxHeight()
+                    else -> Modifier.width(RAIL_WIDTH).fillMaxHeight()
+                },
             ) {
-                PanelCard(Modifier.width(260.dp).fillMaxHeight()) {
-                    FileTreePanel(state.tree, state.selectedPath, actions)
-                }
-                PanelCard(Modifier.weight(1f).fillMaxHeight()) {
-                    ProvideGuardedClipboard(pasteGuard, actions::onPasteBlocked) {
-                        EditorColumn(state, actions)
-                    }
-                }
-                PanelCard(Modifier.weight(1f).fillMaxHeight()) {
-                    PreviewPane(
-                        preview = state.compilation.preview,
-                        isCompiling = state.compilation.isCompiling,
-                        onPreviewCrashed = actions::onPreviewCrashed,
-                        capture = previewCapture,
-                    )
+                FileTreePanel(state.tree, state.selectedPath, actions)
+            }
+            CollapsiblePanel(
+                title = "Editor",
+                expanded = layout.editor,
+                onToggle = { toggle(StudioPanel.EDITOR) },
+                modifier = if (layout.editor) Modifier.weight(1f).fillMaxHeight() else Modifier.width(RAIL_WIDTH).fillMaxHeight(),
+            ) {
+                ProvideGuardedClipboard(pasteGuard, actions::onPasteBlocked) {
+                    EditorColumn(state, navigation, panels::markApplied, actions)
                 }
             }
-            StatusBar(
-                state.compilation.isCompiling,
-                state.compilation.lastCompileMillis,
-                state.notice,
-                trailing = statusBarTrailing,
+            CollapsiblePanel(
+                title = "Preview",
+                expanded = layout.preview,
+                onToggle = { toggle(StudioPanel.PREVIEW) },
+                edge = CollapseEdge.End,
+                modifier = if (layout.preview) Modifier.weight(1f).fillMaxHeight() else Modifier.width(RAIL_WIDTH).fillMaxHeight(),
+                trailing = { PreviewStatusPill(state.compilation.preview, state.compilation.isCompiling) },
+            ) {
+                PreviewPane(
+                    preview = state.compilation.preview,
+                    isCompiling = state.compilation.isCompiling,
+                    onPreviewCrashed = actions::onPreviewCrashed,
+                    capture = previewCapture,
+                )
+            }
+        }
+        CollapsiblePanel(
+            title = "Problemas",
+            expanded = layout.problems,
+            onToggle = { toggle(StudioPanel.PROBLEMS) },
+            edge = CollapseEdge.Bottom,
+            modifier = Modifier.fillMaxWidth().height(if (layout.problems) PROBLEMS_HEIGHT else RAIL_HEIGHT),
+            trailing = { DiagnosticsStatusPill(state.compilation.diagnostics) },
+        ) {
+            DiagnosticsPanel(
+                state.compilation.diagnostics,
+                actions::onDiagnosticClick,
+                Modifier.fillMaxSize(),
             )
         }
     }
 }
 
+private val FILES_WIDTH = 260.dp
+private val RAIL_WIDTH = 44.dp
+private val RAIL_HEIGHT = 44.dp
+private val PROBLEMS_HEIGHT = 160.dp
+
 @Composable
-private fun EditorColumn(state: PlaygroundUiState, actions: PlaygroundActions) {
+private fun EditorColumn(
+    state: PlaygroundUiState,
+    navigation: EditorNavigation?,
+    onNavigationApplied: (EditorNavigation) -> Unit,
+    actions: PlaygroundActions,
+) {
     Column(Modifier.fillMaxHeight()) {
         EditorTabsBar(state.tabs, state.activeTab, actions::onTabSelected, actions::onTabClosed)
         Box(Modifier.weight(1f).fillMaxWidth()) {
             val value = state.editorValue
             if (value != null) {
                 // Cada aba tem seu próprio scroll e foco.
-                key(state.activeTab) { CodeEditor(value, actions::onEditorChange, state.navigation) }
+                key(state.activeTab) { CodeEditor(value, actions::onEditorChange, navigation, onNavigationApplied = onNavigationApplied) }
             } else {
                 Text(
                     "Selecione um arquivo na árvore ao lado.",
@@ -128,11 +228,5 @@ private fun EditorColumn(state: PlaygroundUiState, actions: PlaygroundActions) {
                 )
             }
         }
-        HorizontalDivider(color = AcademicTheme.colors.cardBorder)
-        DiagnosticsPanel(
-            state.compilation.diagnostics,
-            actions::onDiagnosticClick,
-            Modifier.fillMaxWidth().height(160.dp),
-        )
     }
 }

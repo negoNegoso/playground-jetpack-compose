@@ -19,11 +19,21 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.playground.app.presentation.DiagnosticItem
-import dev.playground.designsystem.components.PanelHeader
+import dev.playground.designsystem.AcademicTheme
 import dev.playground.designsystem.components.PillTone
 import dev.playground.designsystem.components.StatusPill
-import dev.playground.designsystem.AcademicTheme
 import dev.playground.engine.Severity
+
+/** Pílula de resumo (erros, avisos ou "Tudo certo"), mostrada no cabeçalho do painel. */
+@Composable
+fun DiagnosticsStatusPill(diagnostics: List<DiagnosticItem>) {
+    val errors = diagnostics.count { it.diagnostic.severity == Severity.ERROR }
+    when {
+        errors > 0 -> StatusPill("$errors erro(s)", PillTone.Error)
+        diagnostics.isNotEmpty() -> StatusPill("${diagnostics.size} aviso(s)", PillTone.Warning)
+        else -> StatusPill("Tudo certo", PillTone.Success)
+    }
+}
 
 /** Lista de erros e avisos. Clicar num item leva ao arquivo e à linha. */
 @Composable
@@ -32,15 +42,7 @@ fun DiagnosticsPanel(
     onDiagnosticClick: (DiagnosticItem) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val errors = diagnostics.count { it.diagnostic.severity == Severity.ERROR }
     Column(modifier) {
-        PanelHeader("Problemas") {
-            when {
-                errors > 0 -> StatusPill("$errors erro(s)", PillTone.Error)
-                diagnostics.isNotEmpty() -> StatusPill("${diagnostics.size} aviso(s)", PillTone.Warning)
-                else -> StatusPill("Tudo certo", PillTone.Success)
-            }
-        }
         LazyColumn(Modifier.fillMaxSize()) {
             if (diagnostics.isEmpty()) {
                 item {

@@ -19,7 +19,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -39,6 +41,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.playground.designsystem.AcademicTheme
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 
 private const val INDENT = "    "
 
@@ -49,6 +55,8 @@ fun CodeEditor(
     onValueChange: (TextFieldValue) -> Unit,
     navigation: EditorNavigation?,
     modifier: Modifier = Modifier,
+    /** Avisa que a ida à linha foi feita, para quem chama não repeti-la (ex.: ao trocar de aba). */
+    onNavigationApplied: (EditorNavigation) -> Unit = {},
 ) {
     val highlighter = remember { KotlinSyntaxHighlighter() }
     val transformation = remember(highlighter) { highlighter.asVisualTransformation() }
@@ -62,13 +70,22 @@ fun CodeEditor(
         color = AcademicTheme.colors.text,
     )
 
-    LaunchedEffect(navigation?.id) {
-        val target = navigation ?: return@LaunchedEffect
-        focus.requestFocus()
-        layout?.let { result ->
-            val line = (target.line - 1).coerceIn(0, result.lineCount - 1)
-            scroll.animateScrollTo((result.getLineTop(line) - 80).toInt().coerceAtLeast(0))
-        }
+    val currentOnApplied = rememberUpdatedState(onNavigationApplied)
+    val currentNavigation = rememberUpdatedState(navigation)
+    // Um único coletor: só uma ida nova (outro id) interrompe a rolagem em curso. Quando quem chama
+    // passa a mandar null (ida já feita), a rolagem continua até o fim.
+    LaunchedEffect(Unit) {
+        snapshotFlow { currentNavigation.value }
+            .filterNotNull()
+            .distinctUntilChangedBy { it.id }
+            .collectLatest { target ->
+                currentOnApplied.value(target)
+                focus.requestFocus()
+                // Editor recém-aberto (outra aba, ou painel reaberto) ainda não mediu o texto: espera a medida.
+                val result = snapshotFlow { layout }.filterNotNull().first()
+                val line = (target.line - 1).coerceIn(0, result.lineCount - 1)
+                scroll.animateScrollTo((result.getLineTop(line) - 80).toInt().coerceAtLeast(0))
+            }
     }
 
     // Sem quebra automática de linha (como numa IDE): a numeração fica sempre alinhada.

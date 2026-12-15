@@ -35,7 +35,9 @@ class ApplyExamDialogTest {
     fun janelaPequenaAplicaParaOSemestreEscolhido() = runComposeUiTest {
         var target: ExamTarget? = null
         setContent {
-            AcademicTheme { Box(Modifier.width(360.dp)) { ApplyExamDialog("Prova 1", semesters, computers, onApply = { target = it }, onDismiss = {}) } }
+            AcademicTheme {
+                Box(Modifier.width(360.dp)) { ApplyExamDialog("Prova 1", semesters, computers, onApply = { target = it }, onDismiss = {}) }
+            }
         }
         onNodeWithText("Semestre 2027/1").performClick()
         assertEquals(ExamTarget.Semester("s2"), target)
@@ -45,7 +47,9 @@ class ApplyExamDialogTest {
     fun janelaGrandeAplicaParaTodosOsLivres() = runComposeUiTest {
         var target: ExamTarget? = null
         setContent {
-            AcademicTheme { Box(Modifier.width(1280.dp)) { ApplyExamDialog("Prova 1", semesters, computers, onApply = { target = it }, onDismiss = {}) } }
+            AcademicTheme {
+                Box(Modifier.width(1280.dp)) { ApplyExamDialog("Prova 1", semesters, computers, onApply = { target = it }, onDismiss = {}) }
+            }
         }
         onNodeWithText("Todos os alunos livres").performClick()
         assertEquals(ExamTarget.AllFree, target)
@@ -55,7 +59,9 @@ class ApplyExamDialogTest {
     fun janelaPequenaAplicaParaOsComputadoresMarcados() = runComposeUiTest {
         var target: ExamTarget? = null
         setContent {
-            AcademicTheme { Box(Modifier.width(360.dp)) { ApplyExamDialog("Prova 1", semesters, computers, onApply = { target = it }, onDismiss = {}) } }
+            AcademicTheme {
+                Box(Modifier.width(360.dp)) { ApplyExamDialog("Prova 1", semesters, computers, onApply = { target = it }, onDismiss = {}) }
+            }
         }
         onNodeWithText("Escolher computadores", substring = true).performClick()
         onNodeWithText("Aplicar para 0").assertIsNotEnabled()
@@ -70,7 +76,9 @@ class ApplyExamDialogTest {
     fun janelaGrandeNaoDeixaMarcarQuemJaEstaEmProva() = runComposeUiTest {
         var target: ExamTarget? = null
         setContent {
-            AcademicTheme { Box(Modifier.width(1280.dp)) { ApplyExamDialog("Prova 1", semesters, computers, onApply = { target = it }, onDismiss = {}) } }
+            AcademicTheme {
+                Box(Modifier.width(1280.dp)) { ApplyExamDialog("Prova 1", semesters, computers, onApply = { target = it }, onDismiss = {}) }
+            }
         }
         onNodeWithText("Escolher computadores", substring = true).performClick()
         onNodeWithText("PC03").performClick()

@@ -72,6 +72,7 @@ class ExamRegistry(private val clock: () -> Long = System::currentTimeMillis) {
     private val assigned = mutableMapOf<String, String>()
 
     private val _busy = MutableStateFlow<Set<String>>(emptySet())
+
     /** Computadores numa prova que ainda não terminou: não podem receber outra. */
     val busy: StateFlow<Set<String>> = _busy.asStateFlow()
 

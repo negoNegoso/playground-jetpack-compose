@@ -51,7 +51,6 @@ fun FileTreePanel(
     val selectedName = selectedPath?.substringAfterLast('/')
 
     Column(modifier.fillMaxSize()) {
-        PanelHeader("Arquivos")
         FlowRow(
             Modifier.padding(AcademicTheme.spacing.stackSm),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
