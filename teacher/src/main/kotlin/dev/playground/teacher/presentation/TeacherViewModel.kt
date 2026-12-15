@@ -2,6 +2,7 @@ package dev.playground.teacher.presentation
 
 import dev.playground.classroom.protocol.ClassroomSettings
 import dev.playground.classroom.teacher.ClassroomServer
+import dev.playground.classroom.teacher.ExamRun
 import dev.playground.classroom.teacher.ExamTarget
 import dev.playground.classroom.teacher.Semester
 import dev.playground.classroom.teacher.SemesterStore
@@ -78,8 +79,10 @@ class TeacherViewModel(
     private data class Updates(val library: LibraryState, val self: UpdateState)
 
     /** Alunos, código ao vivo e aluno aberto juntos (mesmo motivo). */
+    private data class ExamSnapshot(val students: List<StudentPresence>, val runs: List<ExamRun>, val busy: Set<String>)
+
     private data class Classroom(
-        val students: List<StudentPresence>,
+        val exams: ExamSnapshot,
         val live: Map<String, LiveWork>,
         val selected: String?,
         val examFilter: String?,
@@ -89,16 +92,24 @@ class TeacherViewModel(
     val state: StateFlow<TeacherUiState> =
         combine(
             serverState,
-            combine(server.students, server.liveWork.work, selectedStudent, examFilter, semesterList, ::Classroom),
+            combine(
+                // Recalcula também quando uma prova começa, termina ou recebe alguém (ocupados, filtro por prova).
+                combine(server.students, server.exam.runs, server.exam.busy, ::ExamSnapshot),
+                server.liveWork.work,
+                selectedStudent,
+                examFilter,
+                semesterList,
+                ::Classroom,
+            ),
             server.settings,
             combine(studentUpdates.state, selfUpdate.state, ::Updates),
             notice,
         ) { serverUi, classroom, settings, updates, noticeText ->
             val latest = (updates.library as? LibraryState.Ready)?.version
-            imageCache.retainOnly(classroom.students.mapTo(mutableSetOf()) { it.id })
+            imageCache.retainOnly(classroom.exams.students.mapTo(mutableSetOf()) { it.id })
             val names = classroom.semesters.associate { it.id to it.name }
-            val filterRun = classroom.examFilter?.let { id -> server.exam.runs.value.firstOrNull { it.id == id } }
-            val visible = classroom.students.filter { presence ->
+            val filterRun = classroom.examFilter?.let { id -> classroom.exams.runs.firstOrNull { it.id == id } }
+            val visible = classroom.exams.students.filter { presence ->
                 filterRun == null ||
                     ExamAudience.reaches(filterRun.target, presence) ||
                     server.exam.assignedRun(presence.id)?.id == filterRun.id
@@ -123,6 +134,11 @@ class TeacherViewModel(
                 studentUpdate = updates.library,
                 selfUpdate = UpdateNotice.from(updates.self),
                 notice = noticeText,
+                examComputers = ExamComputerMapper.map(
+                    students = classroom.exams.students,
+                    busy = classroom.exams.busy,
+                    semesterNames = names,
+                ),
             )
         }.flowOn(computeDispatcher).stateIn(scope, SharingStarted.Eagerly, TeacherUiState())
 
@@ -236,7 +252,11 @@ class TeacherViewModel(
             }
             val started = server.startExam(template.title, template.files, template.durationMinutes, target)
             showNotice(
-                if (started) "Prova \"${template.title}\" começou." else "Não foi possível começar a prova agora.",
+                when {
+                    started -> "Prova \"${template.title}\" começou."
+                    target is ExamTarget.Computers -> "Os computadores escolhidos já estão em outra prova."
+                    else -> "Não foi possível começar a prova agora."
+                },
             )
         }
     }

@@ -13,6 +13,7 @@ import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import java.net.Socket
 import java.nio.file.Files
@@ -135,6 +136,8 @@ class ExamServerTest {
         val (socket, channel) = connect("PC")
         channel.send(StudentMessage.serializer(), hello("PC-02"))
         channel.awaitMessage<TeacherMessage.Welcome>()
+        // O Welcome sai antes de a sessão ficar visível: espera o aluno aparecer, senão o aviso abaixo se perde.
+        kotlinx.coroutines.withTimeout(5_000) { server.students.first { list -> list.any { it.id == "PC-02" } } }
 
         assertTrue(server.startExam("Prova S2", mapOf("Main.kt" to "s2"), 10, dev.playground.classroom.teacher.ExamTarget.Semester("s2")))
         // Sem semestre escolhido, a prova do semestre não chega a ele.
