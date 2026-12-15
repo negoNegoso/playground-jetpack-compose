@@ -27,11 +27,13 @@ O aluno precisa ganhar espaço na tela quando quiser: esconder o Preview, o pain
 - `CollapsiblePanel(title, expanded, onToggle, content)` no designsystem: quando aberto mostra o conteúdo; quando fechado mostra a faixa.
 - Estado de "aberto/fechado" fica no `PlaygroundViewModel` (um valor por painel), para o `PlaygroundScreen` continuar sem estado próprio.
 - Breakpoints: `AcademicBreakpoints.widthClassOf` decide o estado inicial em Compact.
-- Editor: não recolhível, salvo decisão contrária (ver pergunta).
+- Editor ("Conteúdo"): também recolhível, por decisão do Yuri (2026-12-15).
+- Regra: não é permitido recolher todos os painéis. Ao recolher o último aberto, o app mantém o último painel aberto (ou reabre o editor).
 
 ## O que fica para o construtor
 - Persistir a escolha entre aberturas do app (fora desta fatia, a menos que Yuri peça).
 - Atualizar o canvas "Playground: fluxos e telas" com as variações recolhido/aberto por largura, antes do código.
 
-## Perguntas em aberto
-- O que é "Conteúdo"? Hipóteses: (a) o editor de código; (b) outra coisa que ainda não existe no app do aluno.
+## Decisões
+- "Conteúdo" = editor de código (escolha do Yuri, 2026-12-15). Ele também pode ser recolhido.
+- Abordagem: chevron em cada cabeçalho (abordagem 1), recomendada e seguida.
