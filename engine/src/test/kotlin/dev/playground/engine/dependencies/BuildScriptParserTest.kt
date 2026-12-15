@@ -3,6 +3,8 @@ package dev.playground.engine.dependencies
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.measureTime
 
 class BuildScriptParserTest {
 
@@ -86,5 +88,14 @@ class BuildScriptParserTest {
 
         assertTrue(parsed.declarations.isEmpty())
         assertEquals(listOf(2), parsed.ignoredLines)
+    }
+
+    @Test
+    fun `arquivo enorme com muitas chaves e lido rapido`() {
+        lateinit var parsed: ParsedBuildScript
+        val time = measureTime { parsed = BuildScriptParser.parse("{}".repeat(250_000) + "\ndependencies { implementation(\"a:b:1\") }") }
+
+        assertTrue(time < 2.seconds, "levou $time")
+        assertEquals(listOf(DependencyDeclaration("a:b", "1", 2)), parsed.declarations)
     }
 }

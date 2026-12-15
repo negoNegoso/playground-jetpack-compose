@@ -10,6 +10,9 @@ import dev.playground.engine.SourceCompiler
 import dev.playground.engine.SourceFile
 import dev.playground.engine.dependencies.BuildScriptParser
 import dev.playground.engine.dependencies.DependencyResolver
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * O que compilar: os arquivos .kt de um projeto (caminhos relativos ao projeto) e o
@@ -30,6 +33,8 @@ data class CompileRequest(val project: String?, val sources: Map<String, String>
 class PreviewPipeline(
     private val compiler: SourceCompiler,
     private val previewLoader: PreviewLoader,
+    /** Onde ler o `build.gradle.kts` e os imports: fora da thread da interface. */
+    private val parseDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     /** Lê o `build.gradle.kts` contra o catálogo embutido (sem estado: um por pipeline basta). */
     private val resolver = DependencyResolver()
@@ -43,8 +48,11 @@ class PreviewPipeline(
      */
     suspend fun run(request: CompileRequest): CompilationUiState {
         val userSources = request.sources.map { (name, content) -> SourceFile(name, content) }
-        val resolution = resolver.resolve(request.buildScript)
-        val dependencyDiagnostics = resolution.diagnostics + resolver.importHints(userSources, resolution.libraries)
+        // Leitura de texto fora da thread da interface: o arquivo pode ser grande (vem até do enunciado).
+        val (resolution, dependencyDiagnostics) = withContext(parseDispatcher) {
+            val resolution = resolver.resolve(request.buildScript)
+            resolution to resolution.diagnostics + resolver.importHints(userSources, resolution.libraries)
+        }
         if (resolution.hasErrors) {
             return CompilationUiState(
                 preview = PreviewState.CompileError(resolution.diagnostics.count { it.severity == Severity.ERROR }),

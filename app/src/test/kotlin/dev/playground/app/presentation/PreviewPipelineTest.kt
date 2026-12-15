@@ -19,7 +19,7 @@ class PreviewPipelineTest {
         received += libraries
         CompilationResult.Success(Path.of("."), emptyList(), 5)
     }
-    private val pipeline = PreviewPipeline(compiler) { Result.success({}) }
+    private val pipeline = PreviewPipeline(compiler, { Result.success({}) })
     private val icons = LibraryCatalog.materialIconsExtended
 
     @Test

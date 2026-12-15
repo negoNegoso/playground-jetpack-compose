@@ -52,7 +52,7 @@ class PlaygroundViewModelTest {
         val repository = InMemoryWorkspaceRepository(initial)
         val dispatcher = StandardTestDispatcher(testScheduler)
         val store = WorkspaceStore(repository, backgroundScope, ioDispatcher = dispatcher)
-        val pipeline = PreviewPipeline(compiler) { Result.success({}) }
+        val pipeline = PreviewPipeline(compiler, { Result.success({}) }, dispatcher)
         return PlaygroundViewModel(store, pipeline, backgroundScope, example, debounceMillis = 100) to repository
     }
 
@@ -262,7 +262,8 @@ class PlaygroundViewModelTest {
             override fun createFile(path: String, content: String) = throw java.io.IOException("disco cheio")
         }
         val store = WorkspaceStore(repository, backgroundScope, ioDispatcher = StandardTestDispatcher(testScheduler))
-        val vm = PlaygroundViewModel(store, PreviewPipeline(compiler) { Result.success({}) }, backgroundScope, example, debounceMillis = 100)
+        val pipeline = PreviewPipeline(compiler, { Result.success({}) }, StandardTestDispatcher(testScheduler))
+        val vm = PlaygroundViewModel(store, pipeline, backgroundScope, example, debounceMillis = 100)
         settle()
 
         assertTrue(vm.state.value.notice!!.contains("salvar"), vm.state.value.notice)
@@ -289,7 +290,8 @@ class PlaygroundViewModelTest {
             override fun load() = WorkspaceSnapshot(mapOf("contador/Main.kt" to "fun App() {}"), setOf("contador"))
         }
         val store = WorkspaceStore(blind, backgroundScope, ioDispatcher = StandardTestDispatcher(testScheduler))
-        val vm = PlaygroundViewModel(store, PreviewPipeline(compiler) { Result.success({}) }, backgroundScope, example, debounceMillis = 100)
+        val pipeline = PreviewPipeline(compiler, { Result.success({}) }, StandardTestDispatcher(testScheduler))
+        val vm = PlaygroundViewModel(store, pipeline, backgroundScope, example, debounceMillis = 100)
         vm.onTreeItemClick("contador/Main.kt")
         assertNull(vm.createFile("Nova"))
         settle()

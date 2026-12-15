@@ -104,11 +104,13 @@ object BuildScriptParser {
         return result
     }
 
+    /** Se o `{` em [braceIndex] abre `dependencies`: olha para trás sem copiar o texto (arquivo grande não trava). */
     private fun precededByBlockName(text: String, braceIndex: Int): Boolean {
-        val before = text.substring(0, braceIndex).trimEnd()
-        if (!before.endsWith(BLOCK)) return false
-        val start = before.length - BLOCK.length
-        val previous = before.getOrNull(start - 1) ?: return true
+        var end = braceIndex
+        while (end > 0 && text[end - 1].isWhitespace()) end--
+        val start = end - BLOCK.length
+        if (start < 0 || !text.regionMatches(start, BLOCK, 0, BLOCK.length)) return false
+        val previous = text.getOrNull(start - 1) ?: return true
         return !previous.isLetterOrDigit() && previous != '_' && previous != '.'
     }
 }
