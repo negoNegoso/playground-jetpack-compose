@@ -1,17 +1,9 @@
 package dev.playground.teacher.presentation
 
 import dev.playground.classroom.teacher.ExamRun
+import dev.playground.designsystem.components.ExamBarUiState
 
-/** Faixa da prova na tela do professor. Texto pronto: a tela só desenha. */
-data class ExamBarUiState(
-    val examId: String,
-    val title: String,
-    val timeText: String,
-    val deliveriesText: String,
-    val isTimed: Boolean,
-    val isEnded: Boolean,
-)
-
+/** Converte a prova em andamento no estado da [ExamBarUiState] do designsystem. */
 object ExamBarMapper {
     /** Nulo sem prova. [nowMillis] vem de fora para o mapa ser puro e testável. */
     fun map(run: ExamRun?, nowMillis: Long, connectedCount: Int): ExamBarUiState? {

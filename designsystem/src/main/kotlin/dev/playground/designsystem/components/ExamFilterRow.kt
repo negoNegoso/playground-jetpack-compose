@@ -1,4 +1,4 @@
-package dev.playground.teacher.ui.components
+package dev.playground.designsystem.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
@@ -7,7 +7,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import dev.playground.designsystem.AcademicTheme
-import dev.playground.teacher.presentation.ExamBarUiState
 
 /**
  * Filtro da grade por prova: "Todos os alunos" e uma escolha por prova. Quebra de linha em
