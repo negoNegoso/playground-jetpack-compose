@@ -1,0 +1,115 @@
+name: Gitflow
+
+# Automação do gitflow (ver CONTRIBUTING.md). Roda a cada push na main, que só
+# recebe release/* e hotfix/* por PR:
+#
+# 1. Tag: se o PR veio de release/vX.Y.Z, cria a tag vX.Y.Z no commit da main.
+#    Se veio de hotfix/*, cria a próxima tag de patch (X.Y.Z+1) a partir da
+#    última tag. A tag dispara a publicação dos instaladores e do
+#    atualizacao.json (chamada do instaladores.yml), que vira a Release.
+#    Um push feito pelo GITHUB_TOKEN não dispara outro workflow, por isso a
+#    publicação é chamada diretamente em vez de depender do evento de tag.
+# 2. Merge back: leva a main para a develop. Se o merge não for limpo, aborta
+#    e abre um PR main -> develop para resolver à mão.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: gitflow-main
+  cancel-in-progress: false
+
+jobs:
+  preparar:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      versao: ${{ steps.tag.outputs.versao }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Descobrir o PR que entrou na main
+        id: tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          branch=$(gh api "repos/$REPO/commits/$SHA/pulls" \
+            --jq '[.[] | select(.merged_at != null)][0].head.ref // empty')
+          echo "Branch do PR: ${branch:-nenhuma}"
+          case "$branch" in
+            release/v*)
+              versao=${branch#release/v}
+              ;;
+            hotfix/*)
+              # Patch: última tag alcançável pela main antes deste merge, +1 no patch.
+              ultima=$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' "$SHA^1")
+              IFS=. read -r maj min pat <<< "${ultima#v}"
+              versao="$maj.$min.$((pat + 1))"
+              ;;
+            *)
+              echo "Não é release nem hotfix: nenhuma tag criada."
+              exit 0
+              ;;
+          esac
+          if ! [[ "$versao" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Versão inválida: '$versao' (esperado X.Y.Z)"; exit 1
+          fi
+          tag="v$versao"
+          if git rev-parse -q --verify "refs/tags/$tag" > /dev/null; then
+            echo "A tag $tag já existe. Suba a versão (release/vX.Y.Z novo)."; exit 1
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$tag" -m "Release $tag" "$SHA"
+          git push origin "refs/tags/$tag"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "versao=$versao" >> "$GITHUB_OUTPUT"
+
+  publicar:
+    needs: preparar
+    if: needs.preparar.outputs.tag != ''
+    uses: ./.github/workflows/instaladores.yml
+    with:
+      versao: ${{ needs.preparar.outputs.versao }}
+    permissions:
+      contents: write
+      pull-requests: write
+
+  merge-back:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Levar a main para a develop
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin develop
+          if git merge-base --is-ancestor origin/main origin/develop; then
+            echo "A develop já tem tudo que está na main."; exit 0
+          fi
+          git checkout -B develop origin/develop
+          if git merge --no-ff --no-edit -m "Merge back: main em develop" origin/main; then
+            git push origin develop
+            echo "develop atualizada com a main."
+          else
+            git merge --abort
+            echo "Conflito: abrindo PR main -> develop."
+            gh api "repos/$REPO/pulls" \
+              -f title="Merge back: main em develop (conflito)" \
+              -f head="main" \
+              -f base="develop" \
+              -f body="Levar a main para a develop deu conflito, então o merge automático foi cancelado. Resolva os conflitos neste PR. (Gerado pelo workflow Gitflow)" > /dev/null 2>&1 \
+            || echo "Não foi possível abrir o PR (talvez já exista um aberto)."
+          fi
