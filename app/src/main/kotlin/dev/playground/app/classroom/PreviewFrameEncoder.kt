@@ -15,7 +15,10 @@ object PreviewFrameEncoder {
     const val MAX_WIDTH = 640
 
     /** Cabe numa caixa de [maxSide] x [maxSide] (proporção mantida, nunca aumenta). */
-    fun encode(image: BufferedImage?, maxSide: Int = MAX_WIDTH): EncodedFrame? {
+    fun encode(image: BufferedImage?, maxSide: Int = MAX_WIDTH): EncodedFrame? = scale(image, maxSide)?.let(::toPng)
+
+    /** Cópia reduzida (RGB, fundo branco) que cabe em [maxSide] x [maxSide]; null sem imagem. */
+    fun scale(image: BufferedImage?, maxSide: Int = MAX_WIDTH): BufferedImage? {
         if (image == null || image.width <= 0 || image.height <= 0) return null
         val scale = minOf(1.0, maxSide.toDouble() / image.width, maxSide.toDouble() / image.height)
         val width = (image.width * scale).roundToInt().coerceAtLeast(1)
@@ -30,8 +33,13 @@ object PreviewFrameEncoder {
         } finally {
             graphics.dispose()
         }
+        return scaled
+    }
+
+    /** Codifica em PNG uma imagem já reduzida por [scale]. */
+    fun toPng(scaled: BufferedImage): EncodedFrame? {
         val out = ByteArrayOutputStream()
         if (!ImageIO.write(scaled, "png", out)) return null
-        return EncodedFrame(out.toByteArray(), width, height)
+        return EncodedFrame(out.toByteArray(), scaled.width, scaled.height)
     }
 }
