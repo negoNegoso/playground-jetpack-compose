@@ -11,7 +11,10 @@ data class Resolution(val libraries: Set<Library>, val diagnostics: List<Diagnos
 }
 
 /** Confere o `build.gradle.kts` do projeto contra o [catalog] embutido e explica, em português, o que não dá. */
-class DependencyResolver(private val catalog: List<Library> = LibraryCatalog.all) {
+class DependencyResolver(
+    private val catalog: List<Library> = LibraryCatalog.all,
+    private val androidOnly: Set<String> = LibraryCatalog.androidOnly,
+) {
 
     private val defaults = catalog.filter { it.includedByDefault }.toSet()
     private val optionals = catalog.filterNot { it.includedByDefault }
@@ -28,6 +31,10 @@ class DependencyResolver(private val catalog: List<Library> = LibraryCatalog.all
         parsed.declarations.forEach { declaration ->
             val library = catalog.firstOrNull { it.matches(declaration.coordinates) }
             when {
+                library == null && declaration.coordinates in androidOnly -> diagnostics += warning(
+                    declaration.line,
+                    "${declaration.coordinates} só existe no Android; o playground não precisa dela (linha ignorada).",
+                )
                 library == null -> diagnostics += error(declaration.line, unavailableMessage(declaration.coordinates))
                 declaration.version != null && declaration.version != library.version -> {
                     chosen += library

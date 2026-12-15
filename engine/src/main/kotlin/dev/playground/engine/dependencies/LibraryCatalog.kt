@@ -28,17 +28,8 @@ object LibraryCatalog {
             name = "Compose e Material 3",
             description = "Layouts, botões, textos, estado e animação.",
             includedByDefault = true,
-            aliases = listOf(
-                "androidx.compose.material3:material3",
-                "androidx.compose.ui:ui",
-                "androidx.compose.foundation:foundation",
-                "androidx.compose.runtime:runtime",
-                "androidx.compose.animation:animation",
-                "org.jetbrains.compose.ui:ui",
-                "org.jetbrains.compose.foundation:foundation",
-                "org.jetbrains.compose.runtime:runtime",
-                "org.jetbrains.compose.animation:animation",
-            ),
+            // Artefatos do Compose que vêm junto (o bloco padrão do Android Studio cita vários).
+            aliases = COMPOSE_ARTIFACTS.flatMap { listOf("androidx.compose.$it", "org.jetbrains.compose.$it") },
         ),
         Library(
             id = "navigation-compose",
@@ -56,7 +47,11 @@ object LibraryCatalog {
             name = "Lifecycle ViewModel Compose",
             description = "ViewModel e viewModel() nas telas.",
             includedByDefault = true,
-            aliases = listOf("androidx.lifecycle:lifecycle-viewmodel-compose"),
+            aliases = listOf(
+                "androidx.lifecycle:lifecycle-viewmodel-compose",
+                "androidx.lifecycle:lifecycle-runtime-compose",
+                "org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose",
+            ),
         ),
         Library(
             id = "kotlinx-coroutines",
@@ -86,6 +81,36 @@ object LibraryCatalog {
         ),
     )
 
+    /**
+     * Bibliotecas que só existem no Android e que o playground não precisa (a janela do preview já faz
+     * o papel da Activity). Declarar uma delas só gera aviso, para o bloco copiado do Android Studio funcionar.
+     */
+    val androidOnly: Set<String> = setOf(
+        "androidx.activity:activity-compose",
+        "androidx.core:core-ktx",
+        "androidx.appcompat:appcompat",
+        "androidx.lifecycle:lifecycle-runtime-ktx",
+        "androidx.compose.ui:ui-tooling",
+        "androidx.compose.ui:ui-tooling-preview",
+        "com.google.android.material:material",
+    )
+
     /** A biblioteca de [coordinates] ("grupo:artefato"), pela coordenada principal ou por um alias. */
     fun find(coordinates: String): Library? = all.firstOrNull { it.matches(coordinates) }
+
+    private val COMPOSE_ARTIFACTS
+        get() = listOf(
+            "material3:material3",
+            "ui:ui",
+            "ui:ui-graphics",
+            "ui:ui-text",
+            "ui:ui-unit",
+            "ui:ui-util",
+            "foundation:foundation",
+            "foundation:foundation-layout",
+            "runtime:runtime",
+            "runtime:runtime-saveable",
+            "animation:animation",
+            "animation:animation-core",
+        )
 }

@@ -7,8 +7,9 @@ import dev.playground.classroom.protocol.DiagnosticSeverity
 import dev.playground.classroom.protocol.LiveCode
 import dev.playground.classroom.protocol.LiveDiagnostic
 import dev.playground.engine.Severity
+import dev.playground.engine.dependencies.BuildScriptParser
 
-/** O que o professor vê do playground: os .kt do projeto aberto e os problemas do compilador. */
+/** O que o professor vê do playground: os .kt e o `build.gradle.kts` do projeto aberto e os problemas do compilador. */
 object LiveCodeMapper {
     /** Código do projeto da aba ativa, ou null sem arquivo aberto. */
     fun from(snapshot: WorkspaceSnapshot, state: PlaygroundUiState): LiveCode? {
@@ -17,7 +18,8 @@ object LiveCodeMapper {
         return LiveCode(
             project = project,
             activeFile = relative(active, project),
-            files = snapshot.projectSources(active),
+            files = snapshot.projectSources(active) +
+                snapshot.buildScript(active)?.let { mapOf(BuildScriptParser.FILE_NAME to it) }.orEmpty(),
             diagnostics = state.compilation.diagnostics.map { item ->
                 LiveDiagnostic(
                     severity = when (item.diagnostic.severity) {
