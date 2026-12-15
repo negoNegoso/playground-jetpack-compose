@@ -18,12 +18,15 @@ class StudioPanelsState(
     /** Ida à linha que já existia quando a tela foi montada: não é repetida. */
     alreadyAppliedNavigationId: Long? = null,
 ) {
-    private var widthClass = initialWidth
+    // Estado de snapshot: se a composição que chamou adaptTo for descartada, volta junto com o layout.
+    private var widthClass by mutableStateOf(initialWidth)
 
     var layout by mutableStateOf(PanelLayout.forWidth(initialWidth))
         private set
 
-    private var appliedNavigationId by mutableStateOf(alreadyAppliedNavigationId)
+    // De propósito fora do snapshot: marcar a ida como feita não pode recompor a tela, senão o
+    // editor recebe navigation = null e cancela a própria rolagem no meio.
+    private var appliedNavigationId: Long? = alreadyAppliedNavigationId
 
     fun toggle(panel: StudioPanel) { layout = layout.toggle(panel) }
 
