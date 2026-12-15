@@ -6,9 +6,11 @@ import javax.swing.JFileChooser
 
 /** Escolha da pasta com os instaladores baixados da release (ex.: pen drive). */
 fun interface FolderPicker {
+    /** Pasta escolhida, ou null se o professor cancelar. */
     fun pick(): Path?
 }
 
+/** Janela de escolha de pasta do Swing. */
 class SwingFolderPicker(private val parent: Component?) : FolderPicker {
     override fun pick(): Path? {
         val chooser = JFileChooser().apply {

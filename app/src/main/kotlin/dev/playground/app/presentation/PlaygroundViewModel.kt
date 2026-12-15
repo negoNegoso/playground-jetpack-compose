@@ -57,6 +57,7 @@ class PlaygroundViewModel(
     private var navigationCounter = 0L
     private var noticeJob: Job? = null
 
+    /** Estado da tela, recalculado a cada mudança no workspace ou na sessão. */
     val state: StateFlow<PlaygroundUiState> =
         combine(workspace.snapshot, session, ::toUiState)
             .stateIn(scope, SharingStarted.Eagerly, toUiState(workspace.snapshot.value, session.value))
@@ -76,6 +77,7 @@ class PlaygroundViewModel(
 
     // region Árvore de arquivos
 
+    /** Clique na árvore: pasta abre/fecha, arquivo abre numa aba. */
     fun onTreeItemClick(path: String) {
         if (workspace.snapshot.value.isFolder(path)) {
             session.update { it.copy(selected = path, expanded = it.expanded.toggle(path)) }
@@ -84,6 +86,7 @@ class PlaygroundViewModel(
         }
     }
 
+    /** Cria um .kt na pasta selecionada e abre. Retorna mensagem de erro ou null. */
     fun createFile(name: String): String? {
         WorkspacePaths.validateName(name)?.let { return it }
         val path = WorkspacePaths.join(targetFolder(), WorkspacePaths.asKotlinFileName(name))
@@ -92,6 +95,7 @@ class PlaygroundViewModel(
         return null
     }
 
+    /** Cria uma pasta dentro da selecionada. Retorna mensagem de erro ou null. */
     fun createFolder(name: String): String? {
         WorkspacePaths.validateName(name)?.let { return it }
         val path = WorkspacePaths.join(targetFolder(), name)
@@ -100,6 +104,7 @@ class PlaygroundViewModel(
         return null
     }
 
+    /** Renomeia o item selecionado, levando junto abas e pastas abertas. Retorna mensagem de erro ou null. */
     fun renameSelected(newName: String): String? {
         val from = session.value.selected ?: return null
         WorkspacePaths.validateName(newName)?.let { return it }
@@ -119,6 +124,7 @@ class PlaygroundViewModel(
         return null
     }
 
+    /** Apaga o item selecionado e fecha as abas que estavam dentro dele. */
     fun deleteSelected() {
         val path = session.value.selected ?: return
         workspace.delete(path)
@@ -186,6 +192,7 @@ class PlaygroundViewModel(
 
     // region Abas e editor
 
+    /** Abre [path] numa aba, seleciona na árvore e abre as pastas acima. */
     fun openFile(path: String) = session.update {
         it.copy(tabs = it.tabs.open(path), selected = path, expanded = it.expanded + ancestorsOf(path))
     }
@@ -199,14 +206,17 @@ class PlaygroundViewModel(
         }
     }
 
+    /** Fecha a aba de [path]. */
     fun closeTab(path: String) = session.update { it.copy(tabs = it.tabs.close(path)) }
 
+    /** Texto ou cursor do editor mudou: guarda e agenda a gravação. */
     fun onEditorChange(value: TextFieldValue) {
         val path = session.value.tabs.active ?: return
         session.update { it.copy(editorValues = it.editorValues + (path to value)) }
         workspace.updateFile(path, value.text)
     }
 
+    /** Clique num problema: abre o arquivo e leva o cursor à linha e coluna. */
     fun onDiagnosticClick(item: DiagnosticItem) {
         val path = item.workspacePath ?: return
         val line = item.diagnostic.line ?: return
@@ -228,8 +238,10 @@ class PlaygroundViewModel(
     /** Grava o que foi digitado e ainda não foi para o disco (antes de reiniciar para atualizar). */
     fun flushPendingSaves() = workspace.flushAll()
 
+    /** O modo prova barrou uma cola de fora: avisa o aluno. */
     fun onPasteBlocked() = showNotice("Só é permitido colar o que foi copiado dentro do playground.")
 
+    /** Salva [target] em [destination] e avisa o resultado (nunca lança exceção). */
     fun export(target: ExportTarget, destination: Path) {
         val message = runCatching { exporter.export(workspace.snapshot.value, target, destination) }.fold(
             onSuccess = { count -> "Exportado ($count arquivo${if (count == 1) "" else "s"}): $destination" },
@@ -249,6 +261,7 @@ class PlaygroundViewModel(
 
     // endregion
 
+    /** O código do aluno lançou exceção no preview: mostra o erro no lugar dele. */
     fun onPreviewCrashed(error: Throwable) = session.update {
         it.copy(compilation = it.compilation.copy(preview = PreviewState.RuntimeError(error.describe())))
     }

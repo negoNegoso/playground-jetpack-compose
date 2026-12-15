@@ -7,7 +7,7 @@ object ClassroomProtocol {
     const val SERVICE = "compose-playground-classroom"
 
     /** Sobe quando uma mudança quebra a compatibilidade entre versões dos apps. */
-    const val VERSION = 4
+    const val VERSION = 5
 
     /** Maior foto (PNG) aceita: em base64 cabe na linha de [MAX_MESSAGE_CHARS] com folga. */
     const val MAX_FRAME_BYTES = 512 * 1024

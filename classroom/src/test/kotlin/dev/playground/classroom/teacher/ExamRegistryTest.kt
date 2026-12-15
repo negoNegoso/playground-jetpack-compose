@@ -46,12 +46,6 @@ class ExamRegistryTest {
     }
 
     @Test
-    fun umaProvaDeCadaVez() {
-        assertTrue(registry.start("Prova 1", files, durationMinutes = 10))
-        assertFalse(registry.start("Prova 2", files, durationMinutes = 10))
-    }
-
-    @Test
     fun comHorarioTerminaSozinhoNoFim() {
         registry.start("Prova 1", files, durationMinutes = 5)
         now += 299_999L

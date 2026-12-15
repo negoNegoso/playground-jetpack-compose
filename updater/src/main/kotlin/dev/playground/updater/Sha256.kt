@@ -5,9 +5,12 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.security.MessageDigest
 
+/** Hash SHA-256 em hexadecimal minúsculo, como no `atualizacao.json`. */
 object Sha256 {
+    /** Hash do arquivo em [path], lido em blocos (instaladores têm centenas de MB). */
     fun of(path: Path): String = Files.newInputStream(path).use(::of)
 
+    /** Hash de todo o conteúdo de [input], sem fechar o stream. */
     fun of(input: InputStream): String {
         val digest = MessageDigest.getInstance("SHA-256")
         val buffer = ByteArray(64 * 1024)

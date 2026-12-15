@@ -10,10 +10,12 @@ class PasteGuard(private val examMode: ExamModeController = AlwaysOnExamMode) {
 
     private val internalCopies = mutableSetOf<String>()
 
+    /** Registra o hash de um texto copiado ou recortado dentro do playground. */
     fun recordInternalCopy(text: String) {
         internalCopies += fingerprint(text)
     }
 
+    /** Se [text] pode ser colado: modo prova desligado ou texto copiado aqui dentro. */
     fun allowsPaste(text: String): Boolean = !examMode.isEnabled() || fingerprint(text) in internalCopies
 
     /** Quebras de linha mudam entre sistemas e ao passar pelo clipboard; normalizamos antes do hash. */

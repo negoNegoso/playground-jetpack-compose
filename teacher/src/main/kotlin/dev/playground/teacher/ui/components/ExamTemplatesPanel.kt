@@ -1,0 +1,125 @@
+package dev.playground.teacher.ui.components
+
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import dev.playground.designsystem.AcademicBreakpoints
+import dev.playground.designsystem.AcademicTheme
+import dev.playground.designsystem.WindowWidthClass
+import dev.playground.designsystem.components.ButtonSize
+import dev.playground.designsystem.components.PanelCard
+import dev.playground.designsystem.components.PanelHeader
+import dev.playground.designsystem.components.PrimaryButton
+import dev.playground.designsystem.components.SecondaryButton
+import dev.playground.teacher.presentation.ExamTemplateRow
+
+/**
+ * Lista das provas cadastradas (Professor-0-provas no canvas). Janela larga: tabela; janela estreita:
+ * um cartão por prova, com as ações rolando na horizontal. Só desenha o que recebe.
+ */
+@Composable
+fun ExamTemplatesPanel(
+    rows: List<ExamTemplateRow>,
+    onApply: (String) -> Unit,
+    onEdit: (String) -> Unit,
+    onDuplicate: (String) -> Unit,
+    onNew: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    PanelCard(modifier) {
+        PanelHeader(title = "Provas cadastradas", trailing = {
+            PrimaryButton(onClick = onNew, size = ButtonSize.Small) { Text("Nova prova") }
+        })
+        if (rows.isEmpty()) {
+            Text(
+                "Nenhuma prova cadastrada ainda.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = AcademicTheme.colors.textMuted,
+                modifier = Modifier.padding(horizontal = AcademicTheme.spacing.stackMd, vertical = AcademicTheme.spacing.stackSm),
+            )
+            return@PanelCard
+        }
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val wide = AcademicBreakpoints.widthClassOf(maxWidth) != WindowWidthClass.Compact
+            Column(
+                Modifier.padding(horizontal = AcademicTheme.spacing.stackMd),
+                verticalArrangement = Arrangement.spacedBy(AcademicTheme.spacing.gutter),
+            ) {
+                rows.forEach { row ->
+                    if (wide) WideRow(row, onApply, onEdit, onDuplicate)
+                    else NarrowRow(row, onApply, onEdit, onDuplicate)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WideRow(
+    row: ExamTemplateRow,
+    onApply: (String) -> Unit,
+    onEdit: (String) -> Unit,
+    onDuplicate: (String) -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(AcademicTheme.spacing.gutter),
+    ) {
+        Text(row.title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(3f))
+        Text(row.timeText, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1.2f))
+        Text(row.filesText, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(0.6f))
+        Row(
+            Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(AcademicTheme.spacing.stackSm),
+        ) {
+            Actions(row.id, onApply, onEdit, onDuplicate)
+        }
+    }
+}
+
+@Composable
+private fun NarrowRow(
+    row: ExamTemplateRow,
+    onApply: (String) -> Unit,
+    onEdit: (String) -> Unit,
+    onDuplicate: (String) -> Unit,
+) {
+    Column(Modifier.fillMaxWidth()) {
+        Text(row.title, style = MaterialTheme.typography.titleSmall)
+        Text(
+            "${row.timeText} · ${row.filesText} arquivos",
+            style = MaterialTheme.typography.bodySmall,
+            color = AcademicTheme.colors.textMuted,
+        )
+        Row(
+            Modifier.padding(top = 8.dp).horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(AcademicTheme.spacing.stackSm),
+        ) {
+            Actions(row.id, onApply, onEdit, onDuplicate)
+        }
+    }
+}
+
+@Composable
+private fun Actions(
+    id: String,
+    onApply: (String) -> Unit,
+    onEdit: (String) -> Unit,
+    onDuplicate: (String) -> Unit,
+) {
+    PrimaryButton(onClick = { onApply(id) }, size = ButtonSize.Small) { Text("Aplicar") }
+    SecondaryButton(onClick = { onEdit(id) }, size = ButtonSize.Small) { Text("Editar") }
+    SecondaryButton(onClick = { onDuplicate(id) }, size = ButtonSize.Small) { Text("Duplicar") }
+}

@@ -6,9 +6,11 @@ import javax.swing.JFileChooser
 
 /** Escolha do enunciado: um arquivo .kt ou uma pasta inteira. */
 fun interface AssignmentPicker {
+    /** Caminho escolhido, ou null se o professor cancelar. */
     fun pick(): Path?
 }
 
+/** Janela de escolha do Swing, aceitando arquivos e pastas. */
 class SwingAssignmentPicker(private val parent: Component?) : AssignmentPicker {
     override fun pick(): Path? {
         val chooser = JFileChooser().apply {

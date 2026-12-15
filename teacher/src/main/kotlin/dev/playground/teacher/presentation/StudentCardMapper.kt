@@ -21,6 +21,7 @@ class StudentCardMapper(private val zone: ZoneId = ZoneId.systemDefault()) {
         latestVersion: AppVersion? = null,
         live: LiveWork? = null,
         bitmap: ImageBitmap? = null,
+        semesterName: String? = null,
     ): StudentCardUiState {
         val version = AppVersion.parse(presence.machine.appVersion)
         val (statusText, tone) = statusOf(presence)
@@ -32,6 +33,7 @@ class StudentCardMapper(private val zone: ZoneId = ZoneId.systemDefault()) {
                 presence.machine.operatingSystem,
                 presence.address,
                 version?.let { "v$it" },
+                semesterName?.let { "Semestre $it" },
             ).joinToString(" · "),
             statusText = statusText,
             statusTone = tone,

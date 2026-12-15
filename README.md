@@ -31,7 +31,7 @@ Feito para aulas e provas.
 |          | `presentation`: `PlaygroundViewModel` e `PreviewPipeline`. |
 |          | `ui`: tela e componentes sem estado próprio. |
 |          | `classroom`: liga o playground à aula do professor (`ClassroomController`, status do aluno). |
-| `designsystem` | Design "Academic Excellence" compartilhado pelos dois apps (cores, Hanken Grotesk embutida, botões, pílulas e cards). |
+| `designsystem` | Design "Academic Excellence" compartilhado pelos dois apps (cores, Hanken Grotesk embutida, botões, pílulas, cards e componentes). Ver [designsystem/README.md](designsystem/README.md). |
 | `classroom` | Rede local professor/alunos, sem UI: protocolo JSON, descoberta por broadcast UDP, servidor do professor e cliente do aluno. |
 | `updater` | Atualização automática sem UI: versão, `atualizacao.json` com SHA-256, download conferido e instalador por sistema. |
 | `teacher` | App **Playground Professor** (Compose Desktop). |
@@ -48,7 +48,8 @@ argumento). Para liberar outra biblioteca, adicione-a em `app/build.gradle.kts`.
 ```bash
 ./gradlew :app:run     # abre o playground
 ./gradlew :app:run -Dplayground.workspace=/outra/pasta   # usa outra pasta de trabalho
-./gradlew test         # testes do motor e do ViewModel
+./gradlew test         # todos os testes
+./gradlew koverHtmlReport   # cobertura em build/reports/kover/html
 ```
 
 Requer JDK 17 ou mais novo para rodar o Gradle; o JDK 21 do projeto é baixado automaticamente.
@@ -161,3 +162,10 @@ instalador). Os apps só instalam um arquivo cujo hash confere.
   Windows (MSI por usuário) e macOS (troca do `.app`) são automáticos; no
   Linux o `.deb` pede administrador, então o app mostra o comando.
 - Rodando pelo Gradle (sem `-PappVersion`) a atualização fica desligada.
+
+## Documentação
+
+- [Guia do aluno](docs/guias/aluno.md) e [guia do professor](docs/guias/professor.md)
+- [Arquitetura](docs/arquitetura.md)
+- [Como contribuir e padrões de código](CONTRIBUTING.md)
+- [Índice completo](docs/README.md)

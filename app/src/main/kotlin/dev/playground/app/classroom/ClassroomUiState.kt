@@ -2,6 +2,7 @@ package dev.playground.app.classroom
 
 import androidx.compose.runtime.Immutable
 import dev.playground.classroom.discovery.TeacherEndpoint
+import dev.playground.classroom.protocol.SemesterOption
 
 /** O que o playground mostra sobre a aula. */
 @Immutable
@@ -14,4 +15,6 @@ data class ClassroomUiState(
     val isHandRaised: Boolean = false,
     /** Último aviso do professor, até o aluno fechar. */
     val announcement: String? = null,
+    /** Semestres para escolher ao conectar. Vazio quando não há o que escolher ou o aluno já escolheu. */
+    val semesterChoices: List<SemesterOption> = emptyList(),
 )

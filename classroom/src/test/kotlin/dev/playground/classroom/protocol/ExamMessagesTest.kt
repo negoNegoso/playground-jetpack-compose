@@ -10,8 +10,8 @@ class ExamMessagesTest {
     private val json = ClassroomProtocol.json
 
     @Test
-    fun protocoloSobeParaQuatro() {
-        assertEquals(4, ClassroomProtocol.VERSION)
+    fun protocoloSobeParaCinco() {
+        assertEquals(5, ClassroomProtocol.VERSION)
     }
 
     @Test

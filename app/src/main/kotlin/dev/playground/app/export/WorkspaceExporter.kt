@@ -14,6 +14,7 @@ sealed interface ExportTarget {
     /** Nome sugerido para o arquivo salvo. */
     val suggestedName: String
 
+    /** Um arquivo, salvo como está. */
     data class SingleFile(val path: String) : ExportTarget {
         override val suggestedName = WorkspacePaths.nameOf(path)
     }
@@ -23,6 +24,7 @@ sealed interface ExportTarget {
         override val suggestedName = "${WorkspacePaths.nameOf(path)}.zip"
     }
 
+    /** Todos os projetos, num .zip só. */
     data object Everything : ExportTarget {
         override val suggestedName = "compose-playground.zip"
     }

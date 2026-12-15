@@ -25,6 +25,7 @@ import dev.playground.designsystem.components.AnnouncementBanner
 import dev.playground.app.ui.components.classroom.ClassroomActions
 import dev.playground.app.ui.components.classroom.ClassroomStatus
 import dev.playground.app.ui.components.classroom.ExamBand
+import dev.playground.app.ui.components.classroom.SemesterChoiceDialog
 import dev.playground.classroom.discovery.TeacherEndpoint
 import dev.playground.classroom.machine.MachineInfoProvider
 import dev.playground.designsystem.components.UpdateBadge
@@ -140,6 +141,9 @@ private fun ClassroomSection(controller: ClassroomController) {
 private fun AnnouncementSection(controller: ClassroomController) {
     val state by controller.state.collectAsState()
     state.announcement?.let { AnnouncementBanner(it, controller::dismissAnnouncement) }
+    if (state.semesterChoices.isNotEmpty()) {
+        SemesterChoiceDialog(state.semesterChoices, onChoose = controller::chooseSemester)
+    }
 }
 
 /** Entregas de prova que ainda não tiveram comprovante: ficam aqui até o professor confirmar. */
