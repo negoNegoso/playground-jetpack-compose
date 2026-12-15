@@ -15,6 +15,7 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,7 +46,11 @@ fun CodeViewer(files: List<String>, activeFile: String?, code: Map<String, Strin
         }
         val source = shown?.let { code[it] }.orEmpty()
         val lines = remember(source) { CodeViewerLines.numbered(source) }
-        val style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
+        // Cada linha é um Text: sem Trim.None ela perderia o espaçamento de linha que o texto inteiro tinha.
+        val style = MaterialTheme.typography.bodySmall.copy(
+            fontFamily = FontFamily.Monospace,
+            lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
+        )
         // Largura da linha mais comprida: a rolagem horizontal precisa dela, já que a lista não tem uma largura própria.
         val measurer = rememberTextMeasurer()
         val density = LocalDensity.current
