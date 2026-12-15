@@ -60,6 +60,12 @@ class PresenceRegistry(private val clock: () -> Long = System::currentTimeMillis
         map + (id to entry.copy(presence = entry.presence.copy(disconnectedAtMillis = clock())))
     }
 
+    /** Professor muda o semestre de um aluno (regra S5). Quem não existe fica como está. */
+    fun semesterChanged(id: String, semesterId: String?) = mutate { map ->
+        val entry = map[id] ?: return@mutate map
+        map + (id to entry.copy(presence = entry.presence.copy(semesterId = semesterId)))
+    }
+
     /** Tira da lista um computador que saiu (o professor já viu o aviso). */
     fun dismiss(id: String) = mutate { map -> if (map[id]?.presence?.isOnline == false) map - id else map }
 

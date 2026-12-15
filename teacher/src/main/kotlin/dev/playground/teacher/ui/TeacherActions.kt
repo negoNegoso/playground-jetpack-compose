@@ -28,6 +28,8 @@ interface TeacherActions {
     fun onPickExamFolder(): Path?
     fun onSaveExamTemplate(id: String?, title: String, durationMinutes: Int?, folder: Path?)
     fun onSaveSemester(id: String?, name: String)
+    fun onSetExamFilter(examId: String?)
+    fun onChangeSemester(studentId: String, semesterId: String?)
     fun onRemoveSemester(id: String)
 
     /** Abre a tela do aluno (código ao vivo) e volta para a grade. */

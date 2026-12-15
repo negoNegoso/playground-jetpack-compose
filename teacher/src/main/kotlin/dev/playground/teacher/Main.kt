@@ -59,6 +59,7 @@ fun main() = application {
         val exams by viewModel.exams.collectAsState()
         val examTemplates by viewModel.examTemplates.collectAsState()
         val semesters by viewModel.semestersState.collectAsState()
+        val examFilter by viewModel.examFilterState.collectAsState()
 
         val assignmentPicker = remember { SwingAssignmentPicker(window) }
         val actions = remember(viewModel) {
@@ -88,6 +89,8 @@ fun main() = application {
                 override fun onDuplicateExamTemplate(id: String) = viewModel.duplicateExamTemplate(id)
                 override fun onPickExamFolder(): Path? = assignmentPicker.pick()
                 override fun onSaveSemester(id: String?, name: String) = viewModel.saveSemester(id, name)
+                override fun onSetExamFilter(examId: String?) = viewModel.setExamFilter(examId)
+                override fun onChangeSemester(studentId: String, semesterId: String?) = viewModel.changeSemester(studentId, semesterId)
                 override fun onRemoveSemester(id: String) = viewModel.removeSemester(id)
                 override fun onSaveExamTemplate(id: String?, title: String, durationMinutes: Int?, folder: Path?) =
                     viewModel.saveExamTemplate(id, title, durationMinutes, folder)
@@ -97,7 +100,14 @@ fun main() = application {
         }
 
         AcademicTheme {
-            TeacherScreen(state = state, exams = exams, examTemplates = examTemplates, semesters = semesters, actions = actions)
+            TeacherScreen(
+                state = state,
+                exams = exams,
+                examTemplates = examTemplates,
+                semesters = semesters,
+                examFilter = examFilter,
+                actions = actions,
+            )
         }
     }
 }

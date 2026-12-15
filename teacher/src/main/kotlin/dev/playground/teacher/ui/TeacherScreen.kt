@@ -32,6 +32,8 @@ import dev.playground.teacher.presentation.TeacherUiState
 import dev.playground.teacher.ui.components.AnnouncementDialog
 import dev.playground.teacher.ui.components.ExamTemplateDialog
 import dev.playground.teacher.ui.components.SemesterNameDialog
+import dev.playground.teacher.ui.components.SemesterPickerDialog
+import dev.playground.teacher.ui.components.ExamFilterRow
 import dev.playground.teacher.ui.components.SemestersPanel
 import dev.playground.classroom.teacher.Semester
 import java.nio.file.Path
@@ -56,6 +58,7 @@ fun TeacherScreen(
     exams: List<ExamBarUiState>,
     examTemplates: List<ExamTemplateRow> = emptyList(),
     semesters: List<Semester> = emptyList(),
+    examFilter: String? = null,
     actions: TeacherActions,
 ) {
     val spacing = AcademicTheme.spacing
@@ -63,6 +66,7 @@ fun TeacherScreen(
     var examEditing by remember { mutableStateOf<ExamEditing?>(null) }
     var examFolder by remember { mutableStateOf<Path?>(null) }
     var semesterEditing by remember { mutableStateOf<SemesterEditing?>(null) }
+    var semesterStudent by remember { mutableStateOf<String?>(null) }
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column {
@@ -142,14 +146,37 @@ fun TeacherScreen(
                         modifier = Modifier.padding(horizontal = spacing.stackMd, vertical = spacing.stackMd),
                     )
                     if (state.offlineCount > 0) OfflineBanner(state.offlineCount, Modifier.padding(spacing.stackMd))
+                    if (exams.isNotEmpty()) {
+                        ExamFilterRow(
+                            exams = exams,
+                            selectedExamId = examFilter,
+                            onSelect = actions::onSetExamFilter,
+                            modifier = Modifier.padding(horizontal = spacing.stackMd, vertical = spacing.stackSm),
+                        )
+                    }
                     StudentGrid(
                         students = state.students,
-                        actionsFor = { student -> cardActions(student, actions) { announcementTarget = it } },
+                        actionsFor = { student ->
+                            cardActions(
+                                student,
+                                actions,
+                                openAnnouncement = { announcementTarget = it },
+                                openSemester = { semesterStudent = it },
+                            )
+                        },
                         modifier = Modifier.weight(1f),
                     )
                 }
             }
         }
+    }
+
+    semesterStudent?.let { studentId ->
+        SemesterPickerDialog(
+            semesters = semesters,
+            onPick = { actions.onChangeSemester(studentId, it) },
+            onDismiss = { semesterStudent = null },
+        )
     }
 
     semesterEditing?.let { editing ->
@@ -186,7 +213,9 @@ private fun cardActions(
     student: StudentCardUiState,
     actions: TeacherActions,
     openAnnouncement: (AnnouncementTarget) -> Unit,
+    openSemester: (String) -> Unit,
 ) = object : StudentCardActions {
+    override fun onChangeSemester() = openSemester(student.id)
     override fun onDismiss() = actions.onDismissStudent(student.id)
     override fun onLowerHand() = actions.onLowerHand(student.id)
     override fun onSendAnnouncement() = openAnnouncement(AnnouncementTarget(student.id, student.title))

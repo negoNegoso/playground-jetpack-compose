@@ -33,6 +33,9 @@ interface StudentCardActions {
 
     /** Abre a tela do aluno (código, problemas e preview). */
     fun onOpen()
+
+    /** Troca o semestre do aluno (regra S5). */
+    fun onChangeSemester() {}
 }
 
 /**
@@ -64,7 +67,12 @@ fun StudentCard(student: StudentCardUiState, actions: StudentCardActions, modifi
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                if (student.isOnline) CardMenu(actions)
+                if (student.isOnline) {
+                    SecondaryButton(onClick = actions::onChangeSemester, size = ButtonSize.Small) {
+                        Text("Semestre", style = MaterialTheme.typography.labelMedium)
+                    }
+                    CardMenu(actions)
+                }
             }
             Text(
                 student.subtitle,

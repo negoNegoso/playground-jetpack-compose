@@ -55,6 +55,10 @@ class TeacherViewModel(
     private val semesters: SemesterStore? = null,
 ) {
     private val selectedStudent = MutableStateFlow<String?>(null)
+    private val examFilter = MutableStateFlow<String?>(null)
+
+    /** Prova escolhida no filtro da grade; nulo: todos os alunos. */
+    val examFilterState: StateFlow<String?> = examFilter.asStateFlow()
     private val imageCache = PreviewImageCache()
     private val serverState = MutableStateFlow<ServerUiState>(ServerUiState.Starting)
     private val notice = MutableStateFlow<String?>(null)
@@ -73,21 +77,40 @@ class TeacherViewModel(
     private data class Updates(val library: LibraryState, val self: UpdateState)
 
     /** Alunos, código ao vivo e aluno aberto juntos (mesmo motivo). */
-    private data class Classroom(val students: List<StudentPresence>, val live: Map<String, LiveWork>, val selected: String?)
+    private data class Classroom(
+        val students: List<StudentPresence>,
+        val live: Map<String, LiveWork>,
+        val selected: String?,
+        val examFilter: String?,
+        val semesters: List<Semester>,
+    )
 
     val state: StateFlow<TeacherUiState> =
         combine(
             serverState,
-            combine(server.students, server.liveWork.work, selectedStudent, ::Classroom),
+            combine(server.students, server.liveWork.work, selectedStudent, examFilter, semesterList, ::Classroom),
             server.settings,
             combine(studentUpdates.state, selfUpdate.state, ::Updates),
             notice,
         ) { serverUi, classroom, settings, updates, noticeText ->
             val latest = (updates.library as? LibraryState.Ready)?.version
             imageCache.retainOnly(classroom.students.mapTo(mutableSetOf()) { it.id })
-            val cards = classroom.students.map { presence ->
+            val names = classroom.semesters.associate { it.id to it.name }
+            val filterRun = classroom.examFilter?.let { id -> server.exam.runs.value.firstOrNull { it.id == id } }
+            val visible = classroom.students.filter { presence ->
+                filterRun == null ||
+                    ExamAudience.reaches(filterRun.target, presence) ||
+                    server.exam.assignedRun(presence.id)?.id == filterRun.id
+            }
+            val cards = visible.map { presence ->
                 val live = classroom.live[presence.id]
-                mapper.map(presence, latest, live, live?.frame?.let { imageCache.bitmapOf(presence.id, it) })
+                mapper.map(
+                    presence,
+                    latest,
+                    live,
+                    live?.frame?.let { imageCache.bitmapOf(presence.id, it) },
+                    semesterName = presence.semesterId?.let(names::get),
+                )
             }
             TeacherUiState(
                 server = serverUi,
@@ -166,6 +189,19 @@ class TeacherViewModel(
             withContext(ioDispatcher) { store.remove(id) }
             reloadSemesters()
         }
+    }
+
+    /** Filtra a grade por prova ([examId]); nulo mostra todos os alunos. */
+    fun setExamFilter(examId: String?) {
+        examFilter.value = examId
+    }
+
+    /** Troca o semestre de um aluno que não está numa prova (regra S5). */
+    fun changeSemester(studentId: String, semesterId: String?) {
+        showNotice(
+            if (server.changeSemester(studentId, semesterId)) "Semestre trocado."
+            else "Este aluno está numa prova em andamento. O semestre só muda depois dela.",
+        )
     }
 
     /** Relê os semestres do disco (fora da thread da tela). */

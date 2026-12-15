@@ -105,6 +105,16 @@ class ClassroomServer(
     /** Envia um aviso. [to]: id do aluno, ou null para a turma toda. Devolve quantos receberam. */
     fun sendAnnouncement(text: String, to: String? = null): Int = send(TeacherMessage.AnnouncementSent(text), to)
 
+    /**
+     * Troca o semestre de um aluno (regra S5). Recusa quem está numa prova em andamento:
+     * a prova dele já foi definida pelo semestre anterior. Falso se recusou.
+     */
+    fun changeSemester(studentId: String, semesterId: String?): Boolean {
+        if (exam.assignedRun(studentId)?.ended == false) return false
+        registry.semesterChanged(studentId, semesterId)
+        return true
+    }
+
     /** Tira da lista um computador que saiu da rede, junto com o código ao vivo dele. */
     fun dismiss(studentId: String) {
         if (registry.students.value.any { it.id == studentId && !it.isOnline }) {
