@@ -63,7 +63,9 @@ compõem o `designsystem`):
 - `classroom` bem coberto (servidor, cliente, carga, resiliência).
 - `updater`: 1 arquivo de teste para 12 de código.
 - `designsystem`: nenhum teste.
-- Sem medição de cobertura.
+- Cobertura de linhas medida com Kover (PR de cobertura): **51 % no total**;
+  `engine` 98 %, `classroom` 94 %, `updater` 73 %, `app` 52 %, `teacher` 22 %,
+  `designsystem` 9 %. A parte baixa é quase toda tela Compose.
 
 ## Plano (ordem de entrega)
 

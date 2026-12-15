@@ -15,5 +15,12 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v4
-      - name: Testes
-        run: ./gradlew test --console=plain
+      - name: Testes e cobertura
+        run: ./gradlew test koverLog koverHtmlReport --console=plain
+      - name: Relatório de cobertura
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cobertura
+          path: build/reports/kover/html
+          if-no-files-found: ignore
