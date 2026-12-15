@@ -12,6 +12,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -98,6 +99,7 @@ private fun ToggleButton(description: String, glyph: String, onClick: () -> Unit
         size = ButtonSize.Small,
         modifier = Modifier.semantics { contentDescription = description },
     ) {
-        Text(glyph, style = MaterialTheme.typography.labelLarge)
+        // A seta é só visual: o leitor de tela lê a descrição do botão.
+        Text(glyph, style = MaterialTheme.typography.labelLarge, modifier = Modifier.clearAndSetSemantics {})
     }
 }

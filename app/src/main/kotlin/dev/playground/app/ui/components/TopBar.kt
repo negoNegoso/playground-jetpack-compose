@@ -67,8 +67,10 @@ fun TopBar(
                 if (widthClass == WindowWidthClass.Expanded) {
                     StatusPill("Projeto: ${activeProject ?: "raiz"}", PillTone.Neutral, maxLines = 1)
                 }
-                Box(Modifier.weight(1f))
-                if (!compact) ExamModeBadge(Modifier.weight(1f, fill = false))
+                // O espaço livre fica todo com o aviso, alinhado à direita; só corta se não couber.
+                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                    if (!compact) ExamModeBadge()
+                }
                 DropdownButton(
                     label = "Exportar",
                     style = MenuButtonStyle.Secondary,

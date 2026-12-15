@@ -45,6 +45,15 @@ class PanelLayoutTest {
     }
 
     @Test
+    fun `open reabre um painel recolhido e não mexe nos outros`() {
+        val collapsed = PanelLayout(editor = false, preview = false)
+        val reopened = collapsed.open(StudioPanel.EDITOR)
+        assertTrue(reopened.isOpen(StudioPanel.EDITOR))
+        assertFalse(reopened.isOpen(StudioPanel.PREVIEW))
+        assertEquals(reopened, reopened.open(StudioPanel.EDITOR), "abrir o que já está aberto não muda nada")
+    }
+
+    @Test
     fun `nunca deixa todos os painéis recolhidos`() {
         val onlyEditor = PanelLayout(files = false, preview = false, problems = false)
         val attempt = onlyEditor.toggle(StudioPanel.EDITOR)

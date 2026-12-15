@@ -34,6 +34,9 @@ data class PanelLayout(
         }
     }
 
+    /** Garante o painel aberto (ex.: o aluno clicou num erro com o editor recolhido). */
+    fun open(panel: StudioPanel): PanelLayout = if (isOpen(panel)) this else toggle(panel)
+
     private fun openCount(): Int = listOf(files, editor, preview, problems).count { it }
 
     companion object {

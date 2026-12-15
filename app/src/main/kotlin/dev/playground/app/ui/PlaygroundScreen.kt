@@ -16,6 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -120,8 +121,12 @@ private fun WorkArea(
     previewCapture: GraphicsLayerPreviewCapture?,
 ) {
     val spacing = AcademicTheme.spacing
-    var layout by remember { mutableStateOf(PanelLayout.forWidth(widthClass)) }
+    // Ao mudar de faixa de largura, volta ao padrão daquela faixa; dentro dela, vale a escolha do aluno.
+    var layout by remember(widthClass) { mutableStateOf(PanelLayout.forWidth(widthClass)) }
     fun toggle(panel: StudioPanel) { layout = layout.toggle(panel) }
+    ReopenEditorOnNavigation(state) { layout = layout.open(StudioPanel.EDITOR) }
+    // Só Arquivos aberto em cima: ele ocupa a largura, em vez de deixar um vazio ao lado.
+    val filesFillRow = layout.files && !layout.editor && !layout.preview
 
     Column(Modifier.fillMaxSize().padding(spacing.gutter), verticalArrangement = Arrangement.spacedBy(spacing.gutter)) {
         Row(
@@ -132,7 +137,11 @@ private fun WorkArea(
                 title = "Arquivos",
                 expanded = layout.files,
                 onToggle = { toggle(StudioPanel.FILES) },
-                modifier = if (layout.files) Modifier.width(260.dp).fillMaxHeight() else Modifier.width(RAIL_WIDTH).fillMaxHeight(),
+                modifier = when {
+                    filesFillRow -> Modifier.weight(1f).fillMaxHeight()
+                    layout.files -> Modifier.width(FILES_WIDTH).fillMaxHeight()
+                    else -> Modifier.width(RAIL_WIDTH).fillMaxHeight()
+                },
             ) {
                 FileTreePanel(state.tree, state.selectedPath, actions)
             }
@@ -179,6 +188,23 @@ private fun WorkArea(
     }
 }
 
+/**
+ * Abrir um arquivo ou clicar num erro leva ao editor: se ele estiver recolhido, reabre.
+ * Ignora o estado inicial, para não reabrir só por a tela ter sido montada.
+ */
+@Composable
+private fun ReopenEditorOnNavigation(state: PlaygroundUiState, onNavigate: () -> Unit) {
+    val target = state.navigation?.id to state.activeTab
+    var seen by remember { mutableStateOf(target) }
+    LaunchedEffect(target) {
+        if (target != seen) {
+            seen = target
+            onNavigate()
+        }
+    }
+}
+
+private val FILES_WIDTH = 260.dp
 private val RAIL_WIDTH = 44.dp
 private val RAIL_HEIGHT = 44.dp
 private val PROBLEMS_HEIGHT = 160.dp

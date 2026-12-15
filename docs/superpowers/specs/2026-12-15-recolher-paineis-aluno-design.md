@@ -1,4 +1,4 @@
-# Recolher painéis no app do aluno (rascunho para aprovação)
+# Recolher painéis no app do aluno
 
 ## Intenção
 O aluno precisa ganhar espaço na tela quando quiser: esconder o Preview, o painel de Problemas e o de Arquivos, e reabri-los depois. Hoje a tela tem três colunas fixas (Arquivos 260 dp, Editor, Preview) e o Problemas fica preso embaixo do editor com 160 dp.
@@ -11,8 +11,8 @@ O aluno precisa ganhar espaço na tela quando quiser: esconder o Preview, o pain
 ## Metas
 - Preview, Problemas e Arquivos podem ser recolhidos e reabertos com um clique no cabeçalho.
 - Painel recolhido vira uma faixa fina com o título e o botão de reabrir; nada some sem rastro.
-- Responsivo: em janela estreita (Compact, até 600 dp) o Preview e o Arquivos começam recolhidos; em janela grande começam abertos.
-- Componente novo `CollapsiblePanel` no designsystem (espelha o catálogo), usado pelas três telas.
+- Responsivo: em janela estreita (Compact, até 600 dp) Preview e Arquivos começam recolhidos; em janela média (Medium) só Arquivos; em janela grande tudo aberto. Ao mudar de faixa de largura, o layout volta ao padrão da faixa.
+- Componente novo `CollapsiblePanel` no designsystem (espelha o catálogo), usado pelos quatro painéis.
 
 ## Não-metas
 - Não mexer no fluxo de prova, na cola bloqueada ou no monitoramento da turma.
@@ -24,11 +24,18 @@ O aluno precisa ganhar espaço na tela quando quiser: esconder o Preview, o pain
 3. **Os dois juntos.** Mais completo, mais código para pouco ganho nesta fatia.
 
 ## Partes do desenho
-- `CollapsiblePanel(title, expanded, onToggle, content)` no designsystem: quando aberto mostra o conteúdo; quando fechado mostra a faixa.
-- Estado de "aberto/fechado" fica no `PlaygroundViewModel` (um valor por painel), para o `PlaygroundScreen` continuar sem estado próprio.
+- `CollapsiblePanel(title, expanded, onToggle, modifier, edge, trailing, content)` no designsystem: aberto, card com cabeçalho e botão com seta; fechado, faixa de 44 dp. `CollapseEdge` (Start, End, Bottom) define a seta e se a faixa é vertical ou horizontal.
+- Estado de "aberto/fechado" (`PanelLayout`, lógica pura testada) fica na própria tela (`WorkArea`), porque é só visual e depende da largura da janela. Decisão de implementação: mudou em relação ao rascunho, que previa o ViewModel.
+- Problemas fica embaixo de toda a área de trabalho (antes só embaixo do editor), para poder recolher o editor sem esconder os erros.
+- Abrir um arquivo ou clicar num erro reabre o editor, se ele estiver recolhido.
+- Só Arquivos aberto em cima: ele ocupa a largura toda.
 - Breakpoints: `AcademicBreakpoints.widthClassOf` decide o estado inicial em Compact.
 - Editor ("Conteúdo"): também recolhível, por decisão do Yuri (2026-12-15).
 - Regra: não é permitido recolher todos os painéis. Ao recolher o último aberto, o app mantém o último painel aberto (ou reabre o editor).
+
+## Limites conhecidos
+- Preview recolhido não manda foto nova ao professor: ele vê o último preview, como já acontece quando o código tem erro. O código continua indo ao vivo.
+- Reabrir o Preview reinicia o app do aluno (como numa recompilação) e reabrir o editor volta a rolagem ao topo.
 
 ## O que fica para o construtor
 - Persistir a escolha entre aberturas do app (fora desta fatia, a menos que Yuri peça).
