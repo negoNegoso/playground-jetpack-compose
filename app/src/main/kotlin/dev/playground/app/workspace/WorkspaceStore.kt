@@ -4,13 +4,13 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -28,6 +28,7 @@ class WorkspaceStore(
 ) {
     /** Se nem listar a pasta der certo, o playground abre vazio (regra: sempre abre). */
     private val _snapshot = MutableStateFlow(runCatching { repository.load() }.getOrElse { WorkspaceSnapshot() })
+
     /** Estado atual do workspace, já com o que ainda não foi gravado em disco. */
     val snapshot: StateFlow<WorkspaceSnapshot> = _snapshot.asStateFlow()
 

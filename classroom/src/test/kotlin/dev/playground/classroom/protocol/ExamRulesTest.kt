@@ -2,8 +2,8 @@ package dev.playground.classroom.protocol
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNull
 import kotlin.test.assertNotEquals
+import kotlin.test.assertNull
 
 class ExamRulesTest {
     @Test

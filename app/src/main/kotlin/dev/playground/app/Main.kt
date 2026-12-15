@@ -1,9 +1,9 @@
 package dev.playground.app
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.unit.dp
@@ -21,14 +21,18 @@ import dev.playground.app.presentation.ViewModelActions
 import dev.playground.app.preview.ClassLoaderPreviewLoader
 import dev.playground.app.ui.PlaygroundScreen
 import dev.playground.app.ui.components.GraphicsLayerPreviewCapture
-import dev.playground.designsystem.components.AnnouncementBanner
 import dev.playground.app.ui.components.classroom.ClassroomActions
 import dev.playground.app.ui.components.classroom.ClassroomStatus
 import dev.playground.app.ui.components.classroom.ExamBand
 import dev.playground.app.ui.components.classroom.SemesterChoiceDialog
+import dev.playground.app.workspace.FileSystemWorkspaceRepository
+import dev.playground.app.workspace.WorkspaceStore
 import dev.playground.classroom.discovery.TeacherEndpoint
 import dev.playground.classroom.machine.MachineInfoProvider
+import dev.playground.designsystem.AcademicTheme
+import dev.playground.designsystem.components.AnnouncementBanner
 import dev.playground.designsystem.components.UpdateBadge
+import dev.playground.engine.EmbeddedKotlinCompiler
 import dev.playground.updater.AppId
 import dev.playground.updater.AppVersion
 import dev.playground.updater.Platform
@@ -36,10 +40,6 @@ import dev.playground.updater.UpdateManagers
 import dev.playground.updater.UpdateNotice
 import dev.playground.updater.source.UpdateSource
 import kotlinx.coroutines.flow.map
-import dev.playground.designsystem.AcademicTheme
-import dev.playground.app.workspace.FileSystemWorkspaceRepository
-import dev.playground.app.workspace.WorkspaceStore
-import dev.playground.engine.EmbeddedKotlinCompiler
 import java.nio.file.Path
 
 /** Pasta dos arquivos do aluno. Pode ser trocada com -Dplayground.workspace=/outro/caminho. */

@@ -22,8 +22,8 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 import kotlin.test.assertIs
+import kotlin.test.assertTrue
 
 /** Prova na rede, de ponta a ponta: começa, recebe a entrega, grava no disco e devolve o comprovante. */
 class ExamServerTest {

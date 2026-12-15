@@ -25,7 +25,9 @@ class CompiledPreviewInteractionTest {
     @Test
     fun `codigo compilado em runtime responde a clique e atualiza estado`() {
         val result = runBlocking {
-            EmbeddedKotlinCompiler().compile(listOf(SourceFile("Main.kt", ExampleCatalog.default.files.getValue("Main.kt")), PreviewEntryPoint.source()))
+            EmbeddedKotlinCompiler().compile(
+                listOf(SourceFile("Main.kt", ExampleCatalog.default.files.getValue("Main.kt")), PreviewEntryPoint.source()),
+            )
         }
         val success = assertIs<CompilationResult.Success>(result, result.diagnostics.joinToString("\n"))
         val content = ClassLoaderPreviewLoader().load(success.outputDir).getOrThrow()

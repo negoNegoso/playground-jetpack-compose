@@ -43,4 +43,3 @@ sealed interface ServerUiState {
     /** Não abriu (ex.: porta em uso); [message] explica ao professor. */
     data class Failed(val message: String) : ServerUiState
 }
-

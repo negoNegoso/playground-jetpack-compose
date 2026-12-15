@@ -1,10 +1,9 @@
 package dev.playground.app.presentation
 
-import dev.playground.designsystem.components.EditorNavigation
-
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.text.input.TextFieldValue
+import dev.playground.designsystem.components.EditorNavigation
 import dev.playground.designsystem.components.TreeRow
 import dev.playground.engine.Diagnostic
 
