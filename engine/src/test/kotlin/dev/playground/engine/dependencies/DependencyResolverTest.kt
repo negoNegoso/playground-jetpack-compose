@@ -136,4 +136,16 @@ class DependencyResolverTest {
         assertTrue(resolution.diagnostics.isEmpty(), resolution.diagnostics.toString())
         assertTrue(icons in resolution.libraries)
     }
+
+    @Test
+    fun `coordenada do android com versao propria nao gera aviso de versao`() {
+        val resolution = resolver.resolve(
+            script(
+                """implementation("androidx.navigation:navigation-compose:2.8.4")""",
+                """implementation("org.jetbrains.compose.material3:material3:1.9.0")""",
+            ),
+        )
+
+        assertTrue(resolution.diagnostics.isEmpty(), resolution.diagnostics.toString())
+    }
 }

@@ -36,7 +36,8 @@ class DependencyResolver(
                     "${declaration.coordinates} só existe no Android; o playground não precisa dela (linha ignorada).",
                 )
                 library == null -> diagnostics += error(declaration.line, unavailableMessage(declaration.coordinates))
-                declaration.version != null && declaration.version != library.version -> {
+                // Só compara versão na coordenada principal: as do Android têm numeração própria.
+                declaration.version != null && declaration.coordinates == library.coordinates && declaration.version != library.version -> {
                     chosen += library
                     diagnostics += warning(
                         declaration.line,

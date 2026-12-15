@@ -28,7 +28,7 @@ object LibraryCatalog {
         Library(
             id = "compose",
             coordinates = "org.jetbrains.compose.material3:material3",
-            version = "1.13.0",
+            version = "1.9.0",
             name = "Compose e Material 3",
             description = "Layouts, botões, textos, estado e animação.",
             includedByDefault = true,
