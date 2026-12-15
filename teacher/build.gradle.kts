@@ -18,6 +18,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.swing)
 
     testImplementation(kotlin("test"))
+    testImplementation(testFixtures(project(":classroom")))
     @OptIn(org.jetbrains.compose.ExperimentalComposeLibrary::class)
     testImplementation(compose.uiTest)
 }
