@@ -135,6 +135,22 @@ class ClassroomServer(
         }
     }
 
+    /** Prorroga a prova [examId] com horário. As outras provas não mudam. */
+    fun extendExam(examId: String, minutes: Int): Boolean {
+        if (!exam.extend(examId, minutes)) return false
+        exam.runs.value.firstOrNull { it.id == examId }?.endsAtMillis?.let { end ->
+            broadcast(TeacherMessage.ExamExtended(examId, end, System.currentTimeMillis()))
+        }
+        return true
+    }
+
+    /** Encerra a prova [examId] agora. Os alunos dela entregam ao receber a mensagem. */
+    fun endExam(examId: String): Boolean {
+        if (!exam.end(examId)) return false
+        announceEnd(examId)
+        return true
+    }
+
     /** Prorroga a prova com horário, para todos os conectados. */
     fun extendExam(minutes: Int): Boolean {
         if (!exam.extend(minutes)) return false

@@ -134,9 +134,11 @@ class TeacherViewModel(
     fun dismiss(studentId: String) = server.dismiss(studentId)
 
     /** Faixa da prova em andamento; nula sem prova. Atualiza a cada segundo. */
-    val exam: StateFlow<ExamBarUiState?> = combine(server.exam.current, ticker(), server.students) { run, now, students ->
-        ExamBarMapper.map(run, now, connectedCount = students.count { it.isOnline })
-    }.stateIn(scope, SharingStarted.Eagerly, null)
+    /** Uma faixa por prova: as em andamento primeiro, depois as encerradas; a mais nova no topo. */
+    val exams: StateFlow<List<ExamBarUiState>> = combine(server.exam.runs, ticker(), server.students) { runs, now, students ->
+        val connected = students.count { it.isOnline }
+        runs.asReversed().mapNotNull { ExamBarMapper.map(it, now, connectedCount = connected) }.sortedBy { it.isEnded }
+    }.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
     /** Problema ao gravar uma entrega aparece como aviso, para o professor ver. */
     init {
@@ -252,12 +254,12 @@ class TeacherViewModel(
         }
     }
 
-    fun extendExam(minutes: Int) {
-        showNotice(if (server.extendExam(minutes)) "Prova prorrogada em $minutes minutos." else "Não foi possível prorrogar a prova.")
+    fun extendExam(examId: String, minutes: Int) {
+        showNotice(if (server.extendExam(examId, minutes)) "Prova prorrogada em $minutes minutos." else "Não foi possível prorrogar a prova.")
     }
 
-    fun endExam() {
-        showNotice(if (server.endExam()) "Prova encerrada. As entregas estão chegando." else "Não há prova em andamento.")
+    fun endExam(examId: String) {
+        showNotice(if (server.endExam(examId)) "Prova encerrada. As entregas estão chegando." else "Esta prova já não está em andamento.")
     }
 
     private fun ticker(): Flow<Long> = flow {

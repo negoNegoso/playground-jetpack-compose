@@ -53,7 +53,7 @@ private data class ExamEditing(val id: String?, val title: String, val durationM
 @Composable
 fun TeacherScreen(
     state: TeacherUiState,
-    exam: ExamBarUiState?,
+    exams: List<ExamBarUiState>,
     examTemplates: List<ExamTemplateRow> = emptyList(),
     semesters: List<Semester> = emptyList(),
     actions: TeacherActions,
@@ -110,11 +110,11 @@ fun TeacherScreen(
                             Text("Enviar enunciado…", style = MaterialTheme.typography.labelMedium)
                         }
                     }
-                    if (exam != null) {
+                    exams.forEach { bar ->
                         ExamBar(
-                            state = exam,
-                            onExtend = actions::onExtendExam,
-                            onEnd = actions::onEndExam,
+                            state = bar,
+                            onExtend = { actions.onExtendExam(bar.examId) },
+                            onEnd = { actions.onEndExam(bar.examId) },
                             modifier = Modifier.padding(top = spacing.stackMd),
                         )
                     }

@@ -18,8 +18,8 @@ interface TeacherActions {
 
     /** Prova com horário ([timed]) ou sem horário, com a pasta do enunciado escolhida na hora. */
     fun onStartExam(timed: Boolean)
-    fun onExtendExam()
-    fun onEndExam()
+    fun onExtendExam(examId: String)
+    fun onEndExam(examId: String)
 
     /** Provas cadastradas: aplicar (começa uma prova nova) e duplicar. */
     fun onApplyExamTemplate(id: String)

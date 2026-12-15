@@ -13,6 +13,12 @@ class ExamBarMapperTest {
         ExamRun(id = "p1", title = "Prova 1", files = emptyMap(), startedAtMillis = start, endsAtMillis = endsAt, ended = ended, deliveries = deliveries)
 
     @Test
+    fun barraCarregaOIdDaProvaParaAcaoPorProva() {
+        val state = ExamBarMapper.map(run(endsAt = null), nowMillis = start, connectedCount = 0)!!
+        assertEquals("p1", state.examId)
+    }
+
+    @Test
     fun semProvaNaoHaBarra() {
         assertNull(ExamBarMapper.map(null, nowMillis = start, connectedCount = 3))
     }
