@@ -140,6 +140,6 @@ private fun TargetRow(label: String, onClick: () -> Unit) {
         label,
         style = MaterialTheme.typography.bodyLarge,
         color = AcademicTheme.colors.text,
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 12.dp),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = AcademicTheme.spacing.listRowComfortable),
     )
 }

@@ -104,7 +104,7 @@ private fun NarrowRow(
             color = AcademicTheme.colors.textMuted,
         )
         Row(
-            Modifier.padding(top = 8.dp).horizontalScroll(rememberScrollState()),
+            Modifier.padding(top = AcademicTheme.spacing.stackSm).horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(AcademicTheme.spacing.stackSm),
         ) {
             Actions(row.id, onApply, onEdit, onDuplicate)

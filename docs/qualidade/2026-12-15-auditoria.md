@@ -45,6 +45,9 @@ compõem o `designsystem`):
   `ProblemsList`, `AnnouncementDialog`, `StudentGrid` (280 dp).
 - As duas barras superiores são quase iguais: candidatas a um componente
   `AppTopBar` no `designsystem`.
+- **Resolvido no PR de tokens:** medidas viraram `AcademicSizes`, espaçamentos
+  novos (`stackXxs`, `stackXs`, `listRowComfortable`) entraram em `AcademicSpacing`
+  e a marca das duas barras virou o componente `BrandMark`.
 - `ExampleCatalog` usa cores fixas, mas é **código de exemplo para o aluno**,
   não tela do app: fica como está.
 

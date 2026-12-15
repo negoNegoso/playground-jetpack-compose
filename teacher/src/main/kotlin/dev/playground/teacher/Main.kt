@@ -15,6 +15,7 @@ import dev.playground.classroom.teacher.ExamDeliveryStore
 import dev.playground.classroom.teacher.ExamTarget
 import dev.playground.classroom.teacher.ExamTemplateStore
 import dev.playground.classroom.teacher.SemesterStore
+import dev.playground.designsystem.AcademicSizes
 import dev.playground.designsystem.AcademicTheme
 import dev.playground.teacher.assignment.SwingAssignmentPicker
 import dev.playground.teacher.network.LocalAddresses
@@ -37,7 +38,7 @@ fun main() = application {
         // Atualização baixada e pronta é instalada ao fechar.
         onCloseRequest = { viewModelRef?.installSelfUpdate(); exitApplication() },
         title = "Playground Professor",
-        state = rememberWindowState(width = 1280.dp, height = 820.dp),
+        state = rememberWindowState(size = AcademicSizes.teacherWindow),
     ) {
         val scope = rememberCoroutineScope()
         val viewModel = remember {

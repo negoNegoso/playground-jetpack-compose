@@ -13,6 +13,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import dev.playground.designsystem.AcademicSizes
 import dev.playground.designsystem.AcademicTheme
 import dev.playground.designsystem.components.PrimaryButton
 import dev.playground.designsystem.components.SecondaryButton
@@ -30,7 +31,7 @@ fun AnnouncementDialog(recipient: String, onSend: (String) -> Unit, onDismiss: (
                 value = text,
                 onValueChange = { text = it.take(2_000) },
                 placeholder = { Text("Ex.: Faltam 10 minutos para entregar.") },
-                modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = AcademicSizes.textAreaMinHeight),
             )
         },
         confirmButton = {

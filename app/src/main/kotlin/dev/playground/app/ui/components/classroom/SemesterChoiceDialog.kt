@@ -30,7 +30,8 @@ fun SemesterChoiceDialog(options: List<SemesterOption>, onChoose: (String?) -> U
                     Text(
                         option.name,
                         style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier.fillMaxWidth().clickable { onChoose(option.id) }.padding(vertical = 12.dp),
+                        modifier = Modifier.fillMaxWidth().clickable { onChoose(option.id) }
+                            .padding(vertical = AcademicTheme.spacing.listRowComfortable),
                     )
                 }
             }

@@ -64,7 +64,8 @@ A visão geral dos módulos e camadas está em
   (ViewModel/Controller com `StateFlow` de estado imutável). Regra de
   exibição fica em mapeadores puros (`*Mapper`), testáveis sem Compose.
 - Visual só pelo `designsystem`: cor, tipografia, espaçamento, formas e
-  breakpoints vêm de `AcademicTheme`. Componente novo entra primeiro no
+  breakpoints vêm de `AcademicTheme`; alturas de barras, larguras de painéis e
+  limites de diálogos vêm de `AcademicSizes`. Nada de `NN.dp` solto nas telas. Componente novo entra primeiro no
   catálogo do canvas de design, depois no `designsystem`, com o mesmo nome.
 - Toda tela e componente precisa funcionar em janela pequena, usando os
   breakpoints de `AcademicBreakpoints`.

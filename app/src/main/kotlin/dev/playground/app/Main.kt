@@ -29,6 +29,7 @@ import dev.playground.app.workspace.FileSystemWorkspaceRepository
 import dev.playground.app.workspace.WorkspaceStore
 import dev.playground.classroom.discovery.TeacherEndpoint
 import dev.playground.classroom.machine.MachineInfoProvider
+import dev.playground.designsystem.AcademicSizes
 import dev.playground.designsystem.AcademicTheme
 import dev.playground.designsystem.components.AnnouncementBanner
 import dev.playground.designsystem.components.UpdateBadge
@@ -63,7 +64,7 @@ private fun runPlayground() = application {
         // Atualização baixada e pronta é instalada ao fechar.
         onCloseRequest = { runCatching { onClose() }; exitApplication() },
         title = "Compose Playground",
-        state = rememberWindowState(width = 1440.dp, height = 860.dp),
+        state = rememberWindowState(size = AcademicSizes.studentWindow),
     ) {
         val scope = rememberCoroutineScope()
         val pasteGuard = remember { PasteGuard(AlwaysOnExamMode) }

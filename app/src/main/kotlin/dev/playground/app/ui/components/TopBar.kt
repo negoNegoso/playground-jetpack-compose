@@ -27,8 +27,10 @@ import androidx.compose.ui.unit.dp
 import dev.playground.app.examples.Example
 import dev.playground.app.export.ExportTarget
 import dev.playground.designsystem.AcademicBreakpoints
+import dev.playground.designsystem.AcademicSizes
 import dev.playground.designsystem.AcademicTheme
 import dev.playground.designsystem.WindowWidthClass
+import dev.playground.designsystem.components.BrandMark
 import dev.playground.designsystem.components.ButtonSize
 import dev.playground.designsystem.components.PillTone
 import dev.playground.designsystem.components.PrimaryButton
@@ -59,11 +61,11 @@ fun TopBar(
             val compact = widthClass == WindowWidthClass.Compact
             Column {
                 Row(
-                    Modifier.fillMaxWidth().height(64.dp).padding(horizontal = spacing.stackLg),
+                    Modifier.fillMaxWidth().height(AcademicSizes.topBarHeight).padding(horizontal = spacing.stackLg),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(spacing.stackMd),
                 ) {
-                    Brand(showName = !compact)
+                    BrandMark(appName = if (compact) null else "Compose Playground")
                     if (widthClass == WindowWidthClass.Expanded) {
                         StatusPill("Projeto: ${activeProject ?: "raiz"}", PillTone.Neutral, maxLines = 1)
                     }
@@ -96,22 +98,6 @@ fun TopBar(
     }
 }
 
-/** Marca: quadrado vermelho com "{ }" e o nome do app. */
-@Composable
-private fun Brand(showName: Boolean) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Box(
-            Modifier.size(32.dp).background(AcademicTheme.colors.brand, MaterialTheme.shapes.small),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text("{ }", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimary)
-        }
-        if (showName) {
-            Text("Compose Playground", style = MaterialTheme.typography.headlineSmall, color = AcademicTheme.colors.text, maxLines = 1)
-        }
-    }
-}
-
 @Composable
 private fun DropdownButton(label: String, style: MenuButtonStyle, options: List<MenuOption>) {
     var expanded by remember { mutableStateOf(false) }
@@ -130,7 +116,7 @@ private fun DropdownButton(label: String, style: MenuButtonStyle, options: List<
             options.forEach { option ->
                 DropdownMenuItem(
                     text = {
-                        Column(Modifier.padding(vertical = 4.dp)) {
+                        Column(Modifier.padding(vertical = AcademicTheme.spacing.stackXs)) {
                             Text(option.title, style = MaterialTheme.typography.labelLarge, color = AcademicTheme.colors.text)
                             option.description?.let {
                                 Text(it, style = MaterialTheme.typography.bodySmall, color = AcademicTheme.colors.textMuted)

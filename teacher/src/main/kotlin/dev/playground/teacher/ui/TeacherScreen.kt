@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.playground.classroom.teacher.ExamTarget
 import dev.playground.classroom.teacher.Semester
+import dev.playground.designsystem.AcademicSizes
 import dev.playground.designsystem.AcademicTheme
 import dev.playground.designsystem.components.ButtonSize
 import dev.playground.designsystem.components.ExamBar
@@ -86,7 +87,7 @@ fun TeacherScreen(
                 Modifier.weight(1f).padding(spacing.gutter),
                 horizontalArrangement = Arrangement.spacedBy(spacing.gutter),
             ) {
-                PanelCard(Modifier.width(320.dp).fillMaxHeight()) {
+                PanelCard(Modifier.width(AcademicSizes.teacherSidePanelWidth).fillMaxHeight()) {
                     ConnectionPanel(
                         server = state.server,
                         showMonitoringNotice = state.showMonitoringNotice,

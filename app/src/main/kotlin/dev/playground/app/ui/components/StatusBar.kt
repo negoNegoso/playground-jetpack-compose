@@ -31,7 +31,8 @@ fun StatusBar(
         else -> "Pronto" to PillTone.Neutral
     }
     Row(
-        modifier.fillMaxWidth().padding(start = AcademicTheme.spacing.gutter, end = AcademicTheme.spacing.gutter, bottom = 12.dp),
+        modifier.fillMaxWidth()
+            .padding(start = AcademicTheme.spacing.gutter, end = AcademicTheme.spacing.gutter, bottom = AcademicTheme.spacing.listRowComfortable),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(AcademicTheme.spacing.stackMd),
     ) {

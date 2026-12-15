@@ -39,6 +39,7 @@ import dev.playground.app.ui.components.PreviewStatusPill
 import dev.playground.app.ui.components.StatusBar
 import dev.playground.app.ui.components.TopBar
 import dev.playground.designsystem.AcademicBreakpoints
+import dev.playground.designsystem.AcademicSizes
 import dev.playground.designsystem.AcademicTheme
 import dev.playground.designsystem.components.CodeEditor
 import dev.playground.designsystem.components.CollapseEdge
@@ -200,10 +201,10 @@ private fun WorkArea(
     }
 }
 
-private val FILES_WIDTH = 260.dp
-private val RAIL_WIDTH = 44.dp
-private val RAIL_HEIGHT = 44.dp
-private val PROBLEMS_HEIGHT = 160.dp
+private val FILES_WIDTH = AcademicSizes.filesPanelWidth
+private val RAIL_WIDTH = AcademicSizes.tabBarHeight
+private val RAIL_HEIGHT = AcademicSizes.tabBarHeight
+private val PROBLEMS_HEIGHT = AcademicSizes.problemsPanelHeight
 
 @Composable
 private fun EditorColumn(
