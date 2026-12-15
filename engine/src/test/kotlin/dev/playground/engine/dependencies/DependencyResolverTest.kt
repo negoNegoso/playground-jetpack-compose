@@ -122,4 +122,18 @@ class DependencyResolverTest {
         assertTrue(resolution.diagnostics.any { "só existe no Android" in it.message })
         assertTrue(resolution.diagnostics.any { "Linha ignorada" in it.message && it.line == 5 })
     }
+
+    @Test
+    fun `artefatos que ja vem no app nao sao erro`() {
+        val resolution = resolver.resolve(
+            script(
+                """implementation("androidx.compose.material:material")""",
+                """implementation("org.jetbrains.compose.ui:ui-tooling-preview:1.13.0")""",
+                """implementation("org.jetbrains.compose.material:material-icons-core:1.7.3")""",
+            ),
+        )
+
+        assertTrue(resolution.diagnostics.isEmpty(), resolution.diagnostics.toString())
+        assertTrue(icons in resolution.libraries)
+    }
 }

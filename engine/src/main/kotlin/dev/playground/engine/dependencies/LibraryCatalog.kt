@@ -13,7 +13,11 @@ object LibraryCatalog {
         name = "Material Icons Extended",
         description = "Todos os ícones do Material (Icons.Filled.Home, Icons.Outlined.Star...).",
         includedByDefault = false,
-        aliases = listOf("androidx.compose.material:material-icons-extended", "androidx.compose.material:material-icons-core"),
+        aliases = listOf(
+            "androidx.compose.material:material-icons-extended",
+            "androidx.compose.material:material-icons-core",
+            "org.jetbrains.compose.material:material-icons-core",
+        ),
         jarPrefixes = listOf("material-icons-extended", "material-icons-core"),
         packages = listOf("androidx.compose.material.icons"),
     )
@@ -91,7 +95,6 @@ object LibraryCatalog {
         "androidx.appcompat:appcompat",
         "androidx.lifecycle:lifecycle-runtime-ktx",
         "androidx.compose.ui:ui-tooling",
-        "androidx.compose.ui:ui-tooling-preview",
         "com.google.android.material:material",
     )
 
@@ -101,11 +104,15 @@ object LibraryCatalog {
     private val COMPOSE_ARTIFACTS
         get() = listOf(
             "material3:material3",
+            "material:material",
+            "material:material-ripple",
             "ui:ui",
             "ui:ui-graphics",
             "ui:ui-text",
             "ui:ui-unit",
             "ui:ui-util",
+            "ui:ui-geometry",
+            "ui:ui-tooling-preview",
             "foundation:foundation",
             "foundation:foundation-layout",
             "runtime:runtime",
