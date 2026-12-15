@@ -25,7 +25,7 @@ import dev.playground.designsystem.components.PanelCard
 import dev.playground.designsystem.components.PanelHeader
 import dev.playground.designsystem.components.PrimaryButton
 import dev.playground.designsystem.components.SecondaryButton
-import dev.playground.teacher.presentation.ExamBarUiState
+import dev.playground.designsystem.components.ExamBarUiState
 import dev.playground.teacher.presentation.ExamTemplateRow
 import dev.playground.teacher.ui.components.ExamTemplatesPanel
 import dev.playground.teacher.presentation.TeacherUiState
@@ -33,13 +33,13 @@ import dev.playground.teacher.ui.components.AnnouncementDialog
 import dev.playground.teacher.ui.components.ExamTemplateDialog
 import dev.playground.teacher.ui.components.SemesterNameDialog
 import dev.playground.teacher.ui.components.SemesterPickerDialog
-import dev.playground.teacher.ui.components.ExamFilterRow
+import dev.playground.designsystem.components.ExamFilterRow
 import dev.playground.teacher.ui.components.ApplyExamDialog
 import dev.playground.classroom.teacher.ExamTarget
 import dev.playground.teacher.ui.components.SemestersPanel
 import dev.playground.classroom.teacher.Semester
 import java.nio.file.Path
-import dev.playground.teacher.ui.components.ExamBar
+import dev.playground.designsystem.components.ExamBar
 import dev.playground.teacher.ui.components.ConnectionPanel
 import dev.playground.designsystem.components.OfflineBanner
 import dev.playground.teacher.ui.components.StudentGrid

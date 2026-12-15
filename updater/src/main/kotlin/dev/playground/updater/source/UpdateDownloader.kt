@@ -21,6 +21,7 @@ class UpdateDownloader(
         .connectTimeout(Duration.ofSeconds(5))
         .build(),
 ) {
+    /** Baixa e lê o `atualizacao.json` de [source]. Lança [IOException] se não vier HTTP 200. */
     suspend fun manifest(source: UpdateSource): UpdateManifest = withContext(Dispatchers.IO) {
         val request = HttpRequest.newBuilder(source.manifestUri).timeout(Duration.ofSeconds(10)).GET().build()
         val response = client.send(request, HttpResponse.BodyHandlers.ofString())

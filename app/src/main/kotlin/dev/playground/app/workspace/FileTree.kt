@@ -2,7 +2,7 @@ package dev.playground.app.workspace
 
 import dev.playground.designsystem.components.TreeRow
 
-
+/** Monta as linhas da árvore de arquivos do painel lateral. */
 object FileTree {
 
     /** Pastas primeiro, depois arquivos, em ordem alfabética; filhos só aparecem se a pasta estiver aberta. */

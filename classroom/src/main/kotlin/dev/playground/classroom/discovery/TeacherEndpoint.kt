@@ -4,6 +4,7 @@ import dev.playground.classroom.protocol.ClassroomProtocol
 
 /** Onde um app de professor aceita conexões. */
 data class TeacherEndpoint(val host: String, val port: Int = ClassroomProtocol.TCP_PORT, val teacherName: String? = null) {
+    /** Endereço para mostrar e digitar: só o host quando a porta é a padrão. */
     val address: String get() = if (port == ClassroomProtocol.TCP_PORT) host else "$host:$port"
 
     companion object {

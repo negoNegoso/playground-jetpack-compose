@@ -33,7 +33,7 @@ import dev.playground.classroom.teacher.ExamTemplateStore
 import dev.playground.teacher.presentation.ExamTemplateRow
 import dev.playground.teacher.presentation.ExamTemplateRowMapper
 import kotlinx.coroutines.flow.asStateFlow
-import dev.playground.teacher.presentation.ExamBarUiState
+import dev.playground.designsystem.components.ExamBarUiState
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flow

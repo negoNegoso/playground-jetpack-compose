@@ -18,6 +18,10 @@ class PreviewPipeline(
 ) {
     private var previewVersion = 0
 
+    /**
+     * Compila [request] junto com o ponto de entrada gerado e carrega o preview.
+     * Problemas do código gerado ficam de fora; erro do aluno vira estado, nunca exceção.
+     */
     suspend fun run(request: CompileRequest): CompilationUiState {
         val sources = request.sources.map { (name, content) -> SourceFile(name, content) } + PreviewEntryPoint.source()
         val result = compiler.compile(sources)
