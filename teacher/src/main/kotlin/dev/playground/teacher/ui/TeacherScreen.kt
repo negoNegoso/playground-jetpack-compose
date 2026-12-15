@@ -34,6 +34,8 @@ import dev.playground.teacher.ui.components.ExamTemplateDialog
 import dev.playground.teacher.ui.components.SemesterNameDialog
 import dev.playground.teacher.ui.components.SemesterPickerDialog
 import dev.playground.teacher.ui.components.ExamFilterRow
+import dev.playground.teacher.ui.components.ApplyExamDialog
+import dev.playground.classroom.teacher.ExamTarget
 import dev.playground.teacher.ui.components.SemestersPanel
 import dev.playground.classroom.teacher.Semester
 import java.nio.file.Path
@@ -67,6 +69,7 @@ fun TeacherScreen(
     var examFolder by remember { mutableStateOf<Path?>(null) }
     var semesterEditing by remember { mutableStateOf<SemesterEditing?>(null) }
     var semesterStudent by remember { mutableStateOf<String?>(null) }
+    var applyingId by remember { mutableStateOf<String?>(null) }
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column {
@@ -124,7 +127,9 @@ fun TeacherScreen(
                     }
                     ExamTemplatesPanel(
                         rows = examTemplates,
-                        onApply = actions::onApplyExamTemplate,
+                        onApply = { id ->
+                            if (semesters.isEmpty()) actions.onApplyExamTemplate(id, ExamTarget.AllFree) else applyingId = id
+                        },
                         onEdit = { id ->
                             examTemplates.firstOrNull { it.id == id }?.let {
                                 examFolder = null
@@ -169,6 +174,15 @@ fun TeacherScreen(
                 }
             }
         }
+    }
+
+    applyingId?.let { id ->
+        ApplyExamDialog(
+            examTitle = examTemplates.firstOrNull { it.id == id }?.title.orEmpty(),
+            semesters = semesters,
+            onApply = { actions.onApplyExamTemplate(id, it) },
+            onDismiss = { applyingId = null },
+        )
     }
 
     semesterStudent?.let { studentId ->

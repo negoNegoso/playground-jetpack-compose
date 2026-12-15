@@ -2,10 +2,7 @@ package dev.playground.classroom.teacher
 
 import dev.playground.classroom.protocol.Assignment
 import dev.playground.classroom.protocol.AssignmentRules
-import dev.playground.classroom.protocol.ClassroomProtocol
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.builtins.ListSerializer
-import java.nio.file.Files
 import java.nio.file.Path
 import java.util.UUID
 
@@ -23,8 +20,9 @@ data class ExamTemplate(
 )
 
 /** Provas cadastradas do professor, guardadas em um arquivo JSON. Falha de disco nunca lança para fora. */
-class ExamTemplateStore(private val file: Path) {
+class ExamTemplateStore(file: Path) {
     private val lock = Any()
+    private val storage = JsonListFile(file, ExamTemplate.serializer())
 
     fun all(): List<ExamTemplate> = synchronized(lock) { load() }
 
@@ -63,13 +61,7 @@ class ExamTemplateStore(private val file: Path) {
     private fun sanitize(title: String, files: Map<String, String>): Map<String, String> =
         AssignmentRules.sanitize(Assignment(title, files)).files
 
-    private fun load(): List<ExamTemplate> = runCatching {
-        if (!Files.exists(file)) emptyList()
-        else ClassroomProtocol.json.decodeFromString(ListSerializer(ExamTemplate.serializer()), Files.readString(file))
-    }.getOrDefault(emptyList())
+    private fun load(): List<ExamTemplate> = storage.read()
 
-    private fun save(templates: List<ExamTemplate>) {
-        Files.createDirectories(file.parent)
-        Files.writeString(file, ClassroomProtocol.json.encodeToString(ListSerializer(ExamTemplate.serializer()), templates))
-    }
+    private fun save(templates: List<ExamTemplate>) = storage.write(templates)
 }

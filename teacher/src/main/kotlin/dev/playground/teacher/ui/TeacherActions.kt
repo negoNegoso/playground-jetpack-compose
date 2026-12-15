@@ -1,5 +1,6 @@
 package dev.playground.teacher.ui
 
+import dev.playground.classroom.teacher.ExamTarget
 import java.nio.file.Path
 
 /** Eventos da tela do professor, agrupados para não passar uma dúzia de lambdas soltos. */
@@ -22,7 +23,8 @@ interface TeacherActions {
     fun onEndExam(examId: String)
 
     /** Provas cadastradas: aplicar (começa uma prova nova) e duplicar. */
-    fun onApplyExamTemplate(id: String)
+    /** Aplica a prova cadastrada [id] para [target] (todos os livres ou um semestre). */
+    fun onApplyExamTemplate(id: String, target: ExamTarget)
     fun onDuplicateExamTemplate(id: String)
     /** Abre o seletor de pasta do enunciado; nulo se o professor cancelar. */
     fun onPickExamFolder(): Path?

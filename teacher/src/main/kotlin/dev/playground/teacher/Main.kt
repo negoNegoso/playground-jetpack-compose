@@ -12,6 +12,7 @@ import androidx.compose.ui.window.rememberWindowState
 import dev.playground.classroom.machine.MachineInfoProvider
 import dev.playground.classroom.teacher.ClassroomServer
 import dev.playground.classroom.teacher.ExamDeliveryStore
+import dev.playground.classroom.teacher.ExamTarget
 import dev.playground.classroom.teacher.ExamTemplateStore
 import dev.playground.classroom.teacher.SemesterStore
 import dev.playground.designsystem.AcademicTheme
@@ -85,7 +86,7 @@ fun main() = application {
                 }
                 override fun onExtendExam(examId: String) = viewModel.extendExam(examId, EXTENSION_MINUTES)
                 override fun onEndExam(examId: String) = viewModel.endExam(examId)
-                override fun onApplyExamTemplate(id: String) = viewModel.applyExamTemplate(id)
+                override fun onApplyExamTemplate(id: String, target: ExamTarget) = viewModel.applyExamTemplate(id, target)
                 override fun onDuplicateExamTemplate(id: String) = viewModel.duplicateExamTemplate(id)
                 override fun onPickExamFolder(): Path? = assignmentPicker.pick()
                 override fun onSaveSemester(id: String?, name: String) = viewModel.saveSemester(id, name)

@@ -127,8 +127,10 @@ class ClassroomServer(
     /** Aluno escolheu o semestre ao conectar. Se há prova desse semestre, ele entra nela agora. */
     private fun chooseSemester(studentId: String, session: StudentSession?, semesterId: String?) {
         registry.semesterChanged(studentId, semesterId)
+        // Já em prova (regra 4a): continua nela e não recebe a prova de novo.
+        if (exam.assignedRun(studentId)?.ended == false) return
         exam.claim(studentId, semesterId)?.let { run ->
-            if (!run.ended) session?.enqueue(encode(TeacherMessage.ExamStarted(examInfo(run))))
+            session?.enqueue(encode(TeacherMessage.ExamStarted(examInfo(run))))
         }
     }
 

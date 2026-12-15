@@ -2,6 +2,7 @@ package dev.playground.teacher.presentation
 
 import dev.playground.classroom.protocol.ClassroomSettings
 import dev.playground.classroom.teacher.ClassroomServer
+import dev.playground.classroom.teacher.ExamTarget
 import dev.playground.classroom.teacher.Semester
 import dev.playground.classroom.teacher.SemesterStore
 import dev.playground.classroom.teacher.LiveWork
@@ -222,15 +223,18 @@ class TeacherViewModel(
         }
     }
 
-    /** Aplica uma prova cadastrada: inicia uma prova nova com o enunciado e o horário dela (regra P2). */
-    fun applyExamTemplate(id: String) {
+    /**
+     * Aplica uma prova cadastrada: inicia uma prova nova com o enunciado e o horário dela (regra P2),
+     * para [target] (regra 3). Várias podem rodar ao mesmo tempo, cada uma para um grupo.
+     */
+    fun applyExamTemplate(id: String, target: ExamTarget = ExamTarget.AllFree) {
         scope.launch {
             val template = withContext(ioDispatcher) { templates?.all()?.firstOrNull { it.id == id } }
             if (template == null) {
                 showNotice("Prova cadastrada não encontrada.")
                 return@launch
             }
-            val started = server.startExam(template.title, template.files, template.durationMinutes)
+            val started = server.startExam(template.title, template.files, template.durationMinutes, target)
             showNotice(
                 if (started) "Prova \"${template.title}\" começou." else "Não foi possível começar a prova agora.",
             )

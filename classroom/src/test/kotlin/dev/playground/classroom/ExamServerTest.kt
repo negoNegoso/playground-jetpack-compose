@@ -152,6 +152,31 @@ class ExamServerTest {
         socket.close()
     }
 
+    @Test
+    fun alunoJaEmProvaQueEscolheOSemestreNaoRecebeAProvaDeNovo() = runBlocking {
+        assertTrue(server.startExam("Prova livre", mapOf("Main.kt" to "x"), 10))
+        val (socket, channel) = connect("PC")
+        channel.send(StudentMessage.serializer(), hello("PC-03"))
+        assertEquals("Prova livre", channel.awaitMessage<TeacherMessage.ExamStarted>().exam.title)
+
+        channel.send(StudentMessage.serializer(), StudentMessage.SemesterChosen("s1"))
+        // Espera o servidor registrar a escolha: só então a marca de controle vale.
+        kotlinx.coroutines.withTimeout(5_000) {
+            while (server.students.value.firstOrNull { it.id == "PC-03" }?.semesterId != "s1") kotlinx.coroutines.delay(10)
+        }
+        server.sendAnnouncement("controle", to = "PC-03")
+        val seen = mutableListOf<String>()
+        loop@ while (true) {
+            when (val m = channel.receive(TeacherMessage.serializer()) ?: error("conexão fechada")) {
+                is TeacherMessage.ExamStarted -> seen += m.exam.title
+                is TeacherMessage.AnnouncementSent -> break@loop
+                else -> Unit
+            }
+        }
+        assertTrue(seen.isEmpty(), "prova reenviada depois da escolha de semestre: $seen")
+        socket.close()
+    }
+
     private fun hello(name: String) = StudentMessage.Hello(
         ClassroomProtocol.VERSION, MachineInfo(name, "aluno", "Linux"), StudentStatus(),
     )

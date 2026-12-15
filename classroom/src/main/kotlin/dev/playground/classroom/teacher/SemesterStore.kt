@@ -1,8 +1,6 @@
 package dev.playground.classroom.teacher
 
-import dev.playground.classroom.protocol.ClassroomProtocol
 import kotlinx.serialization.Serializable
-import java.nio.file.Files
 import java.nio.file.Path
 import java.util.UUID
 
@@ -14,8 +12,9 @@ data class Semester(val id: String, val name: String)
  * Cadastro de semestres do professor, guardado em um arquivo JSON.
  * Falha de disco ou arquivo corrompido nunca lança para fora: a lista volta vazia.
  */
-class SemesterStore(private val file: Path) {
+class SemesterStore(file: Path) {
     private val lock = Any()
+    private val storage = JsonListFile(file, Semester.serializer())
 
     fun all(): List<Semester> = synchronized(lock) { load() }
 
@@ -48,18 +47,9 @@ class SemesterStore(private val file: Path) {
         return clean
     }
 
-    private fun load(): List<Semester> = runCatching {
-        if (!Files.exists(file)) emptyList()
-        else ClassroomProtocol.json.decodeFromString(kotlinx.serialization.builtins.ListSerializer(Semester.serializer()), Files.readString(file))
-    }.getOrDefault(emptyList())
+    private fun load(): List<Semester> = storage.read()
 
-    private fun save(semesters: List<Semester>) {
-        Files.createDirectories(file.parent)
-        Files.writeString(
-            file,
-            ClassroomProtocol.json.encodeToString(kotlinx.serialization.builtins.ListSerializer(Semester.serializer()), semesters),
-        )
-    }
+    private fun save(semesters: List<Semester>) = storage.write(semesters)
 
     private companion object {
         const val MAX_NAME = 40
