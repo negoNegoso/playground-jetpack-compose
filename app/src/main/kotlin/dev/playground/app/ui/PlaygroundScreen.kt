@@ -34,6 +34,7 @@ import dev.playground.app.ui.components.DiagnosticsPanel
 import dev.playground.app.ui.components.DiagnosticsStatusPill
 import dev.playground.app.ui.components.EditorTabsBar
 import dev.playground.app.ui.components.GraphicsLayerPreviewCapture
+import dev.playground.app.ui.components.LibrariesDialog
 import dev.playground.app.ui.components.PreviewPane
 import dev.playground.app.ui.components.PreviewStatusPill
 import dev.playground.app.ui.components.StatusBar
@@ -58,6 +59,10 @@ interface PlaygroundActions : FileTreeActions {
     fun onPreviewCrashed(error: Throwable)
     fun onExport(target: ExportTarget)
     fun onPasteBlocked()
+    fun onOpenLibraries()
+    fun onCloseLibraries()
+    fun onAddLibrary(id: String)
+    fun onRemoveLibrary(id: String)
 }
 
 /**
@@ -100,6 +105,7 @@ fun PlaygroundScreen(
                     examples = examples,
                     onExampleSelected = screenActions::onExampleSelected,
                     onExport = screenActions::onExport,
+                    onLibraries = screenActions::onOpenLibraries,
                 )
                 banner()
                 WorkArea(
@@ -115,6 +121,14 @@ fun PlaygroundScreen(
                     state.compilation.lastCompileMillis,
                     state.notice,
                     trailing = statusBarTrailing,
+                )
+            }
+            state.libraries?.let { libraries ->
+                LibrariesDialog(
+                    state = libraries,
+                    onAdd = screenActions::onAddLibrary,
+                    onRemove = screenActions::onRemoveLibrary,
+                    onDismiss = screenActions::onCloseLibraries,
                 )
             }
         }

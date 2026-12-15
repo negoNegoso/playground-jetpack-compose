@@ -11,6 +11,10 @@ import dev.playground.app.workspace.WorkspacePaths
 import dev.playground.app.workspace.WorkspaceSnapshot
 import dev.playground.app.workspace.WorkspaceStore
 import dev.playground.designsystem.components.EditorNavigation
+import dev.playground.engine.dependencies.BuildScriptEditor
+import dev.playground.engine.dependencies.BuildScriptParser
+import dev.playground.engine.dependencies.Library
+import dev.playground.engine.dependencies.LibraryCatalog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.FlowPreview
@@ -51,6 +55,7 @@ class PlaygroundViewModel(
         val navigation: EditorNavigation? = null,
         val compilation: CompilationUiState = CompilationUiState(),
         val notice: String? = null,
+        val librariesOpen: Boolean = false,
     )
 
     private val session = MutableStateFlow(SessionState())
@@ -261,6 +266,35 @@ class PlaygroundViewModel(
 
     // endregion
 
+    // region Bibliotecas
+
+    /** Abre a tela Bibliotecas do projeto ativo (sem arquivo aberto não há projeto: não abre). */
+    fun openLibraries() = session.update { it.copy(librariesOpen = it.tabs.active != null) }
+
+    /** Fecha a tela Bibliotecas. */
+    fun closeLibraries() = session.update { it.copy(librariesOpen = false) }
+
+    /** Declara a biblioteca [id] no `build.gradle.kts` do projeto ativo (cria o arquivo se faltar). */
+    fun addLibrary(id: String) = editBuildScript(id) { text, library -> BuildScriptEditor.add(text, library) }
+
+    /** Tira a biblioteca [id] do `build.gradle.kts` do projeto ativo. */
+    fun removeLibrary(id: String) = editBuildScript(id) { text, library -> text?.let { BuildScriptEditor.remove(it, library) } }
+
+    private fun editBuildScript(id: String, edit: (String?, Library) -> String?) {
+        val active = session.value.tabs.active ?: return
+        val library = LibraryCatalog.all.firstOrNull { it.id == id } ?: return
+        val path = WorkspacePaths.join(WorkspacePaths.projectOf(active), BuildScriptParser.FILE_NAME)
+        val current = workspace.snapshot.value.files[path]
+        val updated = edit(current, library) ?: return
+        if (current == null) {
+            workspace.createFile(path, updated)?.let(::showNotice)
+        } else {
+            workspace.updateFile(path, updated)
+        }
+    }
+
+    // endregion
+
     /** O código do aluno lançou exceção no preview: mostra o erro no lugar dele. */
     fun onPreviewCrashed(error: Throwable) = session.update {
         it.copy(compilation = it.compilation.copy(preview = PreviewState.RuntimeError(error.describe())))
@@ -301,6 +335,10 @@ class PlaygroundViewModel(
             activeProject = active?.let(WorkspacePaths::projectOf),
             compilation = state.compilation,
             notice = state.notice,
+            // Só lê o build.gradle.kts com a tela aberta: nada a mais a cada tecla digitada.
+            libraries = active?.takeIf { state.librariesOpen }?.let {
+                LibrariesUiState(WorkspacePaths.projectOf(it), ProjectLibraries.rows(snapshot.buildScript(it)))
+            },
         )
     }
 

@@ -27,6 +27,10 @@ class EditorRevealingActionsTest {
         override fun onPreviewCrashed(error: Throwable) {}
         override fun onExport(target: ExportTarget) {}
         override fun onPasteBlocked() {}
+        override fun onOpenLibraries() {}
+        override fun onCloseLibraries() {}
+        override fun onAddLibrary(id: String) {}
+        override fun onRemoveLibrary(id: String) {}
     }
 
     private val actions = EditorRevealingActions(delegate, isFile = { it.endsWith(".kt") }, revealEditor = { reveals++ })

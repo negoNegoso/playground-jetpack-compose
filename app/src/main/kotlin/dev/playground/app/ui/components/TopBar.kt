@@ -1,6 +1,8 @@
 package dev.playground.app.ui.components
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -12,12 +14,13 @@ import dev.playground.designsystem.components.MenuButton
 import dev.playground.designsystem.components.MenuButtonStyle
 import dev.playground.designsystem.components.MenuOption
 import dev.playground.designsystem.components.PillTone
+import dev.playground.designsystem.components.SecondaryButton
 import dev.playground.designsystem.components.StatusPill
 
 /**
- * Cabeçalho do aluno sobre a [AppTopBar]: projeto e aviso do modo prova no meio, Exportar e Exemplos à direita.
- * Janela estreita: Exportar vai para o menu "⋮" e o aviso do modo prova desce para a segunda linha;
- * Exemplos fica sempre visível.
+ * Cabeçalho do aluno sobre a [AppTopBar]: projeto e aviso do modo prova no meio, Exportar, Bibliotecas e
+ * Exemplos à direita. Janela estreita: Exportar e Bibliotecas vão para o menu "⋮" e o aviso do modo prova
+ * desce para a segunda linha; Exemplos fica sempre visível. Sem arquivo aberto não há projeto: Bibliotecas some.
  */
 @Composable
 fun TopBar(
@@ -26,8 +29,10 @@ fun TopBar(
     examples: List<Example>,
     onExampleSelected: (Example) -> Unit,
     onExport: (ExportTarget) -> Unit,
+    onLibraries: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val hasProject = activeFile != null
     val exportOptions = listOfNotNull(
         activeFile?.let { MenuOption("Arquivo aberto", it) { onExport(ExportTarget.SingleFile(it)) } },
         activeProject?.let { MenuOption("Projeto atual (.zip)", it) { onExport(ExportTarget.Folder(it)) } },
@@ -37,7 +42,12 @@ fun TopBar(
         appName = "Compose Playground",
         modifier = modifier,
         overflow = { width ->
-            if (width == WindowWidthClass.Compact) exportOptions.map { it.copy(title = "Exportar · ${it.title}") } else emptyList()
+            if (width == WindowWidthClass.Compact) {
+                exportOptions.map { it.copy(title = "Exportar · ${it.title}") } +
+                    listOfNotNull(MenuOption(LIBRARIES_LABEL, "Bibliotecas do projeto", onLibraries).takeIf { hasProject })
+            } else {
+                emptyList()
+            }
         },
         secondRow = { ExamModeBadge() },
         content = { width ->
@@ -50,7 +60,12 @@ fun TopBar(
             }
         },
         actions = { width ->
-            if (width != WindowWidthClass.Compact) MenuButton("Exportar", exportOptions)
+            if (width != WindowWidthClass.Compact) {
+                MenuButton("Exportar", exportOptions)
+                if (hasProject) {
+                    SecondaryButton(onClick = onLibraries) { Text(LIBRARIES_LABEL, style = MaterialTheme.typography.labelLarge) }
+                }
+            }
             MenuButton(
                 "Exemplos",
                 examples.map { MenuOption(it.title, it.description) { onExampleSelected(it) } },
@@ -65,3 +80,5 @@ fun TopBar(
 private fun ExamModeBadge(modifier: Modifier = Modifier) {
     StatusPill("Modo prova · só cola o que foi copiado aqui", PillTone.Brand, modifier, maxLines = 1)
 }
+
+private const val LIBRARIES_LABEL = "Bibliotecas"

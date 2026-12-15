@@ -30,6 +30,30 @@ object BuildScriptParser {
         return ParsedBuildScript(declarations, ignored.distinct())
     }
 
+    /**
+     * Posição do bloco `dependencies { }` de nível mais alto: do `{` ao `}` que o fecha (ou ao fim do
+     * texto, se não fechar). Null se não houver bloco.
+     */
+    fun dependenciesBlock(text: String): IntRange? {
+        val lexed = lex(text)
+        var depth = 0
+        var open = -1
+        for (i in text.indices) {
+            if (!lexed.code[i]) continue
+            when (lexed.text[i]) {
+                '{' -> {
+                    if (open < 0 && depth == 0 && precededByBlockName(lexed.text, i)) open = i
+                    depth++
+                }
+                '}' -> {
+                    depth = (depth - 1).coerceAtLeast(0)
+                    if (open >= 0 && depth == 0) return open..i
+                }
+            }
+        }
+        return if (open >= 0) open..text.length else null
+    }
+
     private fun toDeclaration(raw: String, line: Int): DependencyDeclaration? {
         val parts = raw.trim().split(':').map(String::trim)
         if (parts.size !in 2..3 || parts.any(String::isEmpty)) return null

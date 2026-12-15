@@ -11,6 +11,7 @@ import dev.playground.app.presentation.PreviewState
 import dev.playground.app.workspace.InMemoryWorkspaceRepository
 import dev.playground.app.workspace.WorkspaceSnapshot
 import dev.playground.app.workspace.WorkspaceStore
+import dev.playground.designsystem.components.LibraryRowStatus
 import dev.playground.engine.CompilationResult
 import dev.playground.engine.Diagnostic
 import dev.playground.engine.Severity
@@ -99,6 +100,46 @@ class PlaygroundViewModelTest {
         assertTrue(icons !in libraries.first())
         assertTrue(icons in libraries.last())
         assertEquals(setOf("Main.kt"), compiled.last())
+    }
+
+    @Test
+    fun `bibliotecas criam e editam o build gradle kts do projeto ativo`() = runTest {
+        val icons = LibraryCatalog.materialIconsExtended
+        val (vm, repository) = viewModel(WorkspaceSnapshot(mapOf("a/telas/Inicio.kt" to "fun App() {}")))
+        settle()
+        assertNull(vm.state.value.libraries)
+
+        vm.openLibraries()
+        runCurrent()
+        val closed = vm.state.value.libraries!!
+        assertEquals("a", closed.project)
+        assertEquals(LibraryRowStatus.Available, closed.rows.first { it.id == icons.id }.status)
+
+        vm.addLibrary(icons.id)
+        settle()
+        assertTrue(icons.declaration in repository.snapshot.files.getValue("a/build.gradle.kts"))
+        assertEquals(LibraryRowStatus.Added, vm.state.value.libraries!!.rows.first { it.id == icons.id }.status)
+        assertTrue(icons in libraries.last(), "recompila com a biblioteca")
+
+        vm.removeLibrary(icons.id)
+        settle()
+        assertTrue(icons.declaration !in repository.snapshot.files.getValue("a/build.gradle.kts"))
+
+        vm.closeLibraries()
+        runCurrent()
+        assertNull(vm.state.value.libraries)
+    }
+
+    @Test
+    fun `sem arquivo aberto a tela bibliotecas nao abre`() = runTest {
+        val (vm, _) = viewModel()
+        settle()
+        vm.closeTab(vm.state.value.activeTab!!)
+
+        vm.openLibraries()
+        runCurrent()
+
+        assertNull(vm.state.value.libraries)
     }
 
     @Test
