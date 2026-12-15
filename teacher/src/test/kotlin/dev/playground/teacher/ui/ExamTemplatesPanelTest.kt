@@ -4,9 +4,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.assertLeftPositionInRootIsEqualTo
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertLeftPositionInRootIsEqualTo
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -60,7 +60,11 @@ class ExamTemplatesPanelTest {
 
     @Test
     fun janelaPequenaListaVaziaTemRespiroNaBorda() = runComposeUiTest {
-        setContent { AcademicTheme { Box(Modifier.width(360.dp)) { ExamTemplatesPanel(emptyList(), onApply = {}, onEdit = {}, onDuplicate = {}, onNew = {}) } } }
+        setContent {
+            AcademicTheme {
+                Box(Modifier.width(360.dp)) { ExamTemplatesPanel(emptyList(), onApply = {}, onEdit = {}, onDuplicate = {}, onNew = {}) }
+            }
+        }
         onNodeWithText("Nenhuma prova cadastrada ainda.").assertLeftPositionInRootIsEqualTo(16.dp)
     }
 }
