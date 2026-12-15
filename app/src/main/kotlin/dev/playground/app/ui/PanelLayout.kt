@@ -37,10 +37,14 @@ data class PanelLayout(
     private fun openCount(): Int = listOf(files, editor, preview, problems).count { it }
 
     companion object {
-        /** Estado inicial pela largura da janela: em janela estreita, arquivos e preview começam recolhidos. */
+        /**
+         * Estado inicial pela largura da janela: em janela média, arquivos começam recolhidos;
+         * em janela estreita, arquivos e preview. O aluno reabre pelo botão da faixa.
+         */
         fun forWidth(widthClass: WindowWidthClass): PanelLayout = when (widthClass) {
             WindowWidthClass.Compact -> PanelLayout(files = false, preview = false)
-            else -> PanelLayout()
+            WindowWidthClass.Medium -> PanelLayout(files = false)
+            WindowWidthClass.Expanded -> PanelLayout()
         }
     }
 }

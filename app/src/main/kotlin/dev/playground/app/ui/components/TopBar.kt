@@ -3,6 +3,7 @@ package dev.playground.app.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -30,7 +31,9 @@ import dev.playground.designsystem.components.PillTone
 import dev.playground.designsystem.components.PrimaryButton
 import dev.playground.designsystem.components.SecondaryButton
 import dev.playground.designsystem.components.StatusPill
+import dev.playground.designsystem.AcademicBreakpoints
 import dev.playground.designsystem.AcademicTheme
+import dev.playground.designsystem.WindowWidthClass
 
 /** Itens de um menu suspenso simples: rótulo, descrição opcional e ação. */
 data class MenuOption(val title: String, val description: String? = null, val onClick: () -> Unit)
@@ -50,16 +53,22 @@ fun TopBar(
 ) {
     val spacing = AcademicTheme.spacing
     Surface(modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceContainerLowest) {
-        Column {
+        // Responsivo: em janela estreita some o que é contexto, e as ações (Exportar, Exemplos) ficam sempre visíveis.
+        BoxWithConstraints {
+            val widthClass = AcademicBreakpoints.widthClassOf(maxWidth)
+            val compact = widthClass == WindowWidthClass.Compact
+            Column {
             Row(
                 Modifier.fillMaxWidth().height(64.dp).padding(horizontal = spacing.stackLg),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(spacing.stackMd),
             ) {
-                Brand()
-                StatusPill("Projeto: ${activeProject ?: "raiz"}", PillTone.Neutral)
+                Brand(showName = !compact)
+                if (widthClass == WindowWidthClass.Expanded) {
+                    StatusPill("Projeto: ${activeProject ?: "raiz"}", PillTone.Neutral, maxLines = 1)
+                }
                 Box(Modifier.weight(1f))
-                ExamModeBadge()
+                if (!compact) ExamModeBadge(Modifier.weight(1f, fill = false))
                 DropdownButton(
                     label = "Exportar",
                     style = MenuButtonStyle.Secondary,
@@ -75,14 +84,19 @@ fun TopBar(
                     options = examples.map { MenuOption(it.title, it.description) { onExampleSelected(it) } },
                 )
             }
+            // Janela estreita: o aviso do modo prova ganha linha própria para não espremer as ações.
+            if (compact) {
+                ExamModeBadge(Modifier.padding(start = spacing.stackLg, end = spacing.stackLg, bottom = spacing.stackSm))
+            }
             HorizontalDivider(color = AcademicTheme.colors.cardBorder)
+            }
         }
     }
 }
 
 /** Marca: quadrado vermelho com "{ }" e o nome do app. */
 @Composable
-private fun Brand() {
+private fun Brand(showName: Boolean) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Box(
             Modifier.size(32.dp).background(AcademicTheme.colors.brand, MaterialTheme.shapes.small),
@@ -90,7 +104,9 @@ private fun Brand() {
         ) {
             Text("{ }", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimary)
         }
-        Text("Compose Playground", style = MaterialTheme.typography.headlineSmall, color = AcademicTheme.colors.text)
+        if (showName) {
+            Text("Compose Playground", style = MaterialTheme.typography.headlineSmall, color = AcademicTheme.colors.text, maxLines = 1)
+        }
     }
 }
 
@@ -128,6 +144,6 @@ private fun DropdownButton(label: String, style: MenuButtonStyle, options: List<
 
 /** Lembra o aluno de que colar conteúdo de fora não funciona. */
 @Composable
-private fun ExamModeBadge() {
-    StatusPill("Modo prova · só cola o que foi copiado aqui", PillTone.Brand)
+private fun ExamModeBadge(modifier: Modifier = Modifier) {
+    StatusPill("Modo prova · só cola o que foi copiado aqui", PillTone.Brand, modifier, maxLines = 1)
 }

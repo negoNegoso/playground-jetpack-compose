@@ -14,6 +14,15 @@ class PanelLayoutTest {
     }
 
     @Test
+    fun `janela média começa só com arquivos recolhidos`() {
+        val layout = PanelLayout.forWidth(WindowWidthClass.Medium)
+        assertFalse(layout.isOpen(StudioPanel.FILES))
+        assertTrue(layout.isOpen(StudioPanel.EDITOR))
+        assertTrue(layout.isOpen(StudioPanel.PREVIEW))
+        assertTrue(layout.isOpen(StudioPanel.PROBLEMS))
+    }
+
+    @Test
     fun `janela estreita começa com arquivos e preview recolhidos`() {
         val layout = PanelLayout.forWidth(WindowWidthClass.Compact)
         assertFalse(layout.isOpen(StudioPanel.FILES))

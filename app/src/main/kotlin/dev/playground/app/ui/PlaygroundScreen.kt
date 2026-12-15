@@ -45,7 +45,7 @@ import dev.playground.app.ui.components.PreviewPane
 import dev.playground.app.ui.components.StatusBar
 import dev.playground.app.ui.components.TopBar
 import dev.playground.designsystem.components.CollapsiblePanel
-import dev.playground.designsystem.components.RailAxis
+import dev.playground.designsystem.components.CollapseEdge
 import dev.playground.designsystem.AcademicTheme
 
 /** Eventos da tela, agrupados para não passar uma dúzia de lambdas soltos. */
@@ -150,6 +150,7 @@ private fun WorkArea(
                 title = "Preview",
                 expanded = layout.preview,
                 onToggle = { toggle(StudioPanel.PREVIEW) },
+                edge = CollapseEdge.End,
                 modifier = if (layout.preview) Modifier.weight(1f).fillMaxHeight() else Modifier.width(RAIL_WIDTH).fillMaxHeight(),
                 trailing = { PreviewStatusPill(state.compilation.preview, state.compilation.isCompiling) },
             ) {
@@ -165,7 +166,7 @@ private fun WorkArea(
             title = "Problemas",
             expanded = layout.problems,
             onToggle = { toggle(StudioPanel.PROBLEMS) },
-            rail = RailAxis.Horizontal,
+            edge = CollapseEdge.Bottom,
             modifier = Modifier.fillMaxWidth().height(if (layout.problems) PROBLEMS_HEIGHT else RAIL_HEIGHT),
             trailing = { DiagnosticsStatusPill(state.compilation.diagnostics) },
         ) {
