@@ -302,6 +302,88 @@ fun Cabecalho(titulo: String, aoVoltar: () -> Unit) {
 """),
             ),
         ),
+        Example(
+            id = "icones-e-rotas",
+            title = "Ícones e rotas tipadas",
+            description = "build.gradle.kts com Material Icons, rotas @Serializable e barra de navegação.",
+            files = mapOf(
+                "Main.kt" to code("""
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.navigation.NavDestination.Companion.hasRoute
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.toRoute
+import kotlinx.serialization.Serializable
+
+/** Rotas tipadas: cada tela é uma classe, e os argumentos são propriedades. */
+@Serializable object Inicio
+
+@Serializable data class Perfil(val nome: String)
+
+@Composable
+fun App() {
+    val navController = rememberNavController()
+    val destino = navController.currentBackStackEntryAsState().value?.destination
+
+    Scaffold(
+        bottomBar = {
+            NavigationBar {
+                NavigationBarItem(
+                    selected = destino?.hasRoute<Inicio>() == true,
+                    onClick = { navController.navigate(Inicio) },
+                    icon = { Icon(Icons.Filled.Home, contentDescription = null) },
+                    label = { Text("Início") },
+                )
+                NavigationBarItem(
+                    selected = destino?.hasRoute<Perfil>() == true,
+                    onClick = { navController.navigate(Perfil(nome = "Ana")) },
+                    icon = { Icon(Icons.Filled.Person, contentDescription = null) },
+                    label = { Text("Perfil") },
+                )
+            }
+        },
+    ) { espaco ->
+        NavHost(navController, startDestination = Inicio, modifier = Modifier.padding(espaco)) {
+            composable<Inicio> { TelaInicio() }
+            composable<Perfil> { entrada -> TelaPerfil(entrada.toRoute<Perfil>().nome) }
+        }
+    }
+}
+"""),
+                "Telas.kt" to code("""
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+
+@Composable
+fun TelaInicio() {
+    Text("Bem-vindo! Toque em Perfil.", Modifier.padding(24.dp), style = MaterialTheme.typography.headlineSmall)
+}
+
+@Composable
+fun TelaPerfil(nome: String) {
+    Text("Perfil de ${'$'}nome", Modifier.padding(24.dp), style = MaterialTheme.typography.headlineSmall)
+}
+"""),
+                "build.gradle.kts" to code("""
+// O playground lê só o bloco dependencies, como num projeto Android.
+// Use a tela Bibliotecas para ver o que está disponível offline.
+dependencies {
+    implementation("org.jetbrains.compose.material:material-icons-extended:1.7.3")
+}
+"""),
+            ),
+        ),
     )
 
     val default: Example get() = all.first()

@@ -268,7 +268,9 @@ class PlaygroundViewModel(
 
     private suspend fun compileOnChanges() {
         combine(workspace.snapshot, session) { snapshot, state ->
-            state.tabs.active?.let { CompileRequest(WorkspacePaths.projectOf(it), snapshot.projectSources(it)) }
+            state.tabs.active?.let {
+                CompileRequest(WorkspacePaths.projectOf(it), snapshot.projectSources(it), snapshot.buildScript(it))
+            }
         }
             .distinctUntilChanged()
             .debounce(debounceMillis)

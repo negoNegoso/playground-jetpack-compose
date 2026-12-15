@@ -17,7 +17,7 @@ class ExampleCatalogTest {
     @Test
     fun `todos os exemplos compilam e geram preview`() = runBlocking<Unit> {
         ExampleCatalog.all.forEach { example ->
-            val result = pipeline.run(CompileRequest(example.id, example.files))
+            val result = pipeline.run(CompileRequest.of(example.id, example.files))
             assertIs<PreviewState.Ready>(result.preview, "${example.id}: ${result.diagnostics}")
         }
     }

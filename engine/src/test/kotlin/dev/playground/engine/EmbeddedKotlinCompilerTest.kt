@@ -56,4 +56,23 @@ class EmbeddedKotlinCompilerTest {
             runBlocking { compiler.compile(listOf(SourceFile("../fora.kt", "val x = 1"))) }
         }
     }
+
+    @Test
+    fun `serializable funciona com o plugin de serializacao`() = runBlocking<Unit> {
+        val code = """
+            import kotlinx.serialization.Serializable
+            import kotlinx.serialization.json.Json
+
+            @Serializable
+            data class Rota(val id: Int)
+
+            fun json(): String = Json.encodeToString(Rota.serializer(), Rota(7))
+        """.trimIndent()
+
+        val result = compiler.compile(listOf(SourceFile("Rota.kt", code)))
+
+        val success = assertIs<CompilationResult.Success>(result, result.diagnostics.joinToString("\n"))
+        val loader = URLClassLoader(arrayOf(success.outputDir.toUri().toURL()), javaClass.classLoader)
+        assertEquals("{\"id\":7}", loader.loadClass("RotaKt").getMethod("json").invoke(null))
+    }
 }

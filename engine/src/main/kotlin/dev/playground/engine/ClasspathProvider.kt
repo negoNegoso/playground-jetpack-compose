@@ -1,18 +1,23 @@
 package dev.playground.engine
 
+import dev.playground.engine.dependencies.Library
+import dev.playground.engine.dependencies.LibraryCatalog
 import java.io.File
 import java.nio.file.Path
 import kotlin.io.path.Path
 import kotlin.io.path.exists
 import kotlin.io.path.name
 
-/** Fornece ao compilador embutido o classpath do código do aluno e o plugin do Compose. */
+/** Fornece ao compilador embutido o classpath do código do aluno e os plugins do compilador. */
 interface ClasspathProvider {
-    /** Jars contra os quais o código do aluno compila (Compose, Material 3, Navigation...). */
-    fun compileClasspath(): List<Path>
+    /**
+     * Jars contra os quais o código do aluno compila (Compose, Material 3, Navigation...). Bibliotecas
+     * opcionais do catálogo só entram se estiverem em [libraries].
+     */
+    fun compileClasspath(libraries: Set<Library> = emptySet()): List<Path>
 
-    /** Jar do plugin do compilador Compose, aplicado a toda compilação. */
-    fun composeCompilerPlugin(): Path
+    /** Jars dos plugins do compilador aplicados a toda compilação (Compose e Serialization). */
+    fun compilerPlugins(): List<Path>
 }
 
 /**
@@ -22,6 +27,7 @@ interface ClasspathProvider {
  */
 class RuntimeClasspathProvider(
     private val rawClasspath: String = System.getProperty("java.class.path"),
+    private val catalog: List<Library> = LibraryCatalog.all,
 ) : ClasspathProvider {
 
     private val entries: List<Path> by lazy {
@@ -31,20 +37,27 @@ class RuntimeClasspathProvider(
             .filter { it.exists() }
     }
 
-    override fun compileClasspath(): List<Path> =
-        entries.filterNot { entry -> EXCLUDED_PREFIXES.any { entry.name.startsWith(it) } }
+    override fun compileClasspath(libraries: Set<Library>): List<Path> {
+        val excluded = EXCLUDED_PREFIXES + catalog
+            .filter { !it.includedByDefault && it !in libraries }
+            .flatMap { it.jarPrefixes }
+        return entries.filterNot { entry -> excluded.any { entry.name.startsWith(it) } }
+    }
 
-    override fun composeCompilerPlugin(): Path =
-        entries.firstOrNull { it.name.startsWith(COMPOSE_PLUGIN_PREFIX) }
-            ?: error("Plugin do compilador Compose não encontrado no classpath")
+    override fun compilerPlugins(): List<Path> = PLUGIN_PREFIXES.map { prefix ->
+        entries.firstOrNull { it.name.startsWith(prefix) }
+            ?: error("Plugin do compilador não encontrado no classpath: $prefix")
+    }
 
     private companion object {
-        const val COMPOSE_PLUGIN_PREFIX = "kotlin-compose-compiler-plugin-embeddable"
+        val PLUGIN_PREFIXES = listOf(
+            "kotlin-compose-compiler-plugin-embeddable",
+            "kotlin-serialization-compiler-plugin-embeddable",
+        )
 
-        /** Jars do próprio compilador: desnecessários para o código do aluno. */
-        val EXCLUDED_PREFIXES = listOf(
+        /** Jars do próprio compilador e dos plugins: desnecessários para o código do aluno. */
+        val EXCLUDED_PREFIXES = PLUGIN_PREFIXES + listOf(
             "kotlin-compiler-embeddable",
-            COMPOSE_PLUGIN_PREFIX,
             "kotlin-daemon-embeddable",
             "kotlin-scripting-",
             "trove4j",

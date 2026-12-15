@@ -57,4 +57,13 @@ class LiveCodeMapperTest {
         assertEquals("Solto.kt", code.activeFile)
         assertEquals(setOf("Solto.kt"), code.files.keys)
     }
+
+    @Test
+    fun `manda tambem o build gradle kts da raiz do projeto`() {
+        val withScript = snapshot.copy(files = snapshot.files + ("aula/build.gradle.kts" to "dependencies {}"))
+        val code = LiveCodeMapper.from(withScript, PlaygroundUiState(activeTab = "aula/Main.kt"))!!
+
+        assertEquals("dependencies {}", code.files["build.gradle.kts"])
+        assertEquals(setOf("Main.kt", "telas/Home.kt", "build.gradle.kts"), code.files.keys)
+    }
 }
