@@ -2,6 +2,9 @@ package dev.playground.teacher.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsEnabled
@@ -83,5 +86,16 @@ class ApplyExamDialogTest {
             AcademicTheme { Box(Modifier.width(360.dp)) { ApplyExamDialog("Prova 1", semesters, emptyList(), onApply = {}, onDismiss = {}) } }
         }
         onNodeWithText("Escolher computadores", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun janelaPequenaAvisaQuandoTodosSaemDuranteAEscolha() = runComposeUiTest {
+        var lista by mutableStateOf(computers)
+        setContent {
+            AcademicTheme { Box(Modifier.width(360.dp)) { ApplyExamDialog("Prova 1", semesters, lista, onApply = {}, onDismiss = {}) } }
+        }
+        onNodeWithText("Escolher computadores", substring = true).performClick()
+        lista = emptyList()
+        onNodeWithText("Nenhum computador conectado.").assertExists()
     }
 }

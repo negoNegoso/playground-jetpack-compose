@@ -65,4 +65,23 @@ class ExamRegistryVariasProvasTest {
         val deB = StudentMessage.ExamSubmission(runOf("Prova B").id, files, submittedAtMillis = now, lateByNetwork = false)
         assertIs<SubmitResult.Refused>(registry.recordSubmission("PC-01", deB))
     }
+
+    @Test
+    fun ocupadosMostraQuemEstaNumaProvaQueNaoTerminou() {
+        registry.start("Prova A", files, 30, ExamTarget.AllFree)
+        registry.claim("PC-01", null)
+        assertEquals(setOf("PC-01"), registry.busy.value)
+        registry.end(runOf("Prova A").id)
+        assertEquals(emptySet(), registry.busy.value)
+    }
+
+    @Test
+    fun provaParaComputadoresIgnoraQuemJaEstaEmOutraProva() {
+        registry.start("Prova A", files, 30, ExamTarget.AllFree)
+        registry.claim("PC-01", null)
+        registry.start("Prova B", files, 30, ExamTarget.Computers(setOf("PC-01", "PC-02")))
+        assertEquals(ExamTarget.Computers(setOf("PC-02")), runOf("Prova B").target)
+        registry.end(runOf("Prova A").id)
+        assertNull(registry.claim("PC-01", null))
+    }
 }

@@ -103,6 +103,9 @@ private fun ComputerChecklist(
             style = MaterialTheme.typography.bodyMedium,
             color = AcademicTheme.colors.textMuted,
         )
+        if (computers.isEmpty()) {
+            Text("Nenhum computador conectado.", style = MaterialTheme.typography.bodyLarge, color = AcademicTheme.colors.text)
+        }
         computers.forEach { computer ->
             ComputerRow(computer, checked = computer.id in selected && !computer.busy) { onToggle(computer.id) }
         }

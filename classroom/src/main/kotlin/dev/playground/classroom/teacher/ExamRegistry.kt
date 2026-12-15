@@ -70,12 +70,18 @@ class ExamRegistry(private val clock: () -> Long = System::currentTimeMillis) {
     /** Em qual prova cada computador está (regra 4a: uma por vez). */
     private val assigned = mutableMapOf<String, String>()
 
+    private val _busy = MutableStateFlow<Set<String>>(emptySet())
+    /** Computadores numa prova que ainda não terminou: não podem receber outra. */
+    val busy: StateFlow<Set<String>> = _busy.asStateFlow()
+
     /** Inicia a prova para [target]. Falso se a duração está fora de 5 a 360 minutos. */
     @Synchronized
     fun start(title: String, files: Map<String, String>, durationMinutes: Int?, target: ExamTarget = ExamTarget.AllFree): Boolean {
         if (durationMinutes != null && durationMinutes !in MIN_MINUTES..MAX_MINUTES) return false
         val now = clock()
         val assignment = AssignmentRules.sanitize(Assignment(title, files))
+        // Quem já está em outra prova fica fora: não entra sozinho quando a outra terminar.
+        val finalTarget = if (target is ExamTarget.Computers) ExamTarget.Computers(target.names - _busy.value) else target
         publish(
             _runs.value + ExamRun(
                 id = UUID.randomUUID().toString().take(8),
@@ -83,7 +89,7 @@ class ExamRegistry(private val clock: () -> Long = System::currentTimeMillis) {
                 files = assignment.files,
                 startedAtMillis = now,
                 endsAtMillis = durationMinutes?.let { now + it * 60_000L },
-                target = target,
+                target = finalTarget,
             ),
         )
         return true
@@ -137,6 +143,7 @@ class ExamRegistry(private val clock: () -> Long = System::currentTimeMillis) {
         assigned[computer]?.let { id -> _runs.value.firstOrNull { it.id == id && !it.ended }?.let { return it } }
         val run = _runs.value.lastOrNull { !it.ended && matches(it.target, computer, semesterId) } ?: return null
         assigned[computer] = run.id
+        publishBusy()
         return run
     }
 
@@ -149,6 +156,12 @@ class ExamRegistry(private val clock: () -> Long = System::currentTimeMillis) {
     private fun publish(runs: List<ExamRun>) {
         _runs.value = runs
         _current.value = runs.lastOrNull()
+        publishBusy()
+    }
+
+    private fun publishBusy() {
+        val running = _runs.value.filterNot { it.ended }.mapTo(mutableSetOf()) { it.id }
+        _busy.value = assigned.filterValues { it in running }.keys.toSet()
     }
 
     /**
