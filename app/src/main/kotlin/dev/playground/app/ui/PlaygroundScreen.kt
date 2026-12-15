@@ -16,7 +16,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
@@ -80,8 +79,9 @@ fun PlaygroundScreen(
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         BoxWithConstraints {
             val widthClass = AcademicBreakpoints.widthClassOf(maxWidth)
-            val panels = remember { StudioPanelsState(widthClass) }
-            LaunchedEffect(widthClass) { panels.adaptTo(widthClass) }
+            val panels = remember { StudioPanelsState(widthClass, alreadyAppliedNavigationId = state.navigation?.id) }
+            // Na própria composição (idempotente): o layout novo já sai no primeiro quadro da nova largura.
+            remember(widthClass) { panels.adaptTo(widthClass) }
             // Ir ao código (erro, arquivo, arquivo novo, exemplo) mostra o editor no mesmo clique.
             // Pasta x arquivo vem da árvore (fonte da verdade), não da extensão do nome.
             val tree by rememberUpdatedState(state.tree)

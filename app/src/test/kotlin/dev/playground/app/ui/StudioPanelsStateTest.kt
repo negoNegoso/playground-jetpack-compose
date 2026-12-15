@@ -42,4 +42,11 @@ class StudioPanelsStateTest {
         val next = EditorNavigation("A.kt", 5, id = 2)
         assertEquals(next, panels.pendingNavigation(next, activeTab = "A.kt"))
     }
+
+    @Test
+    fun `estado novo não repete a ida à linha que já existia`() {
+        val old = EditorNavigation("A.kt", 120, id = 7)
+        val fresh = StudioPanelsState(WindowWidthClass.Expanded, alreadyAppliedNavigationId = old.id)
+        assertNull(fresh.pendingNavigation(old, activeTab = "A.kt"))
+    }
 }

@@ -13,13 +13,17 @@ import dev.playground.designsystem.components.EditorNavigation
  * da largura da janela.
  */
 @Stable
-class StudioPanelsState(initialWidth: WindowWidthClass) {
+class StudioPanelsState(
+    initialWidth: WindowWidthClass,
+    /** Ida à linha que já existia quando a tela foi montada: não é repetida. */
+    alreadyAppliedNavigationId: Long? = null,
+) {
     private var widthClass = initialWidth
 
     var layout by mutableStateOf(PanelLayout.forWidth(initialWidth))
         private set
 
-    private var appliedNavigationId by mutableStateOf<Long?>(null)
+    private var appliedNavigationId by mutableStateOf(alreadyAppliedNavigationId)
 
     fun toggle(panel: StudioPanel) { layout = layout.toggle(panel) }
 

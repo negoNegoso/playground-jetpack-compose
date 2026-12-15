@@ -35,6 +35,7 @@ O aluno precisa ganhar espaço na tela quando quiser: esconder o Preview, o pain
 
 ## Limites conhecidos
 - Preview recolhido não manda foto nova ao professor: ele vê o último preview, como já acontece quando o código tem erro. O código continua indo ao vivo.
+- Erro de um arquivo apagado ou renomeado depois da compilação ainda reabre o editor, sem ir a lugar nenhum (some na próxima compilação).
 - Reabrir o Preview reinicia o app do aluno (como numa recompilação). Reabrir o editor pelo botão volta a rolagem ao topo.
 
 ## O que fica para o construtor
