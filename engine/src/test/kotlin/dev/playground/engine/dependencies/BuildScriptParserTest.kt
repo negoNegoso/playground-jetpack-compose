@@ -98,4 +98,25 @@ class BuildScriptParserTest {
         assertTrue(time < 2.seconds, "levou $time")
         assertEquals(listOf(DependencyDeclaration("a:b", "1", 2)), parsed.declarations)
     }
+
+    @Test
+    fun `chaves, barras e aspas escapadas dentro de textos nao atrapalham`() {
+        val parsed = BuildScriptParser.parse(
+            """
+            android {
+                defaultConfig {
+                    buildConfigField("String", "API", "\"https://api.x.com\"")
+                    resValue("string", "x", "{")
+                    val modelo = ${"\"\"\""}texto com } e // dentro${"\"\"\""}
+                }
+            }
+            dependencies {
+                implementation("a:b:1")
+            }
+            """.trimIndent(),
+        )
+
+        assertEquals(listOf(DependencyDeclaration("a:b", "1", 9)), parsed.declarations)
+        assertTrue(parsed.ignoredLines.isEmpty())
+    }
 }

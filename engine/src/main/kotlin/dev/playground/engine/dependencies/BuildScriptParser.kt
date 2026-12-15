@@ -20,7 +20,7 @@ object BuildScriptParser {
 
     /** Lê [text]; nunca lança exceção (texto estranho vira linha ignorada ou nada). */
     fun parse(text: String): ParsedBuildScript {
-        val statements = blockStatements(stripComments(text))
+        val statements = blockStatements(lex(text))
         val declarations = mutableListOf<DependencyDeclaration>()
         val ignored = mutableListOf<Int>()
         statements.forEach { (line, statement) ->
@@ -36,34 +36,50 @@ object BuildScriptParser {
         return DependencyDeclaration("${parts[0]}:${parts[1]}", parts.getOrNull(2), line)
     }
 
-    /** Troca comentários por espaços, mantendo as quebras de linha (os números de linha não mudam). */
-    private fun stripComments(text: String): String {
-        val out = StringBuilder(text.length)
+    /**
+     * Uma passada pelo texto: comentários viram espaço (as quebras de linha ficam, então os números de
+     * linha não mudam) e [code] marca o que é código, fora de textos entre aspas. Assim chaves e `//`
+     * dentro de textos (`"https://..."`, `"{"`) não confundem a leitura.
+     */
+    private class Lexed(val text: String, val code: BooleanArray)
+
+    private fun lex(source: String): Lexed {
+        val out = StringBuilder(source.length)
+        val code = BooleanArray(source.length)
         var i = 0
-        var inString = false
-        while (i < text.length) {
-            val c = text[i]
-            val next = text.getOrNull(i + 1)
+        fun emit(c: Char, isCode: Boolean) {
+            code[out.length] = isCode
+            out.append(c)
+        }
+        while (i < source.length) {
+            val c = source[i]
             when {
-                inString -> {
-                    out.append(c)
-                    if (c == '"' || c == '\n') inString = false
-                    i++
+                source.startsWith("\"\"\"", i) -> {
+                    val end = source.indexOf("\"\"\"", i + 3).let { if (it < 0) source.length else it + 3 }
+                    while (i < end) emit(source[i++], false)
                 }
-                c == '"' -> { inString = true; out.append(c); i++ }
-                c == '/' && next == '/' -> while (i < text.length && text[i] != '\n') { out.append(' '); i++ }
-                c == '/' && next == '*' -> {
-                    val end = text.indexOf("*/", i + 2).let { if (it < 0) text.length else it + 2 }
-                    while (i < end) { out.append(if (text[i] == '\n') '\n' else ' '); i++ }
+                c == '"' -> {
+                    emit(source[i++], true)
+                    while (i < source.length && source[i] != '"' && source[i] != '\n') {
+                        if (source[i] == '\\' && i + 1 < source.length && source[i + 1] != '\n') emit(source[i++], false)
+                        emit(source[i++], false)
+                    }
+                    if (i < source.length && source[i] == '"') emit(source[i++], true)
                 }
-                else -> { out.append(c); i++ }
+                source.startsWith("//", i) -> while (i < source.length && source[i] != '\n') { emit(' ', true); i++ }
+                source.startsWith("/*", i) -> {
+                    val end = source.indexOf("*/", i + 2).let { if (it < 0) source.length else it + 2 }
+                    while (i < end) { emit(if (source[i] == '\n') '\n' else ' ', true); i++ }
+                }
+                else -> emit(source[i++], true)
             }
         }
-        return out.toString()
+        return Lexed(out.toString(), code)
     }
 
     /** Trechos de cada linha dentro de `dependencies { }`, com o número da linha. Blocos aninhados viram texto do trecho. */
-    private fun blockStatements(text: String): List<Pair<Int, String>> {
+    private fun blockStatements(lexed: Lexed): List<Pair<Int, String>> {
+        val text = lexed.text
         val result = mutableListOf<Pair<Int, String>>()
         var line = 1
         var depth = 0
@@ -77,12 +93,15 @@ object BuildScriptParser {
             }
             current.clear()
         }
-        var i = 0
-        while (i < text.length) {
+        for (i in text.indices) {
             val c = text[i]
+            val isCode = lexed.code[i]
             when {
-                c == '\n' -> { flush(); line++ }
-                c == '{' -> {
+                c == '\n' -> {
+                    flush()
+                    line++
+                }
+                isCode && c == '{' -> {
                     if (!insideBlock && depth == 0 && precededByBlockName(text, i)) {
                         insideBlock = true
                         blockDepth = depth + 1
@@ -92,13 +111,17 @@ object BuildScriptParser {
                     }
                     depth++
                 }
-                c == '}' -> {
+                isCode && c == '}' -> {
                     depth = (depth - 1).coerceAtLeast(0)
-                    if (insideBlock && depth < blockDepth) { flush(); insideBlock = false } else if (insideBlock) current.append(c)
+                    if (insideBlock && depth < blockDepth) {
+                        flush()
+                        insideBlock = false
+                    } else if (insideBlock) {
+                        current.append(c)
+                    }
                 }
                 insideBlock -> current.append(c)
             }
-            i++
         }
         flush()
         return result
