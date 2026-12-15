@@ -19,6 +19,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -52,6 +53,8 @@ fun CodeEditor(
     onValueChange: (TextFieldValue) -> Unit,
     navigation: EditorNavigation?,
     modifier: Modifier = Modifier,
+    /** Avisa que a ida à linha foi feita, para quem chama não repeti-la (ex.: ao trocar de aba). */
+    onNavigationApplied: (EditorNavigation) -> Unit = {},
 ) {
     val highlighter = remember { KotlinSyntaxHighlighter() }
     val transformation = remember(highlighter) { highlighter.asVisualTransformation() }
@@ -65,6 +68,7 @@ fun CodeEditor(
         color = AcademicTheme.colors.text,
     )
 
+    val currentOnApplied = rememberUpdatedState(onNavigationApplied)
     LaunchedEffect(navigation?.id) {
         val target = navigation ?: return@LaunchedEffect
         focus.requestFocus()
@@ -72,6 +76,7 @@ fun CodeEditor(
         val result = snapshotFlow { layout }.filterNotNull().first()
         val line = (target.line - 1).coerceIn(0, result.lineCount - 1)
         scroll.animateScrollTo((result.getLineTop(line) - 80).toInt().coerceAtLeast(0))
+        currentOnApplied.value(target)
     }
 
     // Sem quebra automática de linha (como numa IDE): a numeração fica sempre alinhada.

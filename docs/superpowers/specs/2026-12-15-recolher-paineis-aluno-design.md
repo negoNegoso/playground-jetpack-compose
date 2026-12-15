@@ -25,9 +25,9 @@ O aluno precisa ganhar espaço na tela quando quiser: esconder o Preview, o pain
 
 ## Partes do desenho
 - `CollapsiblePanel(title, expanded, onToggle, modifier, edge, trailing, content)` no designsystem: aberto, card com cabeçalho e botão com seta; fechado, faixa de 44 dp. `CollapseEdge` (Start, End, Bottom) define a seta e se a faixa é vertical ou horizontal.
-- Estado de "aberto/fechado" (`PanelLayout`, lógica pura testada) fica na própria tela (`WorkArea`), porque é só visual e depende da largura da janela. Decisão de implementação: mudou em relação ao rascunho, que previa o ViewModel.
+- Estado de "aberto/fechado" (`PanelLayout`, lógica pura testada) fica na própria tela, em `StudioPanelsState` (também testado), porque é só visual e depende da largura da janela. Decisão de implementação: mudou em relação ao rascunho, que previa o ViewModel.
 - Problemas fica embaixo de toda a área de trabalho (antes só embaixo do editor), para poder recolher o editor sem esconder os erros.
-- Clicar num erro ou num arquivo da árvore reabre o editor no mesmo clique (`EditorRevealingActions`, decorador testado) e vai à linha. Reabrir o editor pelo botão não repete a última ida a uma linha.
+- Ir ao código reabre o editor no mesmo clique (`EditorRevealingActions`, decorador testado): clicar num erro com arquivo e linha, num arquivo da árvore (pasta não), criar arquivo e escolher exemplo. A ida à linha vale uma vez e só para o arquivo dela: trocar de aba ou reabrir o editor não a repete.
 - Só Arquivos aberto em cima: ele ocupa a largura toda.
 - Breakpoints: `AcademicBreakpoints.widthClassOf` decide o estado inicial (Compact e Medium). Ao cruzar uma faixa, o layout volta ao padrão dela (regra simples e previsível; as escolhas do aluno valem dentro da faixa).
 - Editor ("Conteúdo"): também recolhível, por decisão do Yuri (2026-12-15).
