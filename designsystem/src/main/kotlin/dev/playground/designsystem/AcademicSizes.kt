@@ -1,0 +1,55 @@
+package dev.playground.designsystem
+
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+
+/**
+ * Medidas fixas do layout (alturas de barras, larguras de painéis, limites de diálogos).
+ * Telas e componentes usam estes nomes em vez de números soltos, para o visual seguir
+ * o catálogo do canvas de design. Painéis laterais só aparecem nas classes de largura
+ * que comportam a medida (veja [AcademicBreakpoints]).
+ */
+object AcademicSizes {
+    /** Barra superior dos dois apps. */
+    val topBarHeight: Dp = 64.dp
+
+    /** Quadrado da marca "{ }" na barra superior. */
+    val brandMark: Dp = 32.dp
+
+    /** Barra de abas do editor e botões do trilho de painéis recolhidos. */
+    val tabBarHeight: Dp = 44.dp
+
+    /** Traço que marca a aba ativa. */
+    val tabIndicator: Dp = 2.dp
+
+    /** Painel de arquivos do playground do aluno. */
+    val filesPanelWidth: Dp = 260.dp
+
+    /** Painel de problemas do playground do aluno, aberto. */
+    val problemsPanelHeight: Dp = 160.dp
+
+    /** Painel lateral do professor (conexão, provas, semestres). */
+    val teacherSidePanelWidth: Dp = 320.dp
+
+    /** Coluna de código e problemas na tela de um aluno, no app do professor. */
+    val studentDetailPanelWidth: Dp = 420.dp
+
+    /** Largura mínima de um card de aluno na grade (as colunas se adaptam à janela). */
+    val studentCardMinWidth: Dp = 280.dp
+
+    /** Largura máxima de diálogos com formulário. */
+    val dialogMaxWidth: Dp = 560.dp
+
+    /** Altura máxima do conteúdo rolável de um diálogo. */
+    val dialogContentMaxHeight: Dp = 480.dp
+
+    /** Altura mínima de campos de texto com várias linhas (ex.: aviso para a turma). */
+    val textAreaMinHeight: Dp = 120.dp
+
+    /** Janela inicial do playground do aluno. */
+    val studentWindow: DpSize = DpSize(1440.dp, 860.dp)
+
+    /** Janela inicial do Playground Professor. */
+    val teacherWindow: DpSize = DpSize(1280.dp, 820.dp)
+}

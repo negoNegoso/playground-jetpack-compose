@@ -4,6 +4,7 @@ plugins {
     alias(libs.plugins.compose.multiplatform) apply false
     alias(libs.plugins.kotlin.serialization) apply false
     alias(libs.plugins.kover)
+    alias(libs.plugins.ktlint) apply false
 }
 
 // Cobertura de testes (Kover) de todos os módulos, somada na raiz.
@@ -11,8 +12,17 @@ plugins {
 // ou ./gradlew koverLog (resumo no terminal).
 val koverPluginId = libs.plugins.kover.get().pluginId
 
+// Lint de estilo (ktlint) em todos os módulos. As regras ficam no .editorconfig.
+// Rodar: ./gradlew ktlintCheck (verifica) ou ./gradlew ktlintFormat (corrige).
+val ktlintPluginId = libs.plugins.ktlint.get().pluginId
+val ktlintVersion = libs.versions.ktlint.cli.get()
+
 subprojects {
     apply(plugin = koverPluginId)
+    apply(plugin = ktlintPluginId)
+    configure<org.jlleitschuh.gradle.ktlint.KtlintExtension> {
+        version.set(ktlintVersion)
+    }
     configure<kotlinx.kover.gradle.plugin.dsl.KoverProjectExtension> {
         currentProject {
             // Mede só o nosso código. Instrumentar o compilador Kotlin embutido

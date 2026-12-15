@@ -30,13 +30,15 @@ fun SemesterPickerDialog(
                 Text(
                     "Sem semestre",
                     style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.fillMaxWidth().clickable { onPick(null); onDismiss() }.padding(vertical = 12.dp),
+                    modifier = Modifier.fillMaxWidth().clickable { onPick(null); onDismiss() }
+                        .padding(vertical = AcademicTheme.spacing.listRowComfortable),
                 )
                 semesters.forEach { semester ->
                     Text(
                         semester.name,
                         style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier.fillMaxWidth().clickable { onPick(semester.id); onDismiss() }.padding(vertical = 12.dp),
+                        modifier = Modifier.fillMaxWidth().clickable { onPick(semester.id); onDismiss() }
+                            .padding(vertical = AcademicTheme.spacing.listRowComfortable),
                     )
                 }
             }

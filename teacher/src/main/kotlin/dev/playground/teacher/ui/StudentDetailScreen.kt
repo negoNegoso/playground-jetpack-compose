@@ -15,14 +15,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import dev.playground.designsystem.AcademicSizes
 import dev.playground.designsystem.AcademicTheme
 import dev.playground.designsystem.components.ButtonSize
 import dev.playground.designsystem.components.PanelHeader
+import dev.playground.designsystem.components.PreviewThumbnail
 import dev.playground.designsystem.components.SecondaryButton
 import dev.playground.designsystem.components.StatusPill
 import dev.playground.teacher.presentation.StudentDetailUiState
 import dev.playground.teacher.ui.components.CodeViewer
-import dev.playground.designsystem.components.PreviewThumbnail
 import dev.playground.teacher.ui.components.ProblemsList
 
 /** Tela de um aluno: código (só leitura) à esquerda; preview e problemas à direita. */
@@ -51,7 +52,10 @@ fun StudentDetailScreen(state: StudentDetailUiState, onBack: () -> Unit, modifie
                     CodeViewer(state.files, state.activeFile, state.code, Modifier.fillMaxSize())
                 }
             }
-            Column(Modifier.width(420.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(spacing.stackMd)) {
+            Column(
+                Modifier.width(AcademicSizes.studentDetailPanelWidth).fillMaxHeight(),
+                verticalArrangement = Arrangement.spacedBy(spacing.stackMd),
+            ) {
                 Text("Preview", style = MaterialTheme.typography.titleSmall)
                 PreviewThumbnail(state.preview, state.previewText)
                 Text("Problemas (${state.problems.size})", style = MaterialTheme.typography.titleSmall)

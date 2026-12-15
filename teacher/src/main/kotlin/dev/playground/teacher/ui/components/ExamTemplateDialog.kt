@@ -23,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import dev.playground.designsystem.AcademicSizes
 import dev.playground.designsystem.AcademicTheme
 import dev.playground.designsystem.components.PrimaryButton
 import dev.playground.designsystem.components.SecondaryButton
@@ -55,7 +56,7 @@ fun ExamTemplateDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-        modifier = Modifier.widthIn(max = 560.dp),
+        modifier = Modifier.widthIn(max = AcademicSizes.dialogMaxWidth),
         title = {
             Text(
                 if (isNew) "Nova prova" else "Editar prova",
@@ -65,7 +66,7 @@ fun ExamTemplateDialog(
         },
         text = {
             Column(
-                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(max = 480.dp),
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(max = AcademicSizes.dialogContentMaxHeight),
                 verticalArrangement = Arrangement.spacedBy(AcademicTheme.spacing.stackSm),
             ) {
                 TextField(

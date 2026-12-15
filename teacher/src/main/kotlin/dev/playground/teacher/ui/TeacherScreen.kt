@@ -1,7 +1,5 @@
 package dev.playground.teacher.ui
 
-import dev.playground.designsystem.components.StudentCardUiState
-import dev.playground.designsystem.components.StudentCardActions
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -19,41 +17,45 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import dev.playground.classroom.teacher.ExamTarget
+import dev.playground.classroom.teacher.Semester
+import dev.playground.designsystem.AcademicSizes
 import dev.playground.designsystem.AcademicTheme
 import dev.playground.designsystem.components.ButtonSize
+import dev.playground.designsystem.components.ExamBar
+import dev.playground.designsystem.components.ExamBarUiState
+import dev.playground.designsystem.components.ExamFilterRow
+import dev.playground.designsystem.components.OfflineBanner
 import dev.playground.designsystem.components.PanelCard
 import dev.playground.designsystem.components.PanelHeader
 import dev.playground.designsystem.components.PrimaryButton
 import dev.playground.designsystem.components.SecondaryButton
-import dev.playground.designsystem.components.ExamBarUiState
+import dev.playground.designsystem.components.StudentCardActions
+import dev.playground.designsystem.components.StudentCardUiState
 import dev.playground.teacher.presentation.ExamTemplateRow
-import dev.playground.teacher.ui.components.ExamTemplatesPanel
 import dev.playground.teacher.presentation.TeacherUiState
 import dev.playground.teacher.ui.components.AnnouncementDialog
+import dev.playground.teacher.ui.components.ApplyExamDialog
+import dev.playground.teacher.ui.components.ConnectionPanel
 import dev.playground.teacher.ui.components.ExamTemplateDialog
+import dev.playground.teacher.ui.components.ExamTemplatesPanel
 import dev.playground.teacher.ui.components.SemesterNameDialog
 import dev.playground.teacher.ui.components.SemesterPickerDialog
-import dev.playground.designsystem.components.ExamFilterRow
-import dev.playground.teacher.ui.components.ApplyExamDialog
-import dev.playground.classroom.teacher.ExamTarget
 import dev.playground.teacher.ui.components.SemestersPanel
-import dev.playground.classroom.teacher.Semester
-import java.nio.file.Path
-import dev.playground.designsystem.components.ExamBar
-import dev.playground.teacher.ui.components.ConnectionPanel
-import dev.playground.designsystem.components.OfflineBanner
 import dev.playground.teacher.ui.components.StudentGrid
 import dev.playground.teacher.ui.components.TeacherTopBar
+import java.nio.file.Path
 
 /** Para quem vai o aviso que está sendo escrito: turma toda ou um aluno. */
 private data class AnnouncementTarget(val studentId: String?, val label: String)
 
-/** Tela do professor: só desenha [state] e repassa eventos para [actions]. */
-/** Prova em edição no diálogo: [id] nulo é uma prova nova. */
+/** Semestre em edição no diálogo: [id] nulo é um semestre novo. */
 private data class SemesterEditing(val id: String?, val name: String)
 
+/** Prova em edição no diálogo: [id] nulo é uma prova nova. */
 private data class ExamEditing(val id: String?, val title: String, val durationMinutes: Int?)
 
+/** Tela do professor: só desenha [state] e repassa eventos para [actions]. */
 @Composable
 fun TeacherScreen(
     state: TeacherUiState,
@@ -85,7 +87,7 @@ fun TeacherScreen(
                 Modifier.weight(1f).padding(spacing.gutter),
                 horizontalArrangement = Arrangement.spacedBy(spacing.gutter),
             ) {
-                PanelCard(Modifier.width(320.dp).fillMaxHeight()) {
+                PanelCard(Modifier.width(AcademicSizes.teacherSidePanelWidth).fillMaxHeight()) {
                     ConnectionPanel(
                         server = state.server,
                         showMonitoringNotice = state.showMonitoringNotice,
@@ -128,7 +130,11 @@ fun TeacherScreen(
                     ExamTemplatesPanel(
                         rows = examTemplates,
                         onApply = { id ->
-                            if (semesters.isEmpty() && state.examComputers.isEmpty()) actions.onApplyExamTemplate(id, ExamTarget.AllFree) else applyingId = id
+                            if (semesters.isEmpty() && state.examComputers.isEmpty()) {
+                                actions.onApplyExamTemplate(id, ExamTarget.AllFree)
+                            } else {
+                                applyingId = id
+                            }
                         },
                         onEdit = { id ->
                             examTemplates.firstOrNull { it.id == id }?.let {

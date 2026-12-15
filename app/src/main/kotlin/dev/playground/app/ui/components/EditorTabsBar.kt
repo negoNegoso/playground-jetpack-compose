@@ -18,8 +18,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
-import dev.playground.designsystem.AcademicTheme
 import dev.playground.app.workspace.WorkspacePaths
+import dev.playground.designsystem.AcademicSizes
+import dev.playground.designsystem.AcademicTheme
 
 /** Abas dos arquivos abertos. A ativa fica em vermelho, com um traço embaixo. */
 @Composable
@@ -31,7 +32,10 @@ fun EditorTabsBar(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().height(44.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp)) {
+        Row(
+            Modifier.fillMaxWidth().height(AcademicSizes.tabBarHeight).horizontalScroll(rememberScrollState())
+                .padding(horizontal = AcademicTheme.spacing.stackSm),
+        ) {
             val labels = tabLabels(tabs)
             tabs.forEach { path -> EditorTab(labels.getValue(path), path == activeTab, { onSelect(path) }, { onClose(path) }) }
         }
@@ -55,7 +59,8 @@ private fun EditorTab(label: String, isActive: Boolean, onSelect: () -> Unit, on
     val textColor = if (isActive) extra.brand else extra.textMuted
     Box(Modifier.clickable(onClick = onSelect)) {
         Row(
-            Modifier.padding(start = 12.dp, end = 4.dp).height(44.dp),
+            Modifier.padding(start = AcademicTheme.spacing.listRowComfortable, end = AcademicTheme.spacing.stackXs)
+                .height(AcademicSizes.tabBarHeight),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(label, style = MaterialTheme.typography.labelLarge, color = textColor)
@@ -63,13 +68,14 @@ private fun EditorTab(label: String, isActive: Boolean, onSelect: () -> Unit, on
                 "×",
                 style = MaterialTheme.typography.labelLarge,
                 color = extra.textMuted,
-                modifier = Modifier.padding(start = 4.dp).clip(MaterialTheme.shapes.extraSmall)
-                    .clickable(onClick = onClose).padding(horizontal = 6.dp, vertical = 2.dp),
+                modifier = Modifier.padding(start = AcademicTheme.spacing.stackXs).clip(MaterialTheme.shapes.extraSmall)
+                    .clickable(onClick = onClose).padding(horizontal = AcademicTheme.spacing.stackXs, vertical = AcademicTheme.spacing.stackXxs),
             )
         }
         if (isActive) {
             Box(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 8.dp).height(2.dp)
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                    .padding(horizontal = AcademicTheme.spacing.stackSm).height(AcademicSizes.tabIndicator)
                     .background(extra.brand, MaterialTheme.shapes.extraSmall),
             )
         }

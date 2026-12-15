@@ -13,10 +13,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.playground.app.presentation.PreviewState
-import dev.playground.designsystem.components.PanelHeader
+import dev.playground.designsystem.AcademicTheme
 import dev.playground.designsystem.components.PillTone
 import dev.playground.designsystem.components.StatusPill
-import dev.playground.designsystem.AcademicTheme
 
 /** Mostra o composable do aluno ou o motivo de não haver preview. */
 @Composable
@@ -27,8 +26,8 @@ fun PreviewPane(
     modifier: Modifier = Modifier,
     capture: GraphicsLayerPreviewCapture? = null,
 ) {
+    // Cabeçalho e recolher ficam no CollapsiblePanel de quem chama.
     Column(modifier.fillMaxSize()) {
-        PanelHeader("Preview") { PreviewStatus(preview, isCompiling) }
         // Margem interna: o preview é um painel nativo e não respeitaria os cantos arredondados do card.
         Box(Modifier.weight(1f).padding(AcademicTheme.spacing.stackSm)) {
             when (preview) {
@@ -44,8 +43,9 @@ fun PreviewPane(
     }
 }
 
+/** Pílula de status do preview, mostrada no cabeçalho do painel. */
 @Composable
-private fun PreviewStatus(preview: PreviewState, isCompiling: Boolean) {
+fun PreviewStatusPill(preview: PreviewState, isCompiling: Boolean) {
     when {
         isCompiling -> StatusPill("Compilando", PillTone.Warning)
         preview is PreviewState.Ready -> StatusPill("Ao vivo", PillTone.Success)

@@ -1,8 +1,5 @@
 package dev.playground.teacher.ui.components
 
-import dev.playground.designsystem.components.StudentCardUiState
-import dev.playground.designsystem.components.StudentCardActions
-import dev.playground.designsystem.components.StudentCard
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -16,7 +13,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import dev.playground.designsystem.AcademicSizes
 import dev.playground.designsystem.AcademicTheme
+import dev.playground.designsystem.components.StudentCard
+import dev.playground.designsystem.components.StudentCardActions
+import dev.playground.designsystem.components.StudentCardUiState
 
 /** Grade de cards, um por computador. [actionsFor] monta as ações de cada card. */
 @Composable
@@ -37,7 +38,7 @@ fun StudentGrid(
         return
     }
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = 280.dp),
+        columns = GridCells.Adaptive(minSize = AcademicSizes.studentCardMinWidth),
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(spacing.stackMd),
         horizontalArrangement = Arrangement.spacedBy(spacing.stackMd),

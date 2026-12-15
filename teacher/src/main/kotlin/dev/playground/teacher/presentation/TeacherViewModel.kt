@@ -4,39 +4,39 @@ import dev.playground.classroom.protocol.ClassroomSettings
 import dev.playground.classroom.teacher.ClassroomServer
 import dev.playground.classroom.teacher.ExamRun
 import dev.playground.classroom.teacher.ExamTarget
+import dev.playground.classroom.teacher.ExamTemplateStore
+import dev.playground.classroom.teacher.LiveWork
 import dev.playground.classroom.teacher.Semester
 import dev.playground.classroom.teacher.SemesterStore
-import dev.playground.classroom.teacher.LiveWork
 import dev.playground.classroom.teacher.StudentPresence
+import dev.playground.designsystem.components.ExamBarUiState
+import dev.playground.teacher.assignment.AssignmentLoader
+import dev.playground.teacher.presentation.ExamBarMapper
+import dev.playground.teacher.presentation.ExamTemplateRow
+import dev.playground.teacher.presentation.ExamTemplateRowMapper
 import dev.playground.teacher.update.LibraryState
 import dev.playground.teacher.update.StudentUpdatesController
 import dev.playground.updater.UpdateManager
 import dev.playground.updater.UpdateNotice
-import dev.playground.updater.source.UpdateSource
-import dev.playground.teacher.assignment.AssignmentLoader
 import dev.playground.updater.UpdateState
+import dev.playground.updater.source.UpdateSource
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.stateIn
-import dev.playground.teacher.presentation.ExamBarMapper
-import dev.playground.classroom.teacher.ExamTemplateStore
-import dev.playground.teacher.presentation.ExamTemplateRow
-import dev.playground.teacher.presentation.ExamTemplateRowMapper
 import kotlinx.coroutines.flow.asStateFlow
-import dev.playground.designsystem.components.ExamBarUiState
-import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.nio.file.Path
 
 /** Liga o servidor da aula à tela do professor. */
@@ -173,14 +173,13 @@ class TeacherViewModel(
 
     fun dismiss(studentId: String) = server.dismiss(studentId)
 
-    /** Faixa da prova em andamento; nula sem prova. Atualiza a cada segundo. */
     /** Uma faixa por prova: as em andamento primeiro, depois as encerradas; a mais nova no topo. */
     val exams: StateFlow<List<ExamBarUiState>> = combine(server.exam.runs, ticker(), server.students) { runs, now, students ->
         val connected = students.count { it.isOnline }
         runs.asReversed().mapNotNull { ExamBarMapper.map(it, now, connectedCount = connected) }.sortedBy { it.isEnded }
     }.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
-    /** Problema ao gravar uma entrega aparece como aviso, para o professor ver. */
+    // Problema ao gravar uma entrega aparece como aviso, para o professor ver.
     init {
         scope.launch { server.deliveryFailure.filterNotNull().collect { showNotice(it) } }
         reloadExamTemplates()

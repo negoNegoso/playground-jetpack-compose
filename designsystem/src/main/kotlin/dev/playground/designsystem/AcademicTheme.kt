@@ -34,11 +34,13 @@ fun AcademicTheme(content: @Composable () -> Unit) {
 object AcademicTheme {
     /** Cores extras (marca, texto suave, sucesso, alerta...). */
     val colors: AcademicExtraColors
-        @Composable @ReadOnlyComposable get() = LocalExtraColors.current
+        @Composable @ReadOnlyComposable
+        get() = LocalExtraColors.current
 
     /** Espaçamentos padronizados. */
     val spacing: AcademicSpacing
-        @Composable @ReadOnlyComposable get() = LocalSpacing.current
+        @Composable @ReadOnlyComposable
+        get() = LocalSpacing.current
 
     /** Forma de pílula (cantos totalmente arredondados). */
     val pill: RoundedCornerShape get() = PillShape

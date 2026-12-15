@@ -1,16 +1,15 @@
 package dev.playground.classroom.teacher
 
-import dev.playground.classroom.transport.BlockingIo
-
 import dev.playground.classroom.discovery.DiscoveryResponder
 import dev.playground.classroom.protocol.Assignment
 import dev.playground.classroom.protocol.ClassroomProtocol
 import dev.playground.classroom.protocol.ClassroomSettings
-import dev.playground.classroom.protocol.SemesterOption
 import dev.playground.classroom.protocol.ExamInfo
 import dev.playground.classroom.protocol.LiveCodeRules
+import dev.playground.classroom.protocol.SemesterOption
 import dev.playground.classroom.protocol.StudentMessage
 import dev.playground.classroom.protocol.TeacherMessage
+import dev.playground.classroom.transport.BlockingIo
 import dev.playground.classroom.transport.JsonLineChannel
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -60,7 +59,7 @@ class ClassroomServer(
     private val nextSessionId = AtomicLong()
     private val _settings = MutableStateFlow(ClassroomSettings())
     private val examEndsAnnounced = ConcurrentHashMap.newKeySet<String>()
-    private val _semesterOptions = MutableStateFlow<List<SemesterOption>>(emptyList())
+    private val semesterOptions = MutableStateFlow<List<SemesterOption>>(emptyList())
     private val watching = java.util.concurrent.atomic.AtomicBoolean(false)
     private val _deliveryFailure = MutableStateFlow<String?>(null)
 
@@ -120,7 +119,7 @@ class ClassroomServer(
     /** Semestres cadastrados pelo professor: os alunos que conectarem (e os já conectados) recebem a lista. */
     fun publishSemesters(semesters: List<Semester>) {
         val options = semesters.map { SemesterOption(it.id, it.name) }
-        _semesterOptions.value = options
+        semesterOptions.value = options
         broadcast(TeacherMessage.SemestersAvailable(options))
     }
 
@@ -292,7 +291,8 @@ class ClassroomServer(
         try {
             val hello = channel.receive(StudentMessage.serializer()) as? StudentMessage.Hello ?: return
             if (hello.protocolVersion != ClassroomProtocol.VERSION) {
-                channel.send(TeacherMessage.serializer(), TeacherMessage.Rejected("Versões diferentes do playground e do app do professor. Atualize os dois.", updatePort))
+                val reason = "Versões diferentes do playground e do app do professor. Atualize os dois."
+                channel.send(TeacherMessage.serializer(), TeacherMessage.Rejected(reason, updatePort))
                 return
             }
             studentId = hello.machine.hostName
@@ -305,7 +305,7 @@ class ClassroomServer(
             // Mudou entre o Welcome e a sessão ficar visível? O broadcast não pegou este aluno: reenvia.
             _settings.value.takeIf { it != welcomeSettings }?.let { current.enqueue(encode(TeacherMessage.SettingsChanged(it))) }
             updatePort?.takeIf { it != welcomeUpdatePort }?.let { current.enqueue(encode(TeacherMessage.UpdateAvailable(it))) }
-            _semesterOptions.value.takeIf { it.isNotEmpty() }?.let { current.enqueue(encode(TeacherMessage.SemestersAvailable(it))) }
+            semesterOptions.value.takeIf { it.isNotEmpty() }?.let { current.enqueue(encode(TeacherMessage.SemestersAvailable(it))) }
             // Prova rodando quando o aluno conectou: ele entra com o tempo que falta.
             (exam.claim(studentId, hello.semesterId) ?: exam.assignedRun(studentId))?.let { run ->
                 if (!run.ended) current.enqueue(encode(TeacherMessage.ExamStarted(examInfo(run))))
@@ -329,9 +329,9 @@ class ClassroomServer(
                     is StudentMessage.CodeChanged -> if (_settings.value.showMonitoringNotice) {
                         liveWork.codeChanged(studentId, LiveCodeRules.fit(message.code))
                     }
-                    is StudentMessage.PreviewFrame -> PreviewFrames.decode(message.png, message.width, message.height)?.takeIf { _settings.value.showMonitoringNotice }?.let { frame ->
-                        liveWork.frameReceived(studentId, frame.png, frame.width, frame.height)
-                    }
+                    is StudentMessage.PreviewFrame -> PreviewFrames.decode(message.png, message.width, message.height)
+                        ?.takeIf { _settings.value.showMonitoringNotice }
+                        ?.let { frame -> liveWork.frameReceived(studentId, frame.png, frame.width, frame.height) }
                     StudentMessage.LiveStopped -> liveWork.stopped(studentId)
                     is StudentMessage.SemesterChosen -> chooseSemester(studentId, session, message.semesterId)
                     StudentMessage.KeepAlive, is StudentMessage.Hello -> Unit

@@ -49,6 +49,7 @@ class StudentUpdateLibrary(
     private val current: Path = root.resolve("atual")
     private val mutex = Mutex()
     private val _state = MutableStateFlow(load())
+
     /** Estado atual, para o painel de atualização. */
     val state: StateFlow<LibraryState> = _state.asStateFlow()
 
@@ -126,5 +127,4 @@ class StudentUpdateLibrary(
         if (Files.isDirectory(path)) path.listDirectoryEntries().forEach(::deleteRecursively)
         Files.delete(path)
     }
-
 }

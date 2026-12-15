@@ -1,10 +1,10 @@
 package dev.playground.teacher.presentation
 
-import dev.playground.designsystem.components.StudentCardUiState
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.ImageBitmap
 import dev.playground.classroom.protocol.DiagnosticSeverity
 import dev.playground.classroom.teacher.LiveWork
+import dev.playground.designsystem.components.StudentCardUiState
 
 /** Tela de um aluno: código (só leitura), problemas e preview maior. */
 @Immutable

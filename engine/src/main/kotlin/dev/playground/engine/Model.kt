@@ -21,6 +21,7 @@ data class Diagnostic(
 sealed interface CompilationResult {
     /** Erros, avisos e informações do compilador, na ordem em que saíram. */
     val diagnostics: List<Diagnostic>
+
     /** Tempo da compilação, mostrado ao aluno na barra de status. */
     val durationMillis: Long
 

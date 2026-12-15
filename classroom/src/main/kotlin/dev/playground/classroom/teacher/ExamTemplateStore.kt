@@ -36,7 +36,11 @@ class ExamTemplateStore(file: Path) {
 
     fun update(id: String, title: String, files: Map<String, String>, durationMinutes: Int?): Result<Unit> = synchronized(lock) {
         runCatching {
-            save(load().map { if (it.id == id) it.copy(title = cleanTitle(title), files = sanitize(title, files), durationMinutes = durationMinutes) else it })
+            save(
+                load().map {
+                    if (it.id == id) it.copy(title = cleanTitle(title), files = sanitize(title, files), durationMinutes = durationMinutes) else it
+                },
+            )
         }
     }
 

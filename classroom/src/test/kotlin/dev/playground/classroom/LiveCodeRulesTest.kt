@@ -43,7 +43,9 @@ class LiveCodeRulesTest {
     @Test
     fun `mensagens novas fazem ida e volta no JSON`() {
         val messages = listOf(
-            StudentMessage.CodeChanged(code(mapOf("Main.kt" to "fun App() {}"), diagnostics = listOf(LiveDiagnostic(DiagnosticSeverity.Warning, "w", "Main.kt", 1, 2)))),
+            StudentMessage.CodeChanged(
+                code(mapOf("Main.kt" to "fun App() {}"), diagnostics = listOf(LiveDiagnostic(DiagnosticSeverity.Warning, "w", "Main.kt", 1, 2))),
+            ),
             StudentMessage.PreviewFrame("iVBORw0KGgo=", 10, 20),
             StudentMessage.LiveStopped,
         )

@@ -10,8 +10,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import dev.playground.designsystem.AcademicTheme
-import dev.playground.designsystem.components.ExamBarUiState
 import dev.playground.designsystem.components.ExamBar
+import dev.playground.designsystem.components.ExamBarUiState
 import kotlin.test.Test
 import kotlin.test.assertEquals
 

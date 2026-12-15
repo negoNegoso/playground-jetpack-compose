@@ -12,9 +12,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import dev.playground.designsystem.AcademicTheme
 import dev.playground.designsystem.components.PillTone
 import dev.playground.designsystem.components.StatusPill
-import dev.playground.designsystem.AcademicTheme
 
 /** Rodapé: estado da compilação, o último aviso (por exemplo, cola bloqueada) e, à direita, [trailing]. */
 @Composable
@@ -31,7 +31,8 @@ fun StatusBar(
         else -> "Pronto" to PillTone.Neutral
     }
     Row(
-        modifier.fillMaxWidth().padding(start = AcademicTheme.spacing.gutter, end = AcademicTheme.spacing.gutter, bottom = 12.dp),
+        modifier.fillMaxWidth()
+            .padding(start = AcademicTheme.spacing.gutter, end = AcademicTheme.spacing.gutter, bottom = AcademicTheme.spacing.listRowComfortable),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(AcademicTheme.spacing.stackMd),
     ) {
