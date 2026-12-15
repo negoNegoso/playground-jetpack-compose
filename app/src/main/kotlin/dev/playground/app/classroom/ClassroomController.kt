@@ -7,6 +7,7 @@ import dev.playground.classroom.discovery.TeacherEndpoint
 import dev.playground.classroom.discovery.UdpTeacherDiscovery
 import dev.playground.classroom.machine.MachineInfoProvider
 import dev.playground.classroom.protocol.MachineInfo
+import dev.playground.classroom.protocol.SemesterOption
 import dev.playground.classroom.protocol.Assignment
 import dev.playground.classroom.student.ClassroomClient
 import dev.playground.classroom.student.ExamView
@@ -66,9 +67,14 @@ class ClassroomController private constructor(
     /** Conectado e com "Professor acompanhando" ligado. */
     val isLiveSharing: StateFlow<Boolean> get() = client.isLiveSharing
     private val announcement = MutableStateFlow<String?>(null)
+    private val semesterChosen = MutableStateFlow(false)
     private val assignmentLimiter = RateLimiter(MAX_ASSIGNMENTS_PER_MINUTE, windowMillis = 60_000)
 
-    val state: StateFlow<ClassroomUiState> = combine(client.state, client.handRaised, announcement, ::toUiState)
+    val state: StateFlow<ClassroomUiState> = combine(client.state, client.handRaised, announcement, client.semesters, semesterChosen) {
+            state, handRaised, announcement, semesters, chosen,
+        ->
+            toUiState(state, handRaised, announcement, semesters.takeUnless { chosen }.orEmpty())
+        }
         .stateIn(scope, SharingStarted.Eagerly, ClassroomUiState())
 
     /** Faixa da prova no aluno (tempo, comprovante). Nula sem prova. Atualiza a cada segundo. */
@@ -182,7 +188,19 @@ class ClassroomController private constructor(
         announcement.value = null
     }
 
-    private fun toUiState(state: ConnectionState, handRaised: Boolean, announcement: String?) = ClassroomUiState(
+    /** O aluno escolhe o semestre uma vez na entrada; "Agora não" também conta como escolha. */
+    fun chooseSemester(semesterId: String?) {
+        semesterChosen.value = true
+        client.chooseSemester(semesterId)
+    }
+
+    private fun toUiState(
+        state: ConnectionState,
+        handRaised: Boolean,
+        announcement: String?,
+        semesterChoices: List<SemesterOption>,
+    ) = ClassroomUiState(
+        semesterChoices = semesterChoices.takeIf { state is ConnectionState.Connected }.orEmpty(),
         showMonitoringNotice = (state as? ConnectionState.Connected)?.settings?.showMonitoringNotice == true,
         teachersToChoose = (state as? ConnectionState.ChoosingTeacher)?.teachers.orEmpty(),
         isConnected = state is ConnectionState.Connected,

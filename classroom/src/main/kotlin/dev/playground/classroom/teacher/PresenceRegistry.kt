@@ -20,10 +20,21 @@ class PresenceRegistry(private val clock: () -> Long = System::currentTimeMillis
     /** Offline primeiro, depois mãos levantadas (por ordem de chegada), depois por nome do computador. */
     val students: StateFlow<List<StudentPresence>> = _students.asStateFlow()
 
-    fun connected(sessionId: Long, machine: MachineInfo, address: String, status: StudentStatus, handRaised: Boolean = false) =
+    fun connected(
+        sessionId: Long,
+        machine: MachineInfo,
+        address: String,
+        status: StudentStatus,
+        handRaised: Boolean = false,
+        semesterId: String? = null,
+    ) =
         mutate {
             val now = clock()
-            val presence = StudentPresence(machine.hostName, machine, address, status, now, handRaisedAtMillis = now.takeIf { handRaised })
+            val presence = StudentPresence(
+                machine.hostName, machine, address, status, now,
+                handRaisedAtMillis = now.takeIf { handRaised },
+                semesterId = semesterId,
+            )
             it + (machine.hostName to Entry(presence, sessionId))
         }
 
@@ -47,6 +58,12 @@ class PresenceRegistry(private val clock: () -> Long = System::currentTimeMillis
     fun disconnected(sessionId: Long, id: String) = mutate { map ->
         val entry = map[id]?.takeIf { it.sessionId == sessionId && it.presence.isOnline } ?: return@mutate map
         map + (id to entry.copy(presence = entry.presence.copy(disconnectedAtMillis = clock())))
+    }
+
+    /** Professor muda o semestre de um aluno (regra S5). Quem não existe fica como está. */
+    fun semesterChanged(id: String, semesterId: String?) = mutate { map ->
+        val entry = map[id] ?: return@mutate map
+        map + (id to entry.copy(presence = entry.presence.copy(semesterId = semesterId)))
     }
 
     /** Tira da lista um computador que saiu (o professor já viu o aviso). */

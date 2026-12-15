@@ -26,8 +26,19 @@ import dev.playground.designsystem.components.PanelHeader
 import dev.playground.designsystem.components.PrimaryButton
 import dev.playground.designsystem.components.SecondaryButton
 import dev.playground.teacher.presentation.ExamBarUiState
+import dev.playground.teacher.presentation.ExamTemplateRow
+import dev.playground.teacher.ui.components.ExamTemplatesPanel
 import dev.playground.teacher.presentation.TeacherUiState
 import dev.playground.teacher.ui.components.AnnouncementDialog
+import dev.playground.teacher.ui.components.ExamTemplateDialog
+import dev.playground.teacher.ui.components.SemesterNameDialog
+import dev.playground.teacher.ui.components.SemesterPickerDialog
+import dev.playground.teacher.ui.components.ExamFilterRow
+import dev.playground.teacher.ui.components.ApplyExamDialog
+import dev.playground.classroom.teacher.ExamTarget
+import dev.playground.teacher.ui.components.SemestersPanel
+import dev.playground.classroom.teacher.Semester
+import java.nio.file.Path
 import dev.playground.teacher.ui.components.ExamBar
 import dev.playground.teacher.ui.components.ConnectionPanel
 import dev.playground.designsystem.components.OfflineBanner
@@ -38,10 +49,27 @@ import dev.playground.teacher.ui.components.TeacherTopBar
 private data class AnnouncementTarget(val studentId: String?, val label: String)
 
 /** Tela do professor: só desenha [state] e repassa eventos para [actions]. */
+/** Prova em edição no diálogo: [id] nulo é uma prova nova. */
+private data class SemesterEditing(val id: String?, val name: String)
+
+private data class ExamEditing(val id: String?, val title: String, val durationMinutes: Int?)
+
 @Composable
-fun TeacherScreen(state: TeacherUiState, exam: ExamBarUiState?, actions: TeacherActions) {
+fun TeacherScreen(
+    state: TeacherUiState,
+    exams: List<ExamBarUiState>,
+    examTemplates: List<ExamTemplateRow> = emptyList(),
+    semesters: List<Semester> = emptyList(),
+    examFilter: String? = null,
+    actions: TeacherActions,
+) {
     val spacing = AcademicTheme.spacing
     var announcementTarget by remember { mutableStateOf<AnnouncementTarget?>(null) }
+    var examEditing by remember { mutableStateOf<ExamEditing?>(null) }
+    var examFolder by remember { mutableStateOf<Path?>(null) }
+    var semesterEditing by remember { mutableStateOf<SemesterEditing?>(null) }
+    var semesterStudent by remember { mutableStateOf<String?>(null) }
+    var applyingId by remember { mutableStateOf<String?>(null) }
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column {
@@ -89,23 +117,101 @@ fun TeacherScreen(state: TeacherUiState, exam: ExamBarUiState?, actions: Teacher
                             Text("Enviar enunciado…", style = MaterialTheme.typography.labelMedium)
                         }
                     }
-                    if (exam != null) {
+                    exams.forEach { bar ->
                         ExamBar(
-                            state = exam,
-                            onExtend = actions::onExtendExam,
-                            onEnd = actions::onEndExam,
+                            state = bar,
+                            onExtend = { actions.onExtendExam(bar.examId) },
+                            onEnd = { actions.onEndExam(bar.examId) },
                             modifier = Modifier.padding(top = spacing.stackMd),
                         )
                     }
+                    ExamTemplatesPanel(
+                        rows = examTemplates,
+                        onApply = { id ->
+                            if (semesters.isEmpty()) actions.onApplyExamTemplate(id, ExamTarget.AllFree) else applyingId = id
+                        },
+                        onEdit = { id ->
+                            examTemplates.firstOrNull { it.id == id }?.let {
+                                examFolder = null
+                                examEditing = ExamEditing(it.id, it.title, it.durationMinutes)
+                            }
+                        },
+                        onDuplicate = actions::onDuplicateExamTemplate,
+                        onNew = {
+                            examFolder = null
+                            examEditing = ExamEditing(null, "", null)
+                        },
+                        modifier = Modifier.padding(horizontal = spacing.stackMd, vertical = spacing.stackMd),
+                    )
+                    SemestersPanel(
+                        semesters = semesters,
+                        onNew = { semesterEditing = SemesterEditing(null, "") },
+                        onRename = { id -> semesters.firstOrNull { it.id == id }?.let { semesterEditing = SemesterEditing(it.id, it.name) } },
+                        onRemove = actions::onRemoveSemester,
+                        modifier = Modifier.padding(horizontal = spacing.stackMd, vertical = spacing.stackMd),
+                    )
                     if (state.offlineCount > 0) OfflineBanner(state.offlineCount, Modifier.padding(spacing.stackMd))
+                    if (exams.isNotEmpty()) {
+                        ExamFilterRow(
+                            exams = exams,
+                            selectedExamId = examFilter,
+                            onSelect = actions::onSetExamFilter,
+                            modifier = Modifier.padding(horizontal = spacing.stackMd, vertical = spacing.stackSm),
+                        )
+                    }
                     StudentGrid(
                         students = state.students,
-                        actionsFor = { student -> cardActions(student, actions) { announcementTarget = it } },
+                        actionsFor = { student ->
+                            cardActions(
+                                student,
+                                actions,
+                                openAnnouncement = { announcementTarget = it },
+                                openSemester = { semesterStudent = it },
+                            )
+                        },
                         modifier = Modifier.weight(1f),
                     )
                 }
             }
         }
+    }
+
+    applyingId?.let { id ->
+        ApplyExamDialog(
+            examTitle = examTemplates.firstOrNull { it.id == id }?.title.orEmpty(),
+            semesters = semesters,
+            onApply = { actions.onApplyExamTemplate(id, it) },
+            onDismiss = { applyingId = null },
+        )
+    }
+
+    semesterStudent?.let { studentId ->
+        SemesterPickerDialog(
+            semesters = semesters,
+            onPick = { actions.onChangeSemester(studentId, it) },
+            onDismiss = { semesterStudent = null },
+        )
+    }
+
+    semesterEditing?.let { editing ->
+        SemesterNameDialog(
+            isNew = editing.id == null,
+            initialName = editing.name,
+            onSave = { actions.onSaveSemester(editing.id, it) },
+            onDismiss = { semesterEditing = null },
+        )
+    }
+
+    examEditing?.let { editing ->
+        ExamTemplateDialog(
+            isNew = editing.id == null,
+            initialTitle = editing.title,
+            initialDurationMinutes = editing.durationMinutes,
+            folderName = examFolder?.fileName?.toString(),
+            onPickFolder = { actions.onPickExamFolder()?.let { examFolder = it } },
+            onSave = { draft -> actions.onSaveExamTemplate(editing.id, draft.title, draft.durationMinutes, examFolder) },
+            onDismiss = { examEditing = null },
+        )
     }
 
     announcementTarget?.let { target ->
@@ -121,7 +227,9 @@ private fun cardActions(
     student: StudentCardUiState,
     actions: TeacherActions,
     openAnnouncement: (AnnouncementTarget) -> Unit,
+    openSemester: (String) -> Unit,
 ) = object : StudentCardActions {
+    override fun onChangeSemester() = openSemester(student.id)
     override fun onDismiss() = actions.onDismissStudent(student.id)
     override fun onLowerHand() = actions.onLowerHand(student.id)
     override fun onSendAnnouncement() = openAnnouncement(AnnouncementTarget(student.id, student.title))

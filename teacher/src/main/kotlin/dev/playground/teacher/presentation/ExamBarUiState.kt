@@ -4,6 +4,7 @@ import dev.playground.classroom.teacher.ExamRun
 
 /** Faixa da prova na tela do professor. Texto pronto: a tela só desenha. */
 data class ExamBarUiState(
+    val examId: String,
     val title: String,
     val timeText: String,
     val deliveriesText: String,
@@ -23,6 +24,7 @@ object ExamBarMapper {
             else -> "Tempo de prova ${mmss(nowMillis - run.startedAtMillis)} · termina quando o professor encerrar"
         }
         return ExamBarUiState(
+            examId = run.id,
             title = run.title,
             timeText = timeText,
             deliveriesText = "Entregas: ${run.deliveries.size} de $connectedCount conectados",

@@ -6,6 +6,7 @@ import dev.playground.classroom.discovery.DiscoveryResponder
 import dev.playground.classroom.protocol.Assignment
 import dev.playground.classroom.protocol.ClassroomProtocol
 import dev.playground.classroom.protocol.ClassroomSettings
+import dev.playground.classroom.protocol.SemesterOption
 import dev.playground.classroom.protocol.ExamInfo
 import dev.playground.classroom.protocol.LiveCodeRules
 import dev.playground.classroom.protocol.StudentMessage
@@ -59,6 +60,8 @@ class ClassroomServer(
     private val nextSessionId = AtomicLong()
     private val _settings = MutableStateFlow(ClassroomSettings())
     private val examEndsAnnounced = ConcurrentHashMap.newKeySet<String>()
+    private val _semesterOptions = MutableStateFlow<List<SemesterOption>>(emptyList())
+    private val watching = java.util.concurrent.atomic.AtomicBoolean(false)
     private val _deliveryFailure = MutableStateFlow<String?>(null)
 
     /** Último problema ao gravar uma entrega, para o professor ver. Nulo quando tudo certo. */
@@ -104,6 +107,33 @@ class ClassroomServer(
     /** Envia um aviso. [to]: id do aluno, ou null para a turma toda. Devolve quantos receberam. */
     fun sendAnnouncement(text: String, to: String? = null): Int = send(TeacherMessage.AnnouncementSent(text), to)
 
+    /**
+     * Troca o semestre de um aluno (regra S5). Recusa quem está numa prova em andamento:
+     * a prova dele já foi definida pelo semestre anterior. Falso se recusou.
+     */
+    fun changeSemester(studentId: String, semesterId: String?): Boolean {
+        if (exam.assignedRun(studentId)?.ended == false) return false
+        registry.semesterChanged(studentId, semesterId)
+        return true
+    }
+
+    /** Semestres cadastrados pelo professor: os alunos que conectarem (e os já conectados) recebem a lista. */
+    fun publishSemesters(semesters: List<Semester>) {
+        val options = semesters.map { SemesterOption(it.id, it.name) }
+        _semesterOptions.value = options
+        broadcast(TeacherMessage.SemestersAvailable(options))
+    }
+
+    /** Aluno escolheu o semestre ao conectar. Se há prova desse semestre, ele entra nela agora. */
+    private fun chooseSemester(studentId: String, session: StudentSession?, semesterId: String?) {
+        registry.semesterChanged(studentId, semesterId)
+        // Já em prova (regra 4a): continua nela e não recebe a prova de novo.
+        if (exam.assignedRun(studentId)?.ended == false) return
+        exam.claim(studentId, semesterId)?.let { run ->
+            session?.enqueue(encode(TeacherMessage.ExamStarted(examInfo(run))))
+        }
+    }
+
     /** Tira da lista um computador que saiu da rede, junto com o código ao vivo dele. */
     fun dismiss(studentId: String) {
         if (registry.students.value.any { it.id == studentId && !it.isOnline }) {
@@ -112,12 +142,41 @@ class ClassroomServer(
         }
     }
 
-    /** Começa a prova para a turma. Os alunos que conectarem depois também recebem. */
-    fun startExam(title: String, files: Map<String, String>, durationMinutes: Int?): Boolean {
-        if (!exam.start(title, files, durationMinutes)) return false
-        val run = exam.current.value ?: return true
-        broadcast(TeacherMessage.ExamStarted(examInfo(run)))
-        watchExam(run.id)
+    /**
+     * Começa uma prova para o [target] (etapa 4b). Vários podem rodar ao mesmo tempo.
+     * Os alunos que conectarem depois entram na prova do seu alvo, se ela ainda estiver rodando.
+     */
+    fun startExam(title: String, files: Map<String, String>, durationMinutes: Int?, target: ExamTarget = ExamTarget.AllFree): Boolean {
+        if (!exam.start(title, files, durationMinutes, target)) return false
+        val run = exam.runs.value.last()
+        offerExam(run)
+        watchExams()
+        return true
+    }
+
+    /** Manda a prova para os conectados que o alvo alcança e ainda não estão em outra prova. */
+    private fun offerExam(run: ExamRun) {
+        sessions.values.forEach { session ->
+            val semester = registry.students.value.firstOrNull { it.id == session.studentId }?.semesterId
+            if (exam.claim(session.studentId, semester)?.id == run.id) {
+                session.enqueue(encode(TeacherMessage.ExamStarted(examInfo(run))))
+            }
+        }
+    }
+
+    /** Prorroga a prova [examId] com horário. As outras provas não mudam. */
+    fun extendExam(examId: String, minutes: Int): Boolean {
+        if (!exam.extend(examId, minutes)) return false
+        exam.runs.value.firstOrNull { it.id == examId }?.endsAtMillis?.let { end ->
+            broadcast(TeacherMessage.ExamExtended(examId, end, System.currentTimeMillis()))
+        }
+        return true
+    }
+
+    /** Encerra a prova [examId] agora. Os alunos dela entregam ao receber a mensagem. */
+    fun endExam(examId: String): Boolean {
+        if (!exam.end(examId)) return false
+        announceEnd(examId)
         return true
     }
 
@@ -137,15 +196,14 @@ class ClassroomServer(
         return true
     }
 
-    /** Confere o horário a cada meio segundo; ao chegar o fim, avisa os alunos uma vez só. */
-    private fun watchExam(runId: String) = scope.launch {
-        while (isActive) {
-            delay(EXAM_TICK_MILLIS)
-            exam.expireIfDue()
-            val run = exam.current.value?.takeIf { it.id == runId } ?: break
-            if (run.ended) {
-                announceEnd(run.id)
-                break
+    /** Uma vez só por servidor: confere o horário de todas as provas e avisa cada fim uma vez. */
+    private fun watchExams() {
+        if (!watching.compareAndSet(false, true)) return
+        scope.launch {
+            while (isActive) {
+                delay(EXAM_TICK_MILLIS)
+                exam.expireIfDue()
+                exam.runs.value.filter { it.ended }.forEach { announceEnd(it.id) }
             }
         }
     }
@@ -172,7 +230,7 @@ class ClassroomServer(
         when (val result = exam.recordSubmission(studentId, message)) {
             is SubmitResult.Refused -> send(TeacherMessage.ExamRefused(message.examId, result.reason), to = studentId)
             is SubmitResult.Accepted -> {
-                val title = exam.current.value?.takeIf { it.id == message.examId }?.title ?: return
+                val title = exam.runs.value.firstOrNull { it.id == message.examId }?.title ?: return
                 val failure = deliveries?.save(title, message.examId, studentId, studentId, result.delivery)?.exceptionOrNull()
                 if (failure != null) {
                     _deliveryFailure.value = "Não foi possível gravar a entrega de $studentId: ${failure.message ?: failure::class.simpleName}"
@@ -247,13 +305,14 @@ class ClassroomServer(
             // Mudou entre o Welcome e a sessão ficar visível? O broadcast não pegou este aluno: reenvia.
             _settings.value.takeIf { it != welcomeSettings }?.let { current.enqueue(encode(TeacherMessage.SettingsChanged(it))) }
             updatePort?.takeIf { it != welcomeUpdatePort }?.let { current.enqueue(encode(TeacherMessage.UpdateAvailable(it))) }
+            _semesterOptions.value.takeIf { it.isNotEmpty() }?.let { current.enqueue(encode(TeacherMessage.SemestersAvailable(it))) }
             // Prova rodando quando o aluno conectou: ele entra com o tempo que falta.
-            exam.current.value?.let { run ->
+            (exam.claim(studentId, hello.semesterId) ?: exam.assignedRun(studentId))?.let { run ->
                 if (!run.ended) current.enqueue(encode(TeacherMessage.ExamStarted(examInfo(run))))
                 // Prova já encerrada: quem caiu no meio manda a cópia da pasta, marcada como atrasada.
                 else current.enqueue(encode(TeacherMessage.ExamEnded(run.id, System.currentTimeMillis())))
             }
-            registry.connected(sessionId, hello.machine, channel.remoteAddress, hello.status, hello.handRaised)
+            registry.connected(sessionId, hello.machine, channel.remoteAddress, hello.status, hello.handRaised, hello.semesterId)
             val keepAliveLine = encode(TeacherMessage.KeepAlive)
             keepAlive = scope.launch {
                 while (isActive) {
@@ -274,6 +333,7 @@ class ClassroomServer(
                         liveWork.frameReceived(studentId, frame.png, frame.width, frame.height)
                     }
                     StudentMessage.LiveStopped -> liveWork.stopped(studentId)
+                    is StudentMessage.SemesterChosen -> chooseSemester(studentId, session, message.semesterId)
                     StudentMessage.KeepAlive, is StudentMessage.Hello -> Unit
                 }
             }

@@ -9,6 +9,7 @@ import dev.playground.classroom.protocol.AssignmentRules
 import dev.playground.classroom.protocol.ClassroomProtocol
 import dev.playground.classroom.machine.MachineInfoProvider
 import dev.playground.classroom.protocol.MachineInfo
+import dev.playground.classroom.protocol.SemesterOption
 import dev.playground.classroom.protocol.LiveCode
 import dev.playground.classroom.protocol.LiveCodeRules
 import dev.playground.classroom.protocol.StudentMessage
@@ -28,6 +29,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -64,6 +66,8 @@ class ClassroomClient(
     /** Onde guardar entregas sem comprovante. Nulo: sem guarda em disco. */
     pendingDir: java.nio.file.Path? = null,
     private val clock: () -> Long = System::currentTimeMillis,
+    /** Semestre escolhido pelo aluno ao conectar (etapa 4b). Nulo: "Agora não". */
+    private val semesterId: String? = null,
 ) {
     /** Handler que engole exceções: o escopo do app vem da tela, que fecharia a janela com elas. */
     private val scope = CoroutineScope(
@@ -90,6 +94,13 @@ class ClassroomClient(
     val events: SharedFlow<ClassroomEvent> = _events.asSharedFlow()
 
     private val _handRaised = MutableStateFlow(false)
+
+    /** Semestres que o professor cadastrou, para a tela de escolha. Vazio até chegar a lista. */
+    private val _semesters = MutableStateFlow<List<SemesterOption>>(emptyList())
+    val semesters: StateFlow<List<SemesterOption>> = _semesters.asStateFlow()
+
+    /** Escolha do aluno (nulo: ainda não escolheu). Reenviada se a conexão cair e voltar. */
+    private val _semesterChoice = MutableStateFlow<StudentMessage.SemesterChosen?>(null)
     val handRaised: StateFlow<Boolean> = _handRaised.asStateFlow()
 
     private val tracker = ExamTracker(clock)
@@ -125,6 +136,11 @@ class ClassroomClient(
     /** Levanta ou abaixa a mão. Fica guardado e vai junto quando (re)conectar. */
     fun setHandRaised(raised: Boolean) {
         _handRaised.value = raised
+    }
+
+    /** O aluno escolheu o semestre ([semesterId] nulo: "Agora não"). */
+    fun chooseSemester(semesterId: String?) {
+        _semesterChoice.value = StudentMessage.SemesterChosen(semesterId)
     }
 
     init {
@@ -251,7 +267,7 @@ class ClassroomClient(
     private suspend fun runSession(channel: JsonLineChannel, teacher: TeacherEndpoint) = coroutineScope {
         channel.send(
             StudentMessage.serializer(),
-            StudentMessage.Hello(ClassroomProtocol.VERSION, machine(), status.value, _handRaised.value),
+            StudentMessage.Hello(ClassroomProtocol.VERSION, machine(), status.value, _handRaised.value, semesterId),
         )
         when (val reply = channel.receive(TeacherMessage.serializer())) {
             is TeacherMessage.Welcome -> {
@@ -271,6 +287,7 @@ class ClassroomClient(
         val senders = launch {
             launch { status.collect { channel.send(StudentMessage.serializer(), StudentMessage.StatusChanged(it)) } }
             launch { _handRaised.collect { channel.send(StudentMessage.serializer(), StudentMessage.HandChanged(it)) } }
+            launch { _semesterChoice.filterNotNull().collect { channel.send(StudentMessage.serializer(), it) } }
             launch { publishLive(channel) }
             while (isActive) {
                 delay(keepAliveMillis)
@@ -280,6 +297,7 @@ class ClassroomClient(
         try {
             while (true) {
                 when (val message = channel.receive(TeacherMessage.serializer()) ?: break) {
+                    is TeacherMessage.SemestersAvailable -> _semesters.value = message.semesters
                     is TeacherMessage.SettingsChanged -> _state.value =
                         (_state.value as? ConnectionState.Connected)?.copy(settings = message.settings) ?: _state.value
                     is TeacherMessage.ExamStarted -> tracker.started(message.exam)
