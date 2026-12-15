@@ -108,6 +108,7 @@ object BuildScriptParser {
         val before = text.substring(0, braceIndex).trimEnd()
         if (!before.endsWith(BLOCK)) return false
         val start = before.length - BLOCK.length
-        return start == 0 || !before[start - 1].isLetterOrDigit() && before[start - 1] != '_' && before[start - 1] != '.'
+        val previous = before.getOrNull(start - 1) ?: return true
+        return !previous.isLetterOrDigit() && previous != '_' && previous != '.'
     }
 }

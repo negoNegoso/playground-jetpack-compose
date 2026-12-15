@@ -53,7 +53,8 @@ class DependencyResolver(private val catalog: List<Library> = LibraryCatalog.all
                     ?: return@mapIndexedNotNull null
                 Diagnostic(
                     severity = Severity.WARNING,
-                    message = "${library.name} não está declarada. Adicione ${library.declaration} no ${BuildScriptParser.FILE_NAME} (ou use a tela Bibliotecas).",
+                    message = "${library.name} não está declarada. Adicione ${library.declaration} " +
+                        "no ${BuildScriptParser.FILE_NAME} (ou use a tela Bibliotecas).",
                     file = source.name,
                     line = index + 1,
                 )

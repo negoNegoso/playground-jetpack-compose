@@ -15,6 +15,8 @@ import dev.playground.engine.CompilationResult
 import dev.playground.engine.Diagnostic
 import dev.playground.engine.Severity
 import dev.playground.engine.SourceCompiler
+import dev.playground.engine.dependencies.Library
+import dev.playground.engine.dependencies.LibraryCatalog
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -38,7 +40,10 @@ class PlaygroundViewModelTest {
     private val compiled = mutableListOf<Set<String>>()
     private var nextResult: CompilationResult = CompilationResult.Success(Path.of("."), emptyList(), 10)
 
-    private val compiler = SourceCompiler { sources, _ ->
+    private val libraries = mutableListOf<Set<Library>>()
+
+    private val compiler = SourceCompiler { sources, libs ->
+        libraries += libs
         compiled += sources.map { it.name }.filterNot { it.startsWith("PlaygroundGenerated") }.toSet()
         nextResult
     }
@@ -78,6 +83,22 @@ class PlaygroundViewModelTest {
         settle()
 
         assertEquals(listOf(setOf("Main.kt", "ui/Card.kt"), setOf("Main.kt")), compiled)
+    }
+
+    @Test
+    fun `editar o build gradle kts recompila com as bibliotecas declaradas`() = runTest {
+        val icons = LibraryCatalog.materialIconsExtended
+        val (vm, _) = viewModel(
+            WorkspaceSnapshot(mapOf("a/Main.kt" to "fun App() {}", "a/build.gradle.kts" to "")),
+        )
+        settle()
+        vm.openFile("a/build.gradle.kts")
+        vm.onEditorChange(TextFieldValue("dependencies { ${icons.declaration} }"))
+        settle()
+
+        assertTrue(icons !in libraries.first())
+        assertTrue(icons in libraries.last())
+        assertEquals(setOf("Main.kt"), compiled.last())
     }
 
     @Test
