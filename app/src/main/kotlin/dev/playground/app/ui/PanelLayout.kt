@@ -1,0 +1,46 @@
+package dev.playground.app.ui
+
+import dev.playground.designsystem.WindowWidthClass
+
+/** Painéis da tela de trabalho do aluno que podem ser recolhidos. */
+enum class StudioPanel { FILES, EDITOR, PREVIEW, PROBLEMS }
+
+/**
+ * Quais painéis estão abertos. Regra: sempre resta pelo menos um painel aberto,
+ * então a tela nunca fica vazia.
+ */
+data class PanelLayout(
+    val files: Boolean = true,
+    val editor: Boolean = true,
+    val preview: Boolean = true,
+    val problems: Boolean = true,
+) {
+    fun isOpen(panel: StudioPanel): Boolean = when (panel) {
+        StudioPanel.FILES -> files
+        StudioPanel.EDITOR -> editor
+        StudioPanel.PREVIEW -> preview
+        StudioPanel.PROBLEMS -> problems
+    }
+
+    /** Inverte um painel; devolve este mesmo layout se fechar o último aberto. */
+    fun toggle(panel: StudioPanel): PanelLayout {
+        val willOpen = !isOpen(panel)
+        if (!willOpen && openCount() == 1) return this
+        return when (panel) {
+            StudioPanel.FILES -> copy(files = willOpen)
+            StudioPanel.EDITOR -> copy(editor = willOpen)
+            StudioPanel.PREVIEW -> copy(preview = willOpen)
+            StudioPanel.PROBLEMS -> copy(problems = willOpen)
+        }
+    }
+
+    private fun openCount(): Int = listOf(files, editor, preview, problems).count { it }
+
+    companion object {
+        /** Estado inicial pela largura da janela: em janela estreita, arquivos e preview começam recolhidos. */
+        fun forWidth(widthClass: WindowWidthClass): PanelLayout = when (widthClass) {
+            WindowWidthClass.Compact -> PanelLayout(files = false, preview = false)
+            else -> PanelLayout()
+        }
+    }
+}

@@ -1,0 +1,44 @@
+package dev.playground.app.ui
+
+import dev.playground.designsystem.WindowWidthClass
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class PanelLayoutTest {
+    @Test
+    fun `janela grande abre todos os painéis`() {
+        val layout = PanelLayout.forWidth(WindowWidthClass.Expanded)
+        StudioPanel.entries.forEach { assertTrue(layout.isOpen(it), "$it deveria começar aberto") }
+    }
+
+    @Test
+    fun `janela estreita começa com arquivos e preview recolhidos`() {
+        val layout = PanelLayout.forWidth(WindowWidthClass.Compact)
+        assertFalse(layout.isOpen(StudioPanel.FILES))
+        assertFalse(layout.isOpen(StudioPanel.PREVIEW))
+        assertTrue(layout.isOpen(StudioPanel.EDITOR))
+        assertTrue(layout.isOpen(StudioPanel.PROBLEMS))
+    }
+
+    @Test
+    fun `toggle recolhe e reabre só o painel pedido`() {
+        val closed = PanelLayout().toggle(StudioPanel.PREVIEW)
+        assertFalse(closed.isOpen(StudioPanel.PREVIEW))
+        assertTrue(closed.isOpen(StudioPanel.FILES))
+        assertTrue(closed.toggle(StudioPanel.PREVIEW).isOpen(StudioPanel.PREVIEW))
+    }
+
+    @Test
+    fun `o editor também recolhe`() {
+        assertFalse(PanelLayout().toggle(StudioPanel.EDITOR).isOpen(StudioPanel.EDITOR))
+    }
+
+    @Test
+    fun `nunca deixa todos os painéis recolhidos`() {
+        val onlyEditor = PanelLayout(files = false, preview = false, problems = false)
+        val attempt = onlyEditor.toggle(StudioPanel.EDITOR)
+        assertEquals(onlyEditor, attempt, "último painel aberto não pode ser recolhido")
+    }
+}
