@@ -40,6 +40,7 @@ fun SemestersPanel(
                 "Nenhum semestre cadastrado ainda.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = AcademicTheme.colors.textMuted,
+                modifier = Modifier.padding(horizontal = AcademicTheme.spacing.stackMd, vertical = AcademicTheme.spacing.stackSm),
             )
             return@PanelCard
         }

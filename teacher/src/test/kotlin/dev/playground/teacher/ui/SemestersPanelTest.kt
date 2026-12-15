@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertLeftPositionInRootIsEqualTo
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onAllNodesWithText
@@ -50,5 +51,11 @@ class SemestersPanelTest {
         onNodeWithText("Nenhum semestre cadastrado ainda.").assertIsDisplayed()
         onNodeWithText("Novo semestre").performClick()
         assertEquals(true, created)
+    }
+
+    @Test
+    fun janelaPequenaListaVaziaTemRespiroNaBorda() = runComposeUiTest {
+        setContent { AcademicTheme { Box(Modifier.width(360.dp)) { SemestersPanel(emptyList(), onNew = {}, onRename = {}, onRemove = {}) } } }
+        onNodeWithText("Nenhum semestre cadastrado ainda.").assertLeftPositionInRootIsEqualTo(16.dp)
     }
 }
