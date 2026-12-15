@@ -89,7 +89,15 @@ class TeacherViewModel(
     val state: StateFlow<TeacherUiState> =
         combine(
             serverState,
-            combine(server.students, server.liveWork.work, selectedStudent, examFilter, semesterList, ::Classroom),
+            combine(
+                // Recalcula também quando uma prova começa ou termina (quem está ocupado, filtro por prova).
+                combine(server.students, server.exam.runs) { students, _ -> students },
+                server.liveWork.work,
+                selectedStudent,
+                examFilter,
+                semesterList,
+                ::Classroom,
+            ),
             server.settings,
             combine(studentUpdates.state, selfUpdate.state, ::Updates),
             notice,
@@ -123,6 +131,13 @@ class TeacherViewModel(
                 studentUpdate = updates.library,
                 selfUpdate = UpdateNotice.from(updates.self),
                 notice = noticeText,
+                examComputers = ExamComputerMapper.map(
+                    students = classroom.students,
+                    busy = classroom.students.mapNotNullTo(mutableSetOf()) { presence ->
+                        presence.id.takeIf { server.exam.assignedRun(it)?.ended == false }
+                    },
+                    semesterNames = names,
+                ),
             )
         }.flowOn(computeDispatcher).stateIn(scope, SharingStarted.Eagerly, TeacherUiState())
 

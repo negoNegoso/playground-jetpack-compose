@@ -128,7 +128,7 @@ fun TeacherScreen(
                     ExamTemplatesPanel(
                         rows = examTemplates,
                         onApply = { id ->
-                            if (semesters.isEmpty()) actions.onApplyExamTemplate(id, ExamTarget.AllFree) else applyingId = id
+                            if (semesters.isEmpty() && state.examComputers.isEmpty()) actions.onApplyExamTemplate(id, ExamTarget.AllFree) else applyingId = id
                         },
                         onEdit = { id ->
                             examTemplates.firstOrNull { it.id == id }?.let {
@@ -180,6 +180,7 @@ fun TeacherScreen(
         ApplyExamDialog(
             examTitle = examTemplates.firstOrNull { it.id == id }?.title.orEmpty(),
             semesters = semesters,
+            computers = state.examComputers,
             onApply = { actions.onApplyExamTemplate(id, it) },
             onDismiss = { applyingId = null },
         )
