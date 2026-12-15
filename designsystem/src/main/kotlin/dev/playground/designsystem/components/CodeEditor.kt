@@ -41,6 +41,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.playground.designsystem.AcademicTheme
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 
@@ -69,15 +71,21 @@ fun CodeEditor(
     )
 
     val currentOnApplied = rememberUpdatedState(onNavigationApplied)
-    LaunchedEffect(navigation?.id) {
-        val target = navigation ?: return@LaunchedEffect
-        // Marca já no início: se a rolagem for interrompida (troca de aba, painel recolhido), não volta depois.
-        currentOnApplied.value(target)
-        focus.requestFocus()
-        // Editor recém-aberto (outra aba, ou painel reaberto) ainda não mediu o texto: espera a medida.
-        val result = snapshotFlow { layout }.filterNotNull().first()
-        val line = (target.line - 1).coerceIn(0, result.lineCount - 1)
-        scroll.animateScrollTo((result.getLineTop(line) - 80).toInt().coerceAtLeast(0))
+    val currentNavigation = rememberUpdatedState(navigation)
+    // Um único coletor: só uma ida nova (outro id) interrompe a rolagem em curso. Quando quem chama
+    // passa a mandar null (ida já feita), a rolagem continua até o fim.
+    LaunchedEffect(Unit) {
+        snapshotFlow { currentNavigation.value }
+            .filterNotNull()
+            .distinctUntilChangedBy { it.id }
+            .collectLatest { target ->
+                currentOnApplied.value(target)
+                focus.requestFocus()
+                // Editor recém-aberto (outra aba, ou painel reaberto) ainda não mediu o texto: espera a medida.
+                val result = snapshotFlow { layout }.filterNotNull().first()
+                val line = (target.line - 1).coerceIn(0, result.lineCount - 1)
+                scroll.animateScrollTo((result.getLineTop(line) - 80).toInt().coerceAtLeast(0))
+            }
     }
 
     // Sem quebra automática de linha (como numa IDE): a numeração fica sempre alinhada.

@@ -29,10 +29,13 @@ class EditorNavigationScrollTest {
         val text = (1..300).joinToString("\n") { "val linha$it = $it" }
         // Como no app: o ViewModel põe o cursor na linha do erro junto com a navegação.
         val cursor = TextRange(text.indexOf("val linha250 "))
+        // Simula o app: o estado muda (digitação, compilação) enquanto o editor ainda rola.
+        var unrelated by mutableStateOf(0)
         var navigation by mutableStateOf<EditorNavigation?>(null)
         setContent {
             AcademicTheme {
                 Box(Modifier.size(400.dp, 300.dp)) {
+                    unrelated.toString()
                     CodeEditor(
                         TextFieldValue(text, cursor),
                         {},
@@ -43,10 +46,12 @@ class EditorNavigationScrollTest {
             }
         }
         navigation = EditorNavigation("A.kt", 250, id = 1)
+        mainClock.advanceTimeBy(50)
+        unrelated++
         mainClock.advanceTimeBy(2_000)
         waitForIdle()
         val scrolled = onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
             .fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
-        assertTrue(scrolled > 1000f, "editor deveria ter rolado até perto da linha 250, rolou $scrolled")
+        assertTrue(scrolled > 4000f, "a linha 250 deveria estar na tela; o editor rolou $scrolled")
     }
 }
