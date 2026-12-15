@@ -61,7 +61,9 @@ class ExamTemplatesPanelTest {
     @Test
     fun janelaPequenaListaVaziaTemRespiroNaBorda() = runComposeUiTest {
         setContent {
-            AcademicTheme { Box(Modifier.width(360.dp)) { ExamTemplatesPanel(emptyList(), onApply = {}, onEdit = {}, onDuplicate = {}, onNew = {}) } }
+            AcademicTheme {
+                Box(Modifier.width(360.dp)) { ExamTemplatesPanel(emptyList(), onApply = {}, onEdit = {}, onDuplicate = {}, onNew = {}) }
+            }
         }
         onNodeWithText("Nenhuma prova cadastrada ainda.").assertLeftPositionInRootIsEqualTo(16.dp)
     }
