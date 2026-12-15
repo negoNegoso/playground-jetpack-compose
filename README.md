@@ -31,7 +31,7 @@ Feito para aulas e provas.
 |          | `presentation`: `PlaygroundViewModel` e `PreviewPipeline`. |
 |          | `ui`: tela e componentes sem estado próprio. |
 |          | `classroom`: liga o playground à aula do professor (`ClassroomController`, status do aluno). |
-| `designsystem` | Design "Academic Excellence" compartilhado pelos dois apps (cores, Hanken Grotesk embutida, botões, pílulas e cards). |
+| `designsystem` | Design "Academic Excellence" compartilhado pelos dois apps (cores, Hanken Grotesk embutida, botões, pílulas, cards e componentes). Ver [designsystem/README.md](designsystem/README.md). |
 | `classroom` | Rede local professor/alunos, sem UI: protocolo JSON, descoberta por broadcast UDP, servidor do professor e cliente do aluno. |
 | `updater` | Atualização automática sem UI: versão, `atualizacao.json` com SHA-256, download conferido e instalador por sistema. |
 | `teacher` | App **Playground Professor** (Compose Desktop). |
