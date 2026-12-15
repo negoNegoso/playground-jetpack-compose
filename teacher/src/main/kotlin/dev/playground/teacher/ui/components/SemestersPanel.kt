@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -42,7 +43,10 @@ fun SemestersPanel(
             )
             return@PanelCard
         }
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(AcademicTheme.spacing.gutter)) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = AcademicTheme.spacing.stackMd),
+            verticalArrangement = Arrangement.spacedBy(AcademicTheme.spacing.gutter),
+        ) {
             semesters.forEach { semester ->
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(AcademicTheme.spacing.stackSm)) {
                     Text(semester.name, style = MaterialTheme.typography.bodyLarge, color = AcademicTheme.colors.text)

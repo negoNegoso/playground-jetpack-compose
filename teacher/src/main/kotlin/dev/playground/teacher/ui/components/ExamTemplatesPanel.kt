@@ -51,7 +51,10 @@ fun ExamTemplatesPanel(
         }
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val wide = AcademicBreakpoints.widthClassOf(maxWidth) != WindowWidthClass.Compact
-            Column(verticalArrangement = Arrangement.spacedBy(AcademicTheme.spacing.gutter)) {
+            Column(
+                Modifier.padding(horizontal = AcademicTheme.spacing.stackMd),
+                verticalArrangement = Arrangement.spacedBy(AcademicTheme.spacing.gutter),
+            ) {
                 rows.forEach { row ->
                     if (wide) WideRow(row, onApply, onEdit, onDuplicate)
                     else NarrowRow(row, onApply, onEdit, onDuplicate)
@@ -76,7 +79,12 @@ private fun WideRow(
         Text(row.title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(3f))
         Text(row.timeText, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1.2f))
         Text(row.filesText, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(0.6f))
-        Actions(row.id, onApply, onEdit, onDuplicate)
+        Row(
+            Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(AcademicTheme.spacing.stackSm),
+        ) {
+            Actions(row.id, onApply, onEdit, onDuplicate)
+        }
     }
 }
 
@@ -96,7 +104,7 @@ private fun NarrowRow(
         )
         Row(
             Modifier.padding(top = 8.dp).horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(AcademicTheme.spacing.stackSm),
         ) {
             Actions(row.id, onApply, onEdit, onDuplicate)
         }
