@@ -50,8 +50,10 @@ class EditorNavigationScrollTest {
         unrelated++
         mainClock.advanceTimeBy(2_000)
         waitForIdle()
-        val scrolled = onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
-            .fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
-        assertTrue(scrolled > 4000f, "a linha 250 deveria estar na tela; o editor rolou $scrolled")
+        val range = onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
+            .fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange]
+        // Linha 250 de 300: independente da altura de linha, a rolagem fica perto do fim (acima de 70%).
+        val ratio = range.value() / range.maxValue()
+        assertTrue(ratio > 0.7f, "a linha 250 deveria estar na tela; rolou ${range.value()} de ${range.maxValue()}")
     }
 }
