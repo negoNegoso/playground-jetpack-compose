@@ -14,6 +14,7 @@ sealed interface InstallPlan {
 
 /** Estratégia de instalação por sistema. */
 fun interface Installer {
+    /** Decide como instalar o arquivo [installer] já conferido. */
     fun plan(installer: Path): InstallPlan
 
     companion object {
@@ -33,6 +34,7 @@ fun interface Installer {
 
 /** Inicia um processo que continua vivo depois que o app fecha. */
 fun interface ProcessRunner {
+    /** Inicia [command] sem esperar e sem prender a saída. */
     fun start(command: List<String>)
 
     companion object {
@@ -42,7 +44,9 @@ fun interface ProcessRunner {
     }
 }
 
+/** Instalação feita pelo usuário: devolve o arquivo e o que fazer com ele. */
 object ManualInstaller {
+    /** Instruções para [file]: comando `apt` para .deb, abrir o arquivo nos outros casos. */
     fun plan(file: Path): InstallPlan = InstallPlan.Manual(
         file,
         when {

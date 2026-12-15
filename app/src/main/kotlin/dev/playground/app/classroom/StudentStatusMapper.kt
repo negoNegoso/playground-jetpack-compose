@@ -7,6 +7,7 @@ import dev.playground.classroom.protocol.StudentStatus
 
 /** Resume o estado do playground no que o professor vê no card do aluno. */
 object StudentStatusMapper {
+    /** Status atual (compilação, preview e arquivo aberto) para o card do professor. */
     fun from(state: PlaygroundUiState): StudentStatus {
         val compilation = state.compilation
         val compile = when {

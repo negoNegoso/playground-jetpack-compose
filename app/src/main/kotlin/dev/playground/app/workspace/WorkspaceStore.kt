@@ -28,6 +28,7 @@ class WorkspaceStore(
 ) {
     /** Se nem listar a pasta der certo, o playground abre vazio (regra: sempre abre). */
     private val _snapshot = MutableStateFlow(runCatching { repository.load() }.getOrElse { WorkspaceSnapshot() })
+    /** Estado atual do workspace, já com o que ainda não foi gravado em disco. */
     val snapshot: StateFlow<WorkspaceSnapshot> = _snapshot.asStateFlow()
 
     private val pendingSaves = mutableMapOf<String, Job>()
@@ -35,6 +36,7 @@ class WorkspaceStore(
     /** Pastas só para leitura (prova que terminou): nada dentro delas muda. */
     private val lockedFolders = MutableStateFlow<Set<String>>(emptySet())
 
+    /** Tranca [folder] e tudo dentro dele contra edição, criação, renomeação e exclusão. */
     fun lockFolder(folder: String) {
         lockedFolders.update { it + folder }
     }
@@ -47,6 +49,7 @@ class WorkspaceStore(
     /** Gravações que o disco recusou: o conteúdo segue na memória, mas o aluno precisa saber. */
     val writeFailures: SharedFlow<Throwable> = _writeFailures.asSharedFlow()
 
+    /** Atualiza a memória na hora e grava em disco depois de uma pausa (uma gravação por arquivo). */
     fun updateFile(path: String, content: String) {
         if (isLocked(path)) return
         val current = _snapshot.value.files
@@ -79,6 +82,7 @@ class WorkspaceStore(
         return null
     }
 
+    /** Cria pasta (e pastas ancestrais). Retorna mensagem de erro ou null. */
     fun createFolder(path: String): String? {
         if (isLocked(path)) return LOCKED_MESSAGE
         if (_snapshot.value.existsIgnoringCase(path)) return "Já existe um item com esse nome."
@@ -87,6 +91,10 @@ class WorkspaceStore(
         return null
     }
 
+    /**
+     * Renomeia arquivo ou pasta. Retorna mensagem de erro ou null. Se o disco recusar
+     * por já existir o destino, desfaz na memória para nunca gravar por cima.
+     */
     fun rename(from: String, to: String): String? {
         if (from == to) return null
         if (isLocked(from) || isLocked(to)) return LOCKED_MESSAGE
@@ -106,6 +114,7 @@ class WorkspaceStore(
         return null
     }
 
+    /** Apaga arquivo ou pasta (nada acontece em pasta trancada). */
     fun delete(path: String) {
         if (isLocked(path)) return
         cancelPendingUnder(path)

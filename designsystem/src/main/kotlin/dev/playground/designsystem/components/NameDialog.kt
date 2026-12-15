@@ -64,6 +64,7 @@ fun NameDialog(
     }
 }
 
+/** Diálogo de confirmação simples (ex.: apagar arquivo): título, mensagem e ação. */
 @Composable
 fun ConfirmDialog(
     title: String,

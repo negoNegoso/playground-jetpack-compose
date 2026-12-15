@@ -18,8 +18,12 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.nio.file.Path
 
+/** Situação da atualização, mostrada no rodapé dos apps. */
 sealed interface UpdateState {
+    /** Nada a fazer: sem versão nova ou ainda não procurou. */
     data object Idle : UpdateState
+
+    /** Baixando [version] de [source] (internet ou professor); [progress] vai de 0 a 1. */
     data class Downloading(val version: AppVersion, val source: String, val progress: Float) : UpdateState
 
     /** Baixado e conferido: instala ao clicar em "Atualizar" ou ao fechar o app. */
@@ -47,6 +51,8 @@ class UpdateManager(
     )
     private val mutex = Mutex()
     private val _state = MutableStateFlow<UpdateState>(UpdateState.Idle)
+
+    /** Estado atual, para a interface observar. */
     val state: StateFlow<UpdateState> = _state.asStateFlow()
 
     /** Sem versão (rodando pelo Gradle) ou sistema desconhecido: não atualiza. */
@@ -68,6 +74,11 @@ class UpdateManager(
         if (isEnabled) scope.launch { check(source) }
     }
 
+    /**
+     * Lê o manifesto de [source] e, se houver versão mais nova que a atual (ou que a já
+     * baixada), baixa e confere o instalador. Uma verificação por vez; erro volta ao
+     * estado anterior.
+     */
     suspend fun check(source: UpdateSource) {
         if (!isEnabled) return
         mutex.withLock {

@@ -5,12 +5,14 @@ data class WorkspaceSnapshot(
     val files: Map<String, String> = emptyMap(),
     val folders: Set<String> = emptySet(),
 ) {
+    /** Se [path] é um arquivo ou pasta existente (diferenciando maiúsculas). */
     fun exists(path: String): Boolean = path in files || path in folders
 
     /** No Windows e no Mac "Main.kt" e "main.kt" são o mesmo arquivo. */
     fun existsIgnoringCase(path: String): Boolean =
         files.keys.any { it.equals(path, ignoreCase = true) } || folders.any { it.equals(path, ignoreCase = true) }
 
+    /** Se [path] é uma pasta. */
     fun isFolder(path: String): Boolean = path in folders
 
     /** Arquivos .kt do projeto que contém [path], com caminhos relativos à pasta do projeto. */

@@ -24,6 +24,7 @@ class StudentUpdatesController(
     )
     private var fileServer: UpdateFileServer? = null
 
+    /** Estado da versão guardada. */
     val state: StateFlow<LibraryState> get() = library.state
 
     /** Sem a porta HTTP (ocupada, firewall), a aula funciona normalmente, só sem distribuir atualização. */
@@ -34,14 +35,17 @@ class StudentUpdatesController(
         }
     }
 
+    /** Botão "Baixar da internet". */
     fun downloadFromInternet() {
         scope.launch { library.downloadFromInternet() }
     }
 
+    /** Botão "Importar pasta…". */
     fun importFolder(folder: Path) {
         scope.launch { library.importFolder(folder) }
     }
 
+    /** Fecha o servidor HTTP de atualização ao sair do app. */
     fun stop() {
         runCatching { fileServer?.close() }
     }

@@ -11,6 +11,7 @@ class EncodedFrame(val png: ByteArray, val width: Int, val height: Int)
 
 /** Reduz a foto do preview (nunca aumenta) e codifica em PNG. */
 object PreviewFrameEncoder {
+    /** Largura máxima da foto enviada ao professor. */
     const val MAX_WIDTH = 640
 
     /** Cabe numa caixa de [maxSide] x [maxSide] (proporção mantida, nunca aumenta). */

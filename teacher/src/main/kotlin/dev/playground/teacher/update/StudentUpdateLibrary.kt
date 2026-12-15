@@ -22,10 +22,18 @@ import kotlin.io.path.isRegularFile
 import kotlin.io.path.listDirectoryEntries
 import kotlin.io.path.readText
 
+/** Situação da versão do playground guardada para distribuir na aula. */
 sealed interface LibraryState {
+    /** Nenhuma versão guardada. */
     data object Empty : LibraryState
+
+    /** Baixando ou conferindo; [progress] de 0 a 1, ou null quando não dá para medir. */
     data class Working(val message: String, val progress: Float? = null) : LibraryState
+
+    /** [version] pronta para os sistemas em [platforms]; [warning] avisa se faltou algum. */
     data class Ready(val version: AppVersion, val platforms: List<String>, val warning: String? = null) : LibraryState
+
+    /** A última tentativa falhou; a versão anterior (se houver) continua guardada. */
     data class Failed(val message: String) : LibraryState
 }
 
@@ -41,6 +49,7 @@ class StudentUpdateLibrary(
     private val current: Path = root.resolve("atual")
     private val mutex = Mutex()
     private val _state = MutableStateFlow(load())
+    /** Estado atual, para o painel de atualização. */
     val state: StateFlow<LibraryState> = _state.asStateFlow()
 
     /** Manifesto com só os instaladores de aluno que estão no disco. */
@@ -52,6 +61,7 @@ class StudentUpdateLibrary(
     /** Caminho de um instalador listado no manifesto (nunca fora da pasta). */
     fun file(name: String): Path? = manifest()?.files?.keys?.firstOrNull { it == name }?.let(current::resolve)
 
+    /** Baixa da release os instaladores de aluno e troca a versão guardada só se todos conferirem. */
     suspend fun downloadFromInternet(source: UpdateSource = UpdateSource.internet()) = replace("Baixando da internet…") { staging ->
         val manifest = downloader.manifest(source)
         val wanted = manifest.files.filterKeys(::isStudentInstaller)
@@ -64,6 +74,7 @@ class StudentUpdateLibrary(
         manifest.copy(files = wanted)
     }
 
+    /** Copia de [folder] (com o `atualizacao.json`) os instaladores de aluno cujo hash confere. */
     suspend fun importFolder(folder: Path) = replace("Conferindo os arquivos…") { staging ->
         val manifestFile = folder.resolve(UpdateManifest.FILE_NAME)
         if (!manifestFile.exists()) throw IOException("A pasta precisa ter o atualizacao.json da release")

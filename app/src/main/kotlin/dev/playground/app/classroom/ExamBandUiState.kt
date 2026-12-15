@@ -14,6 +14,7 @@ data class ExamBandUiState(
     val canSubmitNow: Boolean,
 )
 
+/** Converte o estado da prova em textos da faixa (tempo, entrega, comprovante). */
 object ExamBandMapper {
     private val hour = DateTimeFormatter.ofPattern("HH:mm")
 

@@ -17,6 +17,7 @@ object ReceiptCode {
     private const val ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789" // sem I, O, 0 e 1
     private const val LENGTH = 6
 
+    /** Código de 6 caracteres; não depende da ordem dos arquivos. */
     fun of(files: Map<String, String>): String {
         val digest = MessageDigest.getInstance("SHA-256")
         files.toSortedMap().forEach { (name, content) ->
@@ -34,6 +35,7 @@ object ReceiptCode {
 
 /** Nome de pasta para um computador, sem apagar a entrega anterior de outra máquina com o mesmo nome. */
 object FolderNames {
+    /** [computer], ou `computer-2`, `-3`... se já existir (sem diferenciar maiúsculas). */
     fun uniqueFolder(existing: Set<String>, computer: String): String {
         val taken = existing.map { it.lowercase() }.toSet()
         if (computer.lowercase() !in taken) return computer

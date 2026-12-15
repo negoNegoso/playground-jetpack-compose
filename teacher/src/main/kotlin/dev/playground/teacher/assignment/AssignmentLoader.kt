@@ -25,6 +25,7 @@ import kotlin.io.path.relativeTo
 object AssignmentLoader {
     private val TOO_BIG = "Enunciado grande demais (máximo ${AssignmentRules.MAX_FILES} arquivos e 500 mil caracteres)"
 
+    /** Monta o enunciado de [path] (arquivo ou pasta). Lança [IOException] com a mensagem para o professor (arquivo que não é de texto, inexistente ou acima dos limites). */
     fun load(path: Path): Assignment {
         val candidates: Sequence<Pair<String, Path>> = when {
             path.isRegularFile() -> {

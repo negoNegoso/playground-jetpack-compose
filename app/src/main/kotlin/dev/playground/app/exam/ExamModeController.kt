@@ -5,6 +5,7 @@ package dev.playground.app.exam
  * (padrão Strategy): hoje é sempre ligado, mas dá para trocar sem mexer no resto.
  */
 fun interface ExamModeController {
+    /** Se a cola de fora do app está bloqueada agora. */
     fun isEnabled(): Boolean
 }
 
