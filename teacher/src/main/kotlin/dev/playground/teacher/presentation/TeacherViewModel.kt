@@ -252,7 +252,11 @@ class TeacherViewModel(
             }
             val started = server.startExam(template.title, template.files, template.durationMinutes, target)
             showNotice(
-                if (started) "Prova \"${template.title}\" começou." else "Não foi possível começar a prova agora.",
+                when {
+                    started -> "Prova \"${template.title}\" começou."
+                    target is ExamTarget.Computers -> "Os computadores escolhidos já estão em outra prova."
+                    else -> "Não foi possível começar a prova agora."
+                },
             )
         }
     }

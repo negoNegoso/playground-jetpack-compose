@@ -82,6 +82,7 @@ class ExamRegistry(private val clock: () -> Long = System::currentTimeMillis) {
         val assignment = AssignmentRules.sanitize(Assignment(title, files))
         // Quem já está em outra prova fica fora: não entra sozinho quando a outra terminar.
         val finalTarget = if (target is ExamTarget.Computers) ExamTarget.Computers(target.names - _busy.value) else target
+        if (finalTarget is ExamTarget.Computers && finalTarget.names.isEmpty()) return false
         publish(
             _runs.value + ExamRun(
                 id = UUID.randomUUID().toString().take(8),
@@ -154,14 +155,19 @@ class ExamRegistry(private val clock: () -> Long = System::currentTimeMillis) {
     }
 
     private fun publish(runs: List<ExamRun>) {
+        // Ocupados antes das provas: quem combina os dois nunca vê prova encerrada com aluno ainda ocupado.
+        _busy.value = busyIn(runs)
         _runs.value = runs
         _current.value = runs.lastOrNull()
-        publishBusy()
     }
 
     private fun publishBusy() {
-        val running = _runs.value.filterNot { it.ended }.mapTo(mutableSetOf()) { it.id }
-        _busy.value = assigned.filterValues { it in running }.keys.toSet()
+        _busy.value = busyIn(_runs.value)
+    }
+
+    private fun busyIn(runs: List<ExamRun>): Set<String> {
+        val running = runs.filterNot { it.ended }.mapTo(mutableSetOf()) { it.id }
+        return assigned.filterValues { it in running }.keys.toSet()
     }
 
     /**

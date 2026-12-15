@@ -84,4 +84,12 @@ class ExamRegistryVariasProvasTest {
         registry.end(runOf("Prova A").id)
         assertNull(registry.claim("PC-01", null))
     }
+
+    @Test
+    fun provaParaComputadoresTodosOcupadosNaoComeca() {
+        registry.start("Prova A", files, 30, ExamTarget.AllFree)
+        registry.claim("PC-01", null)
+        assertFalse(registry.start("Prova B", files, 30, ExamTarget.Computers(setOf("PC-01"))))
+        assertEquals(listOf("Prova A"), registry.runs.value.map { it.title })
+    }
 }
