@@ -153,17 +153,19 @@ class ClassroomController private constructor(
 
     /**
      * A cada poucos segundos, com o professor acompanhando, tira a foto do preview e
-     * manda (o cliente ignora fotos iguais). Qualquer falha só faz a foto não ir.
+     * manda. Preview parado não é codificado de novo (economiza CPU do aluno). Qualquer falha
+     * só faz a foto não ir.
      */
     fun attachPreviewCapture(capture: PreviewCapture) {
         frameJob?.cancel()
         frameJob = scope.launch {
+            val encoder = ChangedFrameEncoder()
             while (isActive) {
                 delay(frameIntervalMillis)
                 if (!client.isLiveSharing.value) continue
                 runCatching {
                     val image = capture.capture()
-                    val frame = withContext(Dispatchers.Default) { PreviewFrameEncoder.encode(image) }
+                    val frame = withContext(Dispatchers.Default) { encoder.encode(image) }
                     frame?.let { client.publishFrame(it.png, it.width, it.height) }
                 }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
             }
