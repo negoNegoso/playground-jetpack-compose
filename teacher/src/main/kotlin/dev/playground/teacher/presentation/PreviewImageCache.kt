@@ -17,6 +17,7 @@ class PreviewImageCache {
 
     private val entries = ConcurrentHashMap<String, Entry>()
 
+    /** Imagem pronta para a tela; só decodifica quando chega uma foto nova. null se o PNG for inválido. */
     fun bitmapOf(studentId: String, image: PreviewImage): ImageBitmap? {
         entries[studentId]?.takeIf { it.image === image }?.let { return it.bitmap }
         val bitmap = runCatching { ImageIO.read(ByteArrayInputStream(image.png))?.toComposeImageBitmap() }.getOrNull()

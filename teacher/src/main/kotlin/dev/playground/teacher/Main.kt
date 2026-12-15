@@ -12,6 +12,9 @@ import androidx.compose.ui.window.rememberWindowState
 import dev.playground.classroom.machine.MachineInfoProvider
 import dev.playground.classroom.teacher.ClassroomServer
 import dev.playground.classroom.teacher.ExamDeliveryStore
+import dev.playground.classroom.teacher.ExamTarget
+import dev.playground.classroom.teacher.ExamTemplateStore
+import dev.playground.classroom.teacher.SemesterStore
 import dev.playground.designsystem.AcademicTheme
 import dev.playground.teacher.network.LocalAddresses
 import dev.playground.teacher.presentation.TeacherViewModel
@@ -41,6 +44,8 @@ fun main() = application {
             val teacherName = MachineInfoProvider.current().let { "${it.userName} (${it.hostName})" }
             val server = ClassroomServer(teacherName, scope, deliveries = ExamDeliveryStore(dataDir.resolve("entregas-provas")))
             TeacherViewModel(
+                templates = ExamTemplateStore(dataDir.resolve("provas-cadastradas.json")),
+                semesters = SemesterStore(dataDir.resolve("semestres.json")),
                 server = server,
                 scope = scope,
                 addresses = LocalAddresses::current,
@@ -52,7 +57,10 @@ fun main() = application {
         val folderPicker = remember { SwingFolderPicker(window) }
         DisposableEffect(viewModel) { onDispose { viewModel.stop() } }
         val state by viewModel.state.collectAsState()
-        val exam by viewModel.exam.collectAsState()
+        val exams by viewModel.exams.collectAsState()
+        val examTemplates by viewModel.examTemplates.collectAsState()
+        val semesters by viewModel.semestersState.collectAsState()
+        val examFilter by viewModel.examFilterState.collectAsState()
 
         val assignmentPicker = remember { SwingAssignmentPicker(window) }
         val actions = remember(viewModel) {
@@ -76,15 +84,31 @@ fun main() = application {
                     // Com horário: 30 minutos por enquanto; a escolha de duração vem na próxima tela.
                     assignmentPicker.pick()?.let { viewModel.startExam(it, if (timed) EXAM_MINUTES else null) }
                 }
-                override fun onExtendExam() = viewModel.extendExam(EXTENSION_MINUTES)
-                override fun onEndExam() = viewModel.endExam()
+                override fun onExtendExam(examId: String) = viewModel.extendExam(examId, EXTENSION_MINUTES)
+                override fun onEndExam(examId: String) = viewModel.endExam(examId)
+                override fun onApplyExamTemplate(id: String, target: ExamTarget) = viewModel.applyExamTemplate(id, target)
+                override fun onDuplicateExamTemplate(id: String) = viewModel.duplicateExamTemplate(id)
+                override fun onPickExamFolder(): Path? = assignmentPicker.pick()
+                override fun onSaveSemester(id: String?, name: String) = viewModel.saveSemester(id, name)
+                override fun onSetExamFilter(examId: String?) = viewModel.setExamFilter(examId)
+                override fun onChangeSemester(studentId: String, semesterId: String?) = viewModel.changeSemester(studentId, semesterId)
+                override fun onRemoveSemester(id: String) = viewModel.removeSemester(id)
+                override fun onSaveExamTemplate(id: String?, title: String, durationMinutes: Int?, folder: Path?) =
+                    viewModel.saveExamTemplate(id, title, durationMinutes, folder)
                 override fun onOpenStudent(studentId: String) = viewModel.openStudent(studentId)
                 override fun onCloseStudent() = viewModel.closeStudent()
             }
         }
 
         AcademicTheme {
-            TeacherScreen(state = state, exam = exam, actions = actions)
+            TeacherScreen(
+                state = state,
+                exams = exams,
+                examTemplates = examTemplates,
+                semesters = semesters,
+                examFilter = examFilter,
+                actions = actions,
+            )
         }
     }
 }

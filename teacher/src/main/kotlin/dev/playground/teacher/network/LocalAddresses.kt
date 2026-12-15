@@ -5,6 +5,7 @@ import java.net.NetworkInterface
 
 /** Endereços IPv4 desta máquina na rede local, para o aluno digitar quando a busca automática não achar. */
 object LocalAddresses {
+    /** Endereços das placas ativas (sem loopback nem virtuais); lista vazia se o sistema não informar. */
     fun current(): List<String> = runCatching {
         NetworkInterface.getNetworkInterfaces().toList()
             .filter { it.isUp && !it.isLoopback && !it.isVirtual }

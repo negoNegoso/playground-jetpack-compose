@@ -5,6 +5,7 @@ import dev.playground.app.workspace.WorkspacePaths.isSameOrInside
 /** Operações puras sobre [WorkspaceSnapshot], compartilhadas pelo store e pelos repositórios. */
 object WorkspaceOperations {
 
+    /** Renomeia [from] para [to], levando junto tudo o que estiver dentro. */
     fun rename(snapshot: WorkspaceSnapshot, from: String, to: String): WorkspaceSnapshot {
         fun move(path: String) = if (isSameOrInside(path, from)) to + path.removePrefix(from) else path
         return WorkspaceSnapshot(
@@ -13,6 +14,7 @@ object WorkspaceOperations {
         )
     }
 
+    /** Remove [path] e tudo o que estiver dentro. */
     fun delete(snapshot: WorkspaceSnapshot, path: String) = WorkspaceSnapshot(
         files = snapshot.files.filterKeys { !isSameOrInside(it, path) },
         folders = snapshot.folders.filterNot { isSameOrInside(it, path) }.toSet(),

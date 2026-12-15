@@ -1,8 +1,6 @@
-package dev.playground.app.editor
+package dev.playground.designsystem.components
 
-import dev.playground.designsystem.components.KotlinSyntaxHighlighter
 import dev.playground.designsystem.AcademicCodeColors
-
 import kotlin.test.Test
 import kotlin.test.assertEquals
 

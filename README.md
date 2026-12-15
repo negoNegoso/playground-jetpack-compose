@@ -48,7 +48,8 @@ argumento). Para liberar outra biblioteca, adicione-a em `app/build.gradle.kts`.
 ```bash
 ./gradlew :app:run     # abre o playground
 ./gradlew :app:run -Dplayground.workspace=/outra/pasta   # usa outra pasta de trabalho
-./gradlew test         # testes do motor e do ViewModel
+./gradlew test         # todos os testes
+./gradlew koverHtmlReport   # cobertura em build/reports/kover/html
 ```
 
 Requer JDK 17 ou mais novo para rodar o Gradle; o JDK 21 do projeto é baixado automaticamente.
@@ -161,3 +162,10 @@ instalador). Os apps só instalam um arquivo cujo hash confere.
   Windows (MSI por usuário) e macOS (troca do `.app`) são automáticos; no
   Linux o `.deb` pede administrador, então o app mostra o comando.
 - Rodando pelo Gradle (sem `-PappVersion`) a atualização fica desligada.
+
+## Documentação
+
+- [Guia do aluno](docs/guias/aluno.md) e [guia do professor](docs/guias/professor.md)
+- [Arquitetura](docs/arquitetura.md)
+- [Como contribuir e padrões de código](CONTRIBUTING.md)
+- [Índice completo](docs/README.md)

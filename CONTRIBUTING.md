@@ -30,6 +30,11 @@ o trabalho do dia a dia fica na `develop`.
 5. O merge back leva a `main` para a `develop` sozinho. Se houver conflito,
    o workflow abre um PR `main` -> `develop` para resolver.
 
+Se a tag foi criada mas a Release não saiu (por exemplo, um build que falhou),
+não crie a tag de novo: vá em *Actions* > *Instaladores* > *Run workflow*,
+escolha a tag `vX.Y.Z` no campo da branch e rode. O workflow refaz os
+instaladores e publica a Release dessa tag.
+
 ## Correção urgente (hotfix)
 
 1. `git switch main && git switch -c hotfix/<nome>`
@@ -45,6 +50,59 @@ o trabalho do dia a dia fica na `develop`.
 
 A tag é sempre `v` + versão. Não é possível criar a mesma tag duas vezes: o
 workflow falha se ela já existir, então suba a versão.
+
+## Padrões de código
+
+A visão geral dos módulos e camadas está em
+[docs/arquitetura.md](docs/arquitetura.md).
+
+### Organização
+
+- Núcleo sem UI (`engine`, `classroom`, `updater`) não importa Compose de
+  interface. Regra nova de rede ou prova vai para `classroom`, não para os apps.
+- Nos apps: `ui` (Composables sem estado) → ações → `presentation`
+  (ViewModel/Controller com `StateFlow` de estado imutável). Regra de
+  exibição fica em mapeadores puros (`*Mapper`), testáveis sem Compose.
+- Visual só pelo `designsystem`: cor, tipografia, espaçamento, formas e
+  breakpoints vêm de `AcademicTheme`. Componente novo entra primeiro no
+  catálogo do canvas de design, depois no `designsystem`, com o mesmo nome.
+- Toda tela e componente precisa funcionar em janela pequena, usando os
+  breakpoints de `AcademicBreakpoints`.
+
+### Nomes
+
+- Pacotes por funcionalidade (`workspace`, `exam`, `classroom`), não por tipo.
+- Sufixos: `*UiState` (estado de tela), `*Mapper` (estado → exibição),
+  `*Controller`/`*ViewModel` (orquestração), `*Registry` (estado do servidor),
+  `*Repository` (persistência).
+- Código e nomes em inglês; textos da interface, KDoc e documentação em
+  português.
+
+### Documentação
+
+- KDoc em toda classe, interface e função pública: o que faz e por quê, não
+  como. Parâmetros só quando o nome não basta.
+- Mudança de comportamento visível atualiza README, os guias em
+  [`docs/guias`](docs/guias) e, se for visual, o canvas de design.
+- Etapa grande ganha desenho em `docs/superpowers/specs` e plano em
+  `docs/superpowers/plans`.
+
+### Testes
+
+- TDD: escreva o teste que falha primeiro.
+- Regras puras (mapeadores, protocolo, regras de prova) com testes unitários;
+  rede com servidor e cliente em loopback; telas com testes de UI do Compose
+  em janela grande e pequena.
+- `./gradlew test` precisa passar antes do PR.
+
+### Checklist do PR
+
+- [ ] Branch `feature/<nome>` a partir da `develop`, PR para a `develop`.
+- [ ] Testes novos ou atualizados, `./gradlew test` verde.
+- [ ] KDoc nas APIs públicas novas.
+- [ ] Sem estilo solto nas telas; responsivo em janela pequena.
+- [ ] Docs e canvas de design atualizados quando o comportamento muda.
+- [ ] Revisão de código limpa e CI verde antes do merge.
 
 ## Automação (`.github/workflows`)
 

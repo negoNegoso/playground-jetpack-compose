@@ -9,8 +9,13 @@ package dev.playground.classroom.protocol
  * passar aqui é descartado em silêncio, antes de chegar perto do disco.
  */
 object AssignmentRules {
+    /** Soma dos caracteres de todos os arquivos de um enunciado. */
     const val MAX_TOTAL_CHARS = 500_000
+
+    /** Arquivos por enunciado. */
     const val MAX_FILES = 50
+
+    /** Tamanho do título (vira nome de pasta no aluno). */
     const val MAX_TITLE_CHARS = 80
     private const val MAX_SEGMENT_CHARS = 120
     private const val MAX_PATH_CHARS = 200
@@ -25,6 +30,7 @@ object AssignmentRules {
     /** Nomes que o Windows reserva para dispositivos ("con", "nul.kt", "COM1"...). */
     fun isReservedName(name: String): Boolean = name.substringBefore('.').lowercase() in RESERVED_NAMES
 
+    /** Se a extensão de [path] está em [TEXT_EXTENSIONS]. */
     fun isTextFile(path: String): Boolean = path.substringAfterLast('/').substringAfterLast('.', "").lowercase() in TEXT_EXTENSIONS
 
     /** Caminho normalizado ("a/b.kt"), ou null se for perigoso, inválido ou não for de texto. */

@@ -2,6 +2,9 @@ package dev.playground.teacher.presentation
 
 import dev.playground.classroom.protocol.ClassroomSettings
 import dev.playground.classroom.teacher.ClassroomServer
+import dev.playground.classroom.teacher.ExamTarget
+import dev.playground.classroom.teacher.Semester
+import dev.playground.classroom.teacher.SemesterStore
 import dev.playground.classroom.teacher.LiveWork
 import dev.playground.classroom.teacher.StudentPresence
 import dev.playground.teacher.update.LibraryState
@@ -25,7 +28,11 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import dev.playground.teacher.presentation.ExamBarMapper
-import dev.playground.teacher.presentation.ExamBarUiState
+import dev.playground.classroom.teacher.ExamTemplateStore
+import dev.playground.teacher.presentation.ExamTemplateRow
+import dev.playground.teacher.presentation.ExamTemplateRowMapper
+import kotlinx.coroutines.flow.asStateFlow
+import dev.playground.designsystem.components.ExamBarUiState
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flow
@@ -43,11 +50,27 @@ class TeacherViewModel(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     /** Onde montar os cards (decodifica as fotos dos alunos): fora da thread da tela. */
     computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    /** Provas cadastradas (etapa 4b). Nulo: sem cadastro (testes e instalações antigas). */
+    private val templates: ExamTemplateStore? = null,
+    /** Semestres cadastrados (etapa 4b). Nulo: sem cadastro. */
+    private val semesters: SemesterStore? = null,
 ) {
     private val selectedStudent = MutableStateFlow<String?>(null)
+    private val examFilter = MutableStateFlow<String?>(null)
+
+    /** Prova escolhida no filtro da grade; nulo: todos os alunos. */
+    val examFilterState: StateFlow<String?> = examFilter.asStateFlow()
     private val imageCache = PreviewImageCache()
     private val serverState = MutableStateFlow<ServerUiState>(ServerUiState.Starting)
     private val notice = MutableStateFlow<String?>(null)
+    private val templateRows = MutableStateFlow<List<ExamTemplateRow>>(emptyList())
+    private val semesterList = MutableStateFlow<List<Semester>>(emptyList())
+
+    /** Semestres cadastrados, para a tela "Semestres". */
+    val semestersState: StateFlow<List<Semester>> = semesterList.asStateFlow()
+
+    /** Provas cadastradas, na ordem do cadastro, para a tela "Provas cadastradas". */
+    val examTemplates: StateFlow<List<ExamTemplateRow>> = templateRows.asStateFlow()
     private var noticeJob: Job? = null
     private var sendJob: Job? = null
 
@@ -55,21 +78,40 @@ class TeacherViewModel(
     private data class Updates(val library: LibraryState, val self: UpdateState)
 
     /** Alunos, código ao vivo e aluno aberto juntos (mesmo motivo). */
-    private data class Classroom(val students: List<StudentPresence>, val live: Map<String, LiveWork>, val selected: String?)
+    private data class Classroom(
+        val students: List<StudentPresence>,
+        val live: Map<String, LiveWork>,
+        val selected: String?,
+        val examFilter: String?,
+        val semesters: List<Semester>,
+    )
 
     val state: StateFlow<TeacherUiState> =
         combine(
             serverState,
-            combine(server.students, server.liveWork.work, selectedStudent, ::Classroom),
+            combine(server.students, server.liveWork.work, selectedStudent, examFilter, semesterList, ::Classroom),
             server.settings,
             combine(studentUpdates.state, selfUpdate.state, ::Updates),
             notice,
         ) { serverUi, classroom, settings, updates, noticeText ->
             val latest = (updates.library as? LibraryState.Ready)?.version
             imageCache.retainOnly(classroom.students.mapTo(mutableSetOf()) { it.id })
-            val cards = classroom.students.map { presence ->
+            val names = classroom.semesters.associate { it.id to it.name }
+            val filterRun = classroom.examFilter?.let { id -> server.exam.runs.value.firstOrNull { it.id == id } }
+            val visible = classroom.students.filter { presence ->
+                filterRun == null ||
+                    ExamAudience.reaches(filterRun.target, presence) ||
+                    server.exam.assignedRun(presence.id)?.id == filterRun.id
+            }
+            val cards = visible.map { presence ->
                 val live = classroom.live[presence.id]
-                mapper.map(presence, latest, live, live?.frame?.let { imageCache.bitmapOf(presence.id, it) })
+                mapper.map(
+                    presence,
+                    latest,
+                    live,
+                    live?.frame?.let { imageCache.bitmapOf(presence.id, it) },
+                    semesterName = presence.semesterId?.let(names::get),
+                )
             }
             TeacherUiState(
                 server = serverUi,
@@ -116,13 +158,127 @@ class TeacherViewModel(
     fun dismiss(studentId: String) = server.dismiss(studentId)
 
     /** Faixa da prova em andamento; nula sem prova. Atualiza a cada segundo. */
-    val exam: StateFlow<ExamBarUiState?> = combine(server.exam.current, ticker(), server.students) { run, now, students ->
-        ExamBarMapper.map(run, now, connectedCount = students.count { it.isOnline })
-    }.stateIn(scope, SharingStarted.Eagerly, null)
+    /** Uma faixa por prova: as em andamento primeiro, depois as encerradas; a mais nova no topo. */
+    val exams: StateFlow<List<ExamBarUiState>> = combine(server.exam.runs, ticker(), server.students) { runs, now, students ->
+        val connected = students.count { it.isOnline }
+        runs.asReversed().mapNotNull { ExamBarMapper.map(it, now, connectedCount = connected) }.sortedBy { it.isEnded }
+    }.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
     /** Problema ao gravar uma entrega aparece como aviso, para o professor ver. */
     init {
         scope.launch { server.deliveryFailure.filterNotNull().collect { showNotice(it) } }
+        reloadExamTemplates()
+        reloadSemesters()
+    }
+
+    /** Cria (id nulo) ou renomeia um semestre. Erros de nome vão para o aviso da tela. */
+    fun saveSemester(id: String?, name: String) {
+        val store = semesters ?: return showNotice("Semestres indisponíveis.")
+        scope.launch {
+            val result = withContext(ioDispatcher) {
+                if (id == null) store.add(name).map { } else store.rename(id, name)
+            }
+            reloadSemesters()
+            showNotice(result.fold(onSuccess = { "Semestre \"$name\" salvo." }, onFailure = { it.message ?: "Não foi possível salvar o semestre." }))
+        }
+    }
+
+    /** Remove um semestre do cadastro. As provas em andamento não mudam. */
+    fun removeSemester(id: String) {
+        val store = semesters ?: return
+        scope.launch {
+            withContext(ioDispatcher) { store.remove(id) }
+            reloadSemesters()
+        }
+    }
+
+    /** Filtra a grade por prova ([examId]); nulo mostra todos os alunos. */
+    fun setExamFilter(examId: String?) {
+        examFilter.value = examId
+    }
+
+    /** Troca o semestre de um aluno que não está numa prova (regra S5). */
+    fun changeSemester(studentId: String, semesterId: String?) {
+        showNotice(
+            if (server.changeSemester(studentId, semesterId)) "Semestre trocado."
+            else "Este aluno está numa prova em andamento. O semestre só muda depois dela.",
+        )
+    }
+
+    /** Relê os semestres do disco (fora da thread da tela). */
+    fun reloadSemesters() {
+        scope.launch {
+            val list = withContext(ioDispatcher) { semesters?.all().orEmpty() }
+            semesterList.value = list
+            server.publishSemesters(list)
+        }
+    }
+
+    /** Relê o cadastro de provas do disco (fora da thread da tela). */
+    fun reloadExamTemplates() {
+        scope.launch {
+            templateRows.value = withContext(ioDispatcher) {
+                templates?.all().orEmpty().map(ExamTemplateRowMapper::map)
+            }
+        }
+    }
+
+    /**
+     * Aplica uma prova cadastrada: inicia uma prova nova com o enunciado e o horário dela (regra P2),
+     * para [target] (regra 3). Várias podem rodar ao mesmo tempo, cada uma para um grupo.
+     */
+    fun applyExamTemplate(id: String, target: ExamTarget = ExamTarget.AllFree) {
+        scope.launch {
+            val template = withContext(ioDispatcher) { templates?.all()?.firstOrNull { it.id == id } }
+            if (template == null) {
+                showNotice("Prova cadastrada não encontrada.")
+                return@launch
+            }
+            val started = server.startExam(template.title, template.files, template.durationMinutes, target)
+            showNotice(
+                if (started) "Prova \"${template.title}\" começou." else "Não foi possível começar a prova agora.",
+            )
+        }
+    }
+
+    /**
+     * Cria (com [id] nulo, e [folder] obrigatório) ou atualiza uma prova cadastrada.
+     * Na edição, [folder] nulo mantém o enunciado atual.
+     */
+    fun saveExamTemplate(id: String?, title: String, durationMinutes: Int?, folder: Path?) {
+        val store = templates
+        if (store == null) {
+            showNotice("Provas cadastradas indisponíveis.")
+            return
+        }
+        scope.launch {
+            val result = runCatching {
+                withContext(ioDispatcher) {
+                    val files = folder?.let { AssignmentLoader.load(it).files }
+                    if (id == null) {
+                        store.add(title, requireNotNull(files) { "escolha a pasta do enunciado" }, durationMinutes).getOrThrow()
+                    } else {
+                        val current = store.all().firstOrNull { it.id == id } ?: error("prova não encontrada")
+                        store.update(id, title, files ?: current.files, durationMinutes).getOrThrow()
+                    }
+                }
+            }
+            reloadExamTemplates()
+            showNotice(
+                result.fold(
+                    onSuccess = { "Prova \"$title\" salva." },
+                    onFailure = { "Não foi possível salvar a prova: ${it.message}" },
+                ),
+            )
+        }
+    }
+
+    /** Duplica uma prova cadastrada (regra P2) e atualiza a lista. */
+    fun duplicateExamTemplate(id: String) {
+        scope.launch {
+            withContext(ioDispatcher) { templates?.duplicate(id) }
+            reloadExamTemplates()
+        }
     }
 
     /** Inicia a prova com a pasta [path] como enunciado. [durationMinutes] nulo: sem horário. */
@@ -140,12 +296,12 @@ class TeacherViewModel(
         }
     }
 
-    fun extendExam(minutes: Int) {
-        showNotice(if (server.extendExam(minutes)) "Prova prorrogada em $minutes minutos." else "Não foi possível prorrogar a prova.")
+    fun extendExam(examId: String, minutes: Int) {
+        showNotice(if (server.extendExam(examId, minutes)) "Prova prorrogada em $minutes minutos." else "Não foi possível prorrogar a prova.")
     }
 
-    fun endExam() {
-        showNotice(if (server.endExam()) "Prova encerrada. As entregas estão chegando." else "Não há prova em andamento.")
+    fun endExam(examId: String) {
+        showNotice(if (server.endExam(examId)) "Prova encerrada. As entregas estão chegando." else "Esta prova já não está em andamento.")
     }
 
     private fun ticker(): Flow<Long> = flow {

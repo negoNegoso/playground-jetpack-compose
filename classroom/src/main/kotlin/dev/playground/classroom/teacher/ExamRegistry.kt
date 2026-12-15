@@ -8,7 +8,6 @@ import dev.playground.classroom.protocol.TeacherMessage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
 import java.util.UUID
 
 /** Uma entrega já aceita: o que foi gravado e o que o aluno recebe de volta. */
@@ -21,7 +20,19 @@ data class Delivery(
     val droppedFiles: Int,
 )
 
-/** A prova em andamento (ou já encerrada, para receber entregas atrasadas por rede). [endsAtMillis] nulo: sem horário. */
+/** Quem faz a prova (regra 3 da etapa 4): todos os livres, um semestre, ou computadores escolhidos. */
+sealed interface ExamTarget {
+    /** Todos os computadores livres, inclusive os que conectarem depois. */
+    data object AllFree : ExamTarget
+
+    /** Quem escolheu este semestre ao conectar, inclusive quem conectar depois (regras S2 e 6d). */
+    data class Semester(val semesterId: String) : ExamTarget
+
+    /** Só os computadores da lista. Quem conectar depois fica fora até o professor incluir (regra 3). */
+    data class Computers(val names: Set<String>) : ExamTarget
+}
+
+/** Uma prova em andamento (ou já encerrada, para receber entregas atrasadas por rede). [endsAtMillis] nulo: sem horário. */
 data class ExamRun(
     val id: String,
     val title: String,
@@ -31,6 +42,7 @@ data class ExamRun(
     val ended: Boolean = false,
     /** Última entrega de cada computador. */
     val deliveries: Map<String, Delivery> = emptyMap(),
+    val target: ExamTarget = ExamTarget.AllFree,
 )
 
 sealed interface SubmitResult {
@@ -38,54 +50,105 @@ sealed interface SubmitResult {
     data class Refused(val reason: String) : SubmitResult
 }
 
-/** Uma prova por vez na turma (etapa 4a). O relógio é o do professor: é dele que os alunos recebem o fim. */
+/**
+ * Provas da turma (etapas 4a e 4b). Várias provas podem rodar ao mesmo tempo, cada uma para um alvo.
+ * Um computador fica em uma prova por vez (regra 4a). O relógio é o do professor: é dele que os alunos recebem o fim.
+ */
 class ExamRegistry(private val clock: () -> Long = System::currentTimeMillis) {
+    private val _runs = MutableStateFlow<List<ExamRun>>(emptyList())
+    /** Todas as provas da sessão, em ordem de início (encerradas continuam, para entregas atrasadas). */
+    val runs: StateFlow<List<ExamRun>> = _runs.asStateFlow()
+
+    /** A prova iniciada por último: é o que a barra do professor mostra enquanto houver uma só. */
     private val _current = MutableStateFlow<ExamRun?>(null)
     val current: StateFlow<ExamRun?> = _current.asStateFlow()
 
-    /** Inicia a prova. Falso se já há uma rodando ou se a duração está fora de 5 a 360 minutos. */
+    /** A prova em que o computador está, mesmo se já encerrou (para receber a cópia atrasada). */
     @Synchronized
-    fun start(title: String, files: Map<String, String>, durationMinutes: Int?): Boolean {
-        val running = _current.value
-        if (running != null && !running.ended) return false
+    fun assignedRun(computer: String): ExamRun? = assigned[computer]?.let { id -> _runs.value.firstOrNull { it.id == id } }
+
+    /** Em qual prova cada computador está (regra 4a: uma por vez). */
+    private val assigned = mutableMapOf<String, String>()
+
+    /** Inicia a prova para [target]. Falso se a duração está fora de 5 a 360 minutos. */
+    @Synchronized
+    fun start(title: String, files: Map<String, String>, durationMinutes: Int?, target: ExamTarget = ExamTarget.AllFree): Boolean {
         if (durationMinutes != null && durationMinutes !in MIN_MINUTES..MAX_MINUTES) return false
         val now = clock()
         val assignment = AssignmentRules.sanitize(Assignment(title, files))
-        _current.value = ExamRun(
-            id = UUID.randomUUID().toString().take(8),
-            title = assignment.title,
-            files = assignment.files,
-            startedAtMillis = now,
-            endsAtMillis = durationMinutes?.let { now + it * 60_000L },
+        publish(
+            _runs.value + ExamRun(
+                id = UUID.randomUUID().toString().take(8),
+                title = assignment.title,
+                files = assignment.files,
+                startedAtMillis = now,
+                endsAtMillis = durationMinutes?.let { now + it * 60_000L },
+                target = target,
+            ),
         )
         return true
     }
 
-    /** Prorroga a prova com horário, para todos. Falso sem prova com horário em andamento. */
+    /** Prorroga a prova com horário [examId]. Falso sem prova com horário em andamento. */
     @Synchronized
-    fun extend(minutes: Int): Boolean {
-        val run = _current.value ?: return false
+    fun extend(examId: String, minutes: Int): Boolean {
+        val run = _runs.value.firstOrNull { it.id == examId } ?: return false
         val end = run.endsAtMillis ?: return false
         if (run.ended || minutes !in 1..MAX_EXTENSION_MINUTES) return false
-        _current.update { it?.copy(endsAtMillis = end + minutes * 60_000L) }
+        publish(_runs.value.map { if (it.id == examId) it.copy(endsAtMillis = end + minutes * 60_000L) else it })
         return true
     }
 
-    /** Encerra a prova agora (com ou sem horário). Falso se não há prova em andamento. */
+    /** Prorroga a última prova com horário (uso da barra de uma prova só). */
     @Synchronized
-    fun end(): Boolean {
-        val run = _current.value ?: return false
+    fun extend(minutes: Int): Boolean = current.value?.id?.let { extend(it, minutes) } ?: false
+
+    /** Encerra a prova [examId] agora. Falso se ela não existe ou já tinha encerrado. */
+    @Synchronized
+    fun end(examId: String): Boolean {
+        val run = _runs.value.firstOrNull { it.id == examId } ?: return false
         if (run.ended) return false
-        _current.update { it?.copy(ended = true) }
+        publish(_runs.value.map { if (it.id == examId) it.copy(ended = true) else it })
         return true
     }
 
-    /** Encerra sozinha a prova com horário que chegou ao fim. Chamar periodicamente. */
+    /** Encerra a última prova (uso da barra de uma prova só). */
+    @Synchronized
+    fun end(): Boolean = current.value?.id?.let { end(it) } ?: false
+
+    /** Encerra sozinhas as provas com horário que chegaram ao fim. Chamar periodicamente. */
     @Synchronized
     fun expireIfDue() {
-        val run = _current.value ?: return
-        val end = run.endsAtMillis ?: return
-        if (!run.ended && clock() >= end) _current.update { it?.copy(ended = true) }
+        val now = clock()
+        val changed = _runs.value.map { run ->
+            val end = run.endsAtMillis
+            if (!run.ended && end != null && now >= end) run.copy(ended = true) else run
+        }
+        if (changed != _runs.value) publish(changed)
+    }
+
+    /**
+     * A prova que este computador deve fazer agora, ou nulo. Um computador já em prova continua nela.
+     * Quem conecta depois entra na prova do seu alvo (regras 3 e 6d), se ela ainda não encerrou.
+     */
+    @Synchronized
+    fun claim(computer: String, semesterId: String?): ExamRun? {
+        expireIfDue()
+        assigned[computer]?.let { id -> _runs.value.firstOrNull { it.id == id && !it.ended }?.let { return it } }
+        val run = _runs.value.lastOrNull { !it.ended && matches(it.target, computer, semesterId) } ?: return null
+        assigned[computer] = run.id
+        return run
+    }
+
+    private fun matches(target: ExamTarget, computer: String, semesterId: String?): Boolean = when (target) {
+        ExamTarget.AllFree -> true
+        is ExamTarget.Semester -> target.semesterId == semesterId
+        is ExamTarget.Computers -> computer in target.names
+    }
+
+    private fun publish(runs: List<ExamRun>) {
+        _runs.value = runs
+        _current.value = runs.lastOrNull()
     }
 
     /**
@@ -95,8 +158,10 @@ class ExamRegistry(private val clock: () -> Long = System::currentTimeMillis) {
     @Synchronized
     fun recordSubmission(computer: String, submission: StudentMessage.ExamSubmission): SubmitResult {
         expireIfDue()
-        val run = _current.value ?: return SubmitResult.Refused("Nenhuma prova em andamento.")
-        if (submission.examId != run.id) return SubmitResult.Refused("Entrega de outra prova.")
+        val run = _runs.value.firstOrNull { it.id == submission.examId }
+            ?: return SubmitResult.Refused("Nenhuma prova em andamento.")
+        val owner = assigned[computer] ?: run.id.takeIf { matches(run.target, computer, semesterId = null) }
+        if (owner != run.id) return SubmitResult.Refused("Entrega de outra prova.")
         if (run.ended && !submission.lateByNetwork) return SubmitResult.Refused("A prova já terminou.")
 
         val kept = AssignmentRules.sanitize(Assignment(run.title, submission.files)).files
@@ -116,7 +181,7 @@ class ExamRegistry(private val clock: () -> Long = System::currentTimeMillis) {
             lateByNetwork = submission.lateByNetwork,
             droppedFiles = dropped,
         )
-        _current.update { it?.copy(deliveries = it.deliveries + (computer to delivery)) }
+        publish(_runs.value.map { if (it.id == run.id) it.copy(deliveries = it.deliveries + (computer to delivery)) else it })
         return SubmitResult.Accepted(delivery, receiptOf(run.id, delivery), isDuplicate = false)
     }
 

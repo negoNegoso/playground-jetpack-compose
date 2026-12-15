@@ -43,9 +43,5 @@ seguem o catálogo do canvas.
 | `KotlinSyntaxHighlighter` | `KotlinSyntaxHighlighter.kt` | Destaque de sintaxe para o editor. |
 | `FileTreePanel`, `FileTreeActions`, `TreeRow` | `FileTreePanel.kt`, `TreeRow.kt` | Árvore de arquivos e suas ações. |
 | `onEnter` | `KeyModifiers.kt` | Modificador: executa uma ação ao apertar Enter. |
-
-## Ainda fora daqui
-
-- `ExamBar` (faixa da prova do professor) continua em `teacher/`. Ela entra aqui depois
-  que a fatia 5 da etapa 4b estiver na `develop`, porque essa fatia muda a faixa para
-  uma barra por prova.
+| `ExamBar`, `ExamBarUiState` | `ExamBar.kt`, `ExamBarUiState.kt` | Faixa de uma prova em andamento (tempo, entregas, +5 min, encerrar). Uma por prova. |
+| `ExamFilterRow` | `ExamFilterRow.kt` | Filtro da grade do professor por prova; quebra linha em janela estreita. |

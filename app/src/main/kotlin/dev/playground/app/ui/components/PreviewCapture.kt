@@ -8,6 +8,7 @@ import java.awt.image.BufferedImage
 
 /** Tira uma foto do preview do aluno. null quando não há preview na tela. */
 fun interface PreviewCapture {
+    /** Foto do que o aluno vê no preview, ou null sem preview na tela. */
     suspend fun capture(): BufferedImage?
 }
 

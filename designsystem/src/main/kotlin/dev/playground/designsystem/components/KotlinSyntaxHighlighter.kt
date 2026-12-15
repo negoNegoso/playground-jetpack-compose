@@ -27,6 +27,7 @@ class KotlinSyntaxHighlighter(private val palette: AcademicCodeColors = Academic
         Kind.FUNCTION to Regex("""\b[A-Za-z_][A-Za-z0-9_]*(?=\s*[({])"""),
     )
 
+    /** [text] com cores por tipo de token (comentário, texto, palavra-chave...); o texto não muda. */
     fun highlight(text: String): AnnotatedString = buildAnnotatedString {
         append(text)
         val taken = BooleanArray(text.length)

@@ -20,10 +20,13 @@ data class StudentDetailUiState(
     val emptyText: String? = null,
 )
 
+/** Um problema do compilador na tela do aluno; [location] é "arquivo:linha", só o arquivo, ou null. */
 @Immutable
 data class ProblemUiState(val text: String, val location: String?, val isError: Boolean)
 
+/** Monta a tela de um aluno a partir do card e do código ao vivo recebido. */
 object StudentDetailMapper {
+    /** Estado da tela; sem código ao vivo, mostra o motivo em `emptyText`. */
     fun map(card: StudentCardUiState, live: LiveWork?): StudentDetailUiState {
         val code = live?.code
         return StudentDetailUiState(

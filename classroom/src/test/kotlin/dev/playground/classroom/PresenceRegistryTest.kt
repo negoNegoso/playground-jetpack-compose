@@ -28,6 +28,15 @@ class PresenceRegistryTest {
     }
 
     @Test
+    fun `guarda o semestre escolhido ao conectar e null quando nao escolheu`() {
+        registry.connected(1, machine("PC01"), "10.0.0.5", StudentStatus(), semesterId = "sem-3")
+        registry.connected(2, machine("PC02"), "10.0.0.6", StudentStatus())
+        val byId = registry.students.value.associateBy { it.id }
+        assertEquals("sem-3", byId.getValue("PC01").semesterId)
+        assertNull(byId.getValue("PC02").semesterId)
+    }
+
+    @Test
     fun `queda de conexao antiga nao derruba quem ja reconectou`() {
         registry.connected(1, machine("PC01"), "10.0.0.5", StudentStatus())
         registry.connected(2, machine("PC01"), "10.0.0.5", StudentStatus())

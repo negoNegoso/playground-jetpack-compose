@@ -16,8 +16,10 @@ class DiscoveryResponder(private val teacherName: String, private val tcpPort: I
         bind(InetSocketAddress(port))
     }
 
+    /** Porta UDP em uso (útil quando o teste pede a porta 0). */
     val port: Int get() = socket.localPort
 
+    /** Responde perguntas até o [close]. Pacote que não é pergunta deste serviço é ignorado. */
     fun run() {
         val buffer = ByteArray(2_048)
         val reply = ClassroomProtocol.json

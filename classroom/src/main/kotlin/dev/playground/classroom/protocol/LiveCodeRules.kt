@@ -5,7 +5,10 @@ package dev.playground.classroom.protocol
  * professor ao receber (não confia em quem mandou).
  */
 object LiveCodeRules {
+    /** Problemas do compilador enviados por vez. */
     const val MAX_DIAGNOSTICS = 200
+
+    /** Tamanho de cada mensagem de problema. */
     const val MAX_DIAGNOSTIC_CHARS = 500
 
     /** Projeto grande demais vira só o arquivo ativo (cortado no limite). */
