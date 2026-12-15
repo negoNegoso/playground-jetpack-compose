@@ -12,9 +12,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import dev.playground.designsystem.AcademicTheme
 import dev.playground.designsystem.components.PillTone
 import dev.playground.designsystem.components.StatusPill
-import dev.playground.designsystem.AcademicTheme
 
 /** Rodapé: estado da compilação, o último aviso (por exemplo, cola bloqueada) e, à direita, [trailing]. */
 @Composable

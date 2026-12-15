@@ -1,42 +1,42 @@
 package dev.playground.app.classroom
 
 import dev.playground.app.presentation.PlaygroundUiState
+import dev.playground.app.ui.components.PreviewCapture
+import dev.playground.app.workspace.WorkspacePaths
 import dev.playground.app.workspace.WorkspaceSnapshot
 import dev.playground.classroom.discovery.TeacherDiscovery
 import dev.playground.classroom.discovery.TeacherEndpoint
 import dev.playground.classroom.discovery.UdpTeacherDiscovery
 import dev.playground.classroom.machine.MachineInfoProvider
+import dev.playground.classroom.protocol.Assignment
 import dev.playground.classroom.protocol.MachineInfo
 import dev.playground.classroom.protocol.SemesterOption
-import dev.playground.classroom.protocol.Assignment
 import dev.playground.classroom.student.ClassroomClient
-import dev.playground.classroom.student.ExamView
-import dev.playground.app.workspace.WorkspacePaths
-import java.util.concurrent.ConcurrentHashMap
 import dev.playground.classroom.student.ClassroomEvent
-import dev.playground.classroom.student.UpdateOffer
 import dev.playground.classroom.student.ConnectionState
+import dev.playground.classroom.student.ExamView
+import dev.playground.classroom.student.UpdateOffer
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
-import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import dev.playground.app.ui.components.PreviewCapture
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Liga o playground à aula do professor (padrão Facade sobre [ClassroomClient]).
@@ -73,14 +73,15 @@ class ClassroomController private constructor(
     val state: StateFlow<ClassroomUiState> = combine(client.state, client.handRaised, announcement, client.semesters, semesterChosen) {
             state, handRaised, announcement, semesters, chosen,
         ->
-            toUiState(state, handRaised, announcement, semesters.takeUnless { chosen }.orEmpty())
-        }
+        toUiState(state, handRaised, announcement, semesters.takeUnless { chosen }.orEmpty())
+    }
         .stateIn(scope, SharingStarted.Eagerly, ClassroomUiState())
 
     /** Faixa da prova no aluno (tempo, comprovante). Nula sem prova. Atualiza a cada segundo. */
     val exam: StateFlow<ExamBandUiState?> = combine(client.exam, ticker()) { view, now ->
         // O tempo sai do rastreador (relógio do professor). O "now" só faz a faixa se redesenhar.
-        ExamBandMapper.map(view, remainingMillis = client.remainingMillisOrNull(), elapsedMillis = client.elapsedMillisOrNull()).also { now.hashCode() }
+        ExamBandMapper.map(view, remainingMillis = client.remainingMillisOrNull(), elapsedMillis = client.elapsedMillisOrNull())
+            .also { now.hashCode() }
     }.stateIn(scope, SharingStarted.Eagerly, null)
 
     /** "Entregar agora": manda a cópia atual antes do fim. */
@@ -245,7 +246,10 @@ class ClassroomController private constructor(
                 examAnswers = { id -> controller.answersOf(id) },
                 pendingDir = pendingDir,
             )
-            controller = ClassroomController(client, playgroundState, workspace, scope, onUpdateOffer, onAssignment, frameIntervalMillis, onExamStarted, onExamEnded)
+            controller = ClassroomController(
+                client, playgroundState, workspace, scope, onUpdateOffer, onAssignment,
+                frameIntervalMillis, onExamStarted, onExamEnded,
+            )
             controller
         }.getOrNull()
     }

@@ -1,10 +1,10 @@
 package dev.playground.classroom
 
+import dev.playground.classroom.protocol.Assignment
 import dev.playground.classroom.protocol.ClassroomProtocol
 import dev.playground.classroom.protocol.MachineInfo
 import dev.playground.classroom.protocol.StudentMessage
 import dev.playground.classroom.protocol.StudentStatus
-import dev.playground.classroom.protocol.Assignment
 import dev.playground.classroom.teacher.ClassroomServer
 import dev.playground.classroom.teacher.MessageTooLargeException
 import kotlinx.coroutines.CoroutineExceptionHandler

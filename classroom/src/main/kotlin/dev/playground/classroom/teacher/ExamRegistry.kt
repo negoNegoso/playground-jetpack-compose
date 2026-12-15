@@ -56,6 +56,7 @@ sealed interface SubmitResult {
  */
 class ExamRegistry(private val clock: () -> Long = System::currentTimeMillis) {
     private val _runs = MutableStateFlow<List<ExamRun>>(emptyList())
+
     /** Todas as provas da sessão, em ordem de início (encerradas continuam, para entregas atrasadas). */
     val runs: StateFlow<List<ExamRun>> = _runs.asStateFlow()
 

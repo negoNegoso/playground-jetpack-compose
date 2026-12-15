@@ -18,11 +18,11 @@ import androidx.compose.ui.unit.dp
 import dev.playground.designsystem.AcademicTheme
 import dev.playground.designsystem.components.ButtonSize
 import dev.playground.designsystem.components.PanelHeader
+import dev.playground.designsystem.components.PreviewThumbnail
 import dev.playground.designsystem.components.SecondaryButton
 import dev.playground.designsystem.components.StatusPill
 import dev.playground.teacher.presentation.StudentDetailUiState
 import dev.playground.teacher.ui.components.CodeViewer
-import dev.playground.designsystem.components.PreviewThumbnail
 import dev.playground.teacher.ui.components.ProblemsList
 
 /** Tela de um aluno: código (só leitura) à esquerda; preview e problemas à direita. */

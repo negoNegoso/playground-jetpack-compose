@@ -53,7 +53,8 @@ class AssignmentRulesTest {
 
     @Test
     fun `nomes que so mudam maiusculas viram um so`() {
-        val clean = AssignmentRules.sanitize(Assignment("t", linkedMapOf("Main.kt" to "1", "MAIN.kt" to "2", "Telas/A.kt" to "3", "telas.kt/B.kt" to "4", "telas/C.kt" to "5")))
+        val files = linkedMapOf("Main.kt" to "1", "MAIN.kt" to "2", "Telas/A.kt" to "3", "telas.kt/B.kt" to "4", "telas/C.kt" to "5")
+        val clean = AssignmentRules.sanitize(Assignment("t", files))
         assertEquals(listOf("Main.kt", "Telas/A.kt", "telas.kt/B.kt"), clean.files.keys.toList())
     }
 

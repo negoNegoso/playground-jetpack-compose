@@ -67,7 +67,6 @@ sealed interface StudentMessage {
     @SerialName("frame")
     data class PreviewFrame(val png: String, val width: Int, val height: Int) : StudentMessage
 
-    /** O aviso foi desligado: o aluno parou de mandar código e foto. */
     /** Entrega da prova: os arquivos da pasta da prova. [lateByNetwork]: enviada depois do fim, por falha de rede. */
     @Serializable
     @SerialName("exam-submission")
@@ -78,6 +77,7 @@ sealed interface StudentMessage {
         val lateByNetwork: Boolean,
     ) : StudentMessage
 
+    /** O aviso foi desligado: o aluno parou de mandar código e foto. */
     @Serializable
     @SerialName("live-stopped")
     data object LiveStopped : StudentMessage

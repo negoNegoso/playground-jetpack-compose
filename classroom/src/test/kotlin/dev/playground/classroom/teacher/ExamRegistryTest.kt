@@ -16,7 +16,9 @@ class ExamRegistryTest {
     private val files = mapOf("Main.kt" to "fun main() {}")
 
     private fun submission(lateByNetwork: Boolean = false, content: String = "fun main() {}") =
-        StudentMessage.ExamSubmission(registry.current.value?.id.orEmpty(), mapOf("Main.kt" to content), submittedAtMillis = now, lateByNetwork = lateByNetwork)
+        StudentMessage.ExamSubmission(
+            registry.current.value?.id.orEmpty(), mapOf("Main.kt" to content), submittedAtMillis = now, lateByNetwork = lateByNetwork,
+        )
 
     @Test
     fun iniciarComHorarioDefineOFim() {

@@ -10,7 +10,10 @@ import kotlin.test.assertTrue
 class ExamBarMapperTest {
     private val start = 1_000_000L
     private fun run(endsAt: Long?, ended: Boolean = false, deliveries: Map<String, Delivery> = emptyMap()) =
-        ExamRun(id = "p1", title = "Prova 1", files = emptyMap(), startedAtMillis = start, endsAtMillis = endsAt, ended = ended, deliveries = deliveries)
+        ExamRun(
+            id = "p1", title = "Prova 1", files = emptyMap(), startedAtMillis = start, endsAtMillis = endsAt,
+            ended = ended, deliveries = deliveries,
+        )
 
     @Test
     fun barraCarregaOIdDaProvaParaAcaoPorProva() {

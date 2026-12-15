@@ -1,7 +1,7 @@
 package dev.playground.classroom.protocol
 
-import kotlin.test.Test
 import dev.playground.classroom.protocol.ClassroomProtocol.EXAM_MAX_TOTAL_CHARS
+import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue

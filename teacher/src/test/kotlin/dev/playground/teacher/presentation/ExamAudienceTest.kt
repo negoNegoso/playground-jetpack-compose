@@ -1,9 +1,9 @@
 package dev.playground.teacher.presentation
 
 import dev.playground.classroom.protocol.MachineInfo
+import dev.playground.classroom.protocol.StudentStatus
 import dev.playground.classroom.teacher.ExamTarget
 import dev.playground.classroom.teacher.StudentPresence
-import dev.playground.classroom.protocol.StudentStatus
 import kotlin.test.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue

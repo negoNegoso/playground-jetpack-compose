@@ -1,6 +1,5 @@
 package dev.playground.app.presentation
 
-import dev.playground.designsystem.components.EditorNavigation
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import dev.playground.app.editor.EditorTabs
@@ -11,6 +10,7 @@ import dev.playground.app.workspace.FileTree
 import dev.playground.app.workspace.WorkspacePaths
 import dev.playground.app.workspace.WorkspaceSnapshot
 import dev.playground.app.workspace.WorkspaceStore
+import dev.playground.designsystem.components.EditorNavigation
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.FlowPreview

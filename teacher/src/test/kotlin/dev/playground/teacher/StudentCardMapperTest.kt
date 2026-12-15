@@ -1,8 +1,11 @@
 package dev.playground.teacher
 
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import dev.playground.classroom.protocol.CompileStatus
 import dev.playground.classroom.protocol.MachineInfo
 import dev.playground.classroom.protocol.StudentStatus
+import dev.playground.classroom.teacher.LiveWork
+import dev.playground.classroom.teacher.PreviewImage
 import dev.playground.classroom.teacher.StudentPresence
 import dev.playground.designsystem.components.PillTone
 import dev.playground.teacher.presentation.StudentCardMapper
@@ -11,9 +14,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertSame
-import androidx.compose.ui.graphics.toComposeImageBitmap
-import dev.playground.classroom.teacher.LiveWork
-import dev.playground.classroom.teacher.PreviewImage
 
 class StudentCardMapperTest {
     private val mapper = StudentCardMapper(ZoneOffset.UTC)
