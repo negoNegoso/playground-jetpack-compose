@@ -1,4 +1,4 @@
-package dev.playground.app.designsystem
+package dev.playground.designsystem
 
 import androidx.compose.ui.unit.dp
 import dev.playground.designsystem.AcademicBreakpoints

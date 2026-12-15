@@ -48,7 +48,8 @@ argumento). Para liberar outra biblioteca, adicione-a em `app/build.gradle.kts`.
 ```bash
 ./gradlew :app:run     # abre o playground
 ./gradlew :app:run -Dplayground.workspace=/outra/pasta   # usa outra pasta de trabalho
-./gradlew test         # testes do motor e do ViewModel
+./gradlew test         # todos os testes
+./gradlew koverHtmlReport   # cobertura em build/reports/kover/html
 ```
 
 Requer JDK 17 ou mais novo para rodar o Gradle; o JDK 21 do projeto é baixado automaticamente.
