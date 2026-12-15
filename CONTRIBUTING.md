@@ -1,0 +1,56 @@
+# Como contribuir (gitflow)
+
+O repositório segue um gitflow simples. A `main` é sempre a versão publicada;
+o trabalho do dia a dia fica na `develop`.
+
+## Branches
+
+| Branch | Para quê | Sai de | Volta para |
+|---|---|---|---|
+| `main` | Só versões publicadas. Recebe apenas `release/*` e `hotfix/*`, sempre por PR. | — | — |
+| `develop` | Integração do dia a dia. | `main` | — |
+| `feature/<nome>` | Uma etapa ou bug. | `develop` | `develop` (PR) |
+| `release/vX.Y.Z` | Preparar uma versão: teste regressivo e aceite. | `develop` | `main` (PR) e depois `develop` |
+| `hotfix/<nome>` | Correção urgente em produção. | `main` | `main` (PR) e `develop` |
+
+## Fluxo do dia a dia
+
+1. `git switch develop && git pull`
+2. `git switch -c feature/<nome>`
+3. Commits, testes (`./gradlew test`) e push.
+4. Abrir PR para a **develop**. Entra com CI verde e revisão.
+
+## Publicar uma versão
+
+1. Criar `release/vX.Y.Z` a partir da `develop` (`X.Y.Z` segue a regra abaixo).
+2. Fazer o teste regressivo e a aceitação nessa branch.
+3. Abrir PR `release/vX.Y.Z` -> `main` e fazer o merge.
+4. O workflow **Gitflow** cria a tag `vX.Y.Z` sozinho e o workflow **Instaladores**
+   publica a Release com os instaladores e o `atualizacao.json`.
+5. O merge back leva a `main` para a `develop` sozinho. Se houver conflito,
+   o workflow abre um PR `main` -> `develop` para resolver.
+
+## Correção urgente (hotfix)
+
+1. `git switch main && git switch -c hotfix/<nome>`
+2. Corrigir, testar e abrir PR para a **main**.
+3. Depois do merge, o workflow cria a próxima tag de patch (por exemplo `v1.2.1`)
+   e publica a Release. O merge back leva a correção para a `develop`.
+
+## Versões
+
+- **Maior** (`2.0.0`): mudança de protocolo, que recusa versões antigas.
+- **Menor** (`1.2.0`): funcionalidade nova.
+- **Patch** (`1.2.1`): correção.
+
+A tag é sempre `v` + versão. Não é possível criar a mesma tag duas vezes: o
+workflow falha se ela já existir, então suba a versão.
+
+## Automação (`.github/workflows`)
+
+- `gitflow.yml`: a cada push na `main`, cria a tag (release ou hotfix) e faz o
+  merge back para a `develop`.
+- `instaladores.yml`: gera os instaladores de Windows, Linux e macOS, e publica
+  a Release quando há uma tag `vX.Y.Z`. Também publica a versão de teste
+  `pr-<número>` em cada PR.
+- `ci.yml`: roda os testes em PRs e na `main`.
