@@ -6,9 +6,11 @@ import java.nio.file.Path
 
 /** Carrega o composable compilado. Cada compilação ganha um ClassLoader novo e isolado. */
 fun interface PreviewLoader {
+    /** Carrega o conteúdo de `App()` a partir das classes em [classesDir]; falha vira [Result.failure]. */
     fun load(classesDir: Path): Result<@Composable () -> Unit>
 }
 
+/** Um [URLClassLoader] novo por compilação, filho do loader do app. */
 class ClassLoaderPreviewLoader(
     /** Pai compartilhado: garante que o código do aluno use o MESMO runtime Compose do app. */
     private val parent: ClassLoader = ClassLoaderPreviewLoader::class.java.classLoader,

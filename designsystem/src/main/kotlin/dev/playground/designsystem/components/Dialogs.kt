@@ -55,6 +55,7 @@ fun PlaygroundDialog(
     }
 }
 
+/** Linha de botões dos diálogos: "Cancelar" e a ação principal, alinhados à direita. */
 @Composable
 fun DialogButtons(confirmLabel: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(AcademicTheme.spacing.stackSm, Alignment.End)) {
@@ -63,6 +64,7 @@ fun DialogButtons(confirmLabel: String, onConfirm: () -> Unit, onDismiss: () -> 
     }
 }
 
+/** Campo de texto preenchido do tema, com a mensagem de [error] abaixo quando houver. */
 @Composable
 fun FilledField(
     value: TextFieldValue,

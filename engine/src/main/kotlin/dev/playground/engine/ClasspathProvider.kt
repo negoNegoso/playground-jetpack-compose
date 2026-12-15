@@ -8,7 +8,10 @@ import kotlin.io.path.name
 
 /** Fornece ao compilador embutido o classpath do código do aluno e o plugin do Compose. */
 interface ClasspathProvider {
+    /** Jars contra os quais o código do aluno compila (Compose, Material 3, Navigation...). */
     fun compileClasspath(): List<Path>
+
+    /** Jar do plugin do compilador Compose, aplicado a toda compilação. */
     fun composeCompilerPlugin(): Path
 }
 

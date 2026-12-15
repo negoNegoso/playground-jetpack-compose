@@ -11,6 +11,7 @@ class RateLimiter(
 ) {
     private val events = ArrayDeque<Long>()
 
+    /** Registra um evento e diz se ele cabe na janela; false quando passou de [maxEvents]. */
     @Synchronized
     fun tryAcquire(): Boolean {
         val now = clock()

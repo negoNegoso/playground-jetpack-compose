@@ -7,20 +7,25 @@ import dev.playground.classroom.protocol.AssignmentRules
  * independentemente do sistema operacional.
  */
 object WorkspacePaths {
+    /** Separador dos caminhos do workspace, em qualquer sistema. */
     const val SEPARATOR = "/"
     private const val KOTLIN_EXTENSION = ".kt"
     private val INVALID_CHARS = Regex("""[\\/:*?"<>|]""")
 
+    /** [name] dentro de [parent]; sem pai, fica na raiz. */
     fun join(parent: String?, name: String): String =
         if (parent.isNullOrEmpty()) name else "$parent$SEPARATOR$name"
 
+    /** Pasta que contém [path], ou null na raiz. */
     fun parentOf(path: String): String? = path.substringBeforeLast(SEPARATOR, "").ifEmpty { null }
 
+    /** Último trecho do caminho (nome do arquivo ou da pasta). */
     fun nameOf(path: String): String = path.substringAfterLast(SEPARATOR)
 
     /** Projeto = primeira pasta do caminho. Arquivos soltos na raiz formam o projeto raiz (null). */
     fun projectOf(path: String): String? = path.substringBefore(SEPARATOR, "").ifEmpty { null }
 
+    /** Se [path] é [folder] ou está dentro dele (não confunde "aula1" com "aula10"). */
     fun isSameOrInside(path: String, folder: String): Boolean =
         path == folder || path.startsWith(folder + SEPARATOR)
 
@@ -36,6 +41,7 @@ object WorkspacePaths {
             .ifEmpty { "enunciado" }
             .let { if (AssignmentRules.isReservedName(it)) "enunciado-$it" else it }
 
+    /** Se [path] é um arquivo .kt. */
     fun isKotlinFile(path: String): Boolean = path.endsWith(KOTLIN_EXTENSION)
 
     /** Arquivos que o workspace guarda: .kt e os de texto que um enunciado do professor pode trazer. */

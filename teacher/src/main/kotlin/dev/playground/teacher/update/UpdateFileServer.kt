@@ -19,6 +19,7 @@ class UpdateFileServer(private val library: StudentUpdateLibrary, port: Int = DE
         start()
     }
 
+    /** Porta HTTP em uso, anunciada aos alunos. */
     val port: Int get() = server.address.port
 
     private fun handle(exchange: HttpExchange) {

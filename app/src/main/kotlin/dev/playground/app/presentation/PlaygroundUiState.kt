@@ -8,6 +8,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import dev.playground.designsystem.components.TreeRow
 import dev.playground.engine.Diagnostic
 
+/** Estado da tela do playground do aluno, imutável e emitido pelo [PlaygroundViewModel]. */
 @Immutable
 data class PlaygroundUiState(
     val tree: List<TreeRow> = emptyList(),
@@ -24,6 +25,7 @@ data class PlaygroundUiState(
     val notice: String? = null,
 )
 
+/** Resultado da última compilação: preview, problemas e tempo. */
 @Immutable
 data class CompilationUiState(
     val preview: PreviewState = PreviewState.Idle,
@@ -36,16 +38,20 @@ data class CompilationUiState(
 @Immutable
 data class DiagnosticItem(val diagnostic: Diagnostic, val workspacePath: String?)
 
+/** O que o painel de preview mostra. */
 sealed interface PreviewState {
+    /** Nada compilado ainda. */
     data object Idle : PreviewState
 
     /** [version] muda a cada compilação para forçar um preview novo (estado zerado). */
     data class Ready(val version: Int, val content: @Composable () -> Unit) : PreviewState
 
+    /** O código do aluno tem [errorCount] erros de compilação. */
     data class CompileError(val errorCount: Int) : PreviewState
 
     /** O projeto compila, mas não declara `@Composable fun App()`. */
     data object MissingEntry : PreviewState
 
+    /** O preview lançou exceção ao rodar; o editor continua funcionando. */
     data class RuntimeError(val message: String) : PreviewState
 }

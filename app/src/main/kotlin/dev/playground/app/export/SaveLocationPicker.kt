@@ -7,6 +7,7 @@ import kotlin.io.path.isDirectory
 
 /** Pergunta ao aluno onde salvar. Retorna null se ele cancelar. */
 fun interface SaveLocationPicker {
+    /** Abre a escolha com [suggestedName] preenchido. */
     fun pick(suggestedName: String): Path?
 }
 

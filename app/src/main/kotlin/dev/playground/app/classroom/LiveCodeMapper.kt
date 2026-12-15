@@ -10,6 +10,7 @@ import dev.playground.engine.Severity
 
 /** O que o professor vê do playground: os .kt do projeto aberto e os problemas do compilador. */
 object LiveCodeMapper {
+    /** Código do projeto da aba ativa, ou null sem arquivo aberto. */
     fun from(snapshot: WorkspaceSnapshot, state: PlaygroundUiState): LiveCode? {
         val active = state.activeTab ?: return null
         val project = WorkspacePaths.projectOf(active)
