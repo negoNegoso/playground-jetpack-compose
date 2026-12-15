@@ -1,20 +1,19 @@
 package dev.playground.classroom.student
 
-import dev.playground.classroom.transport.BlockingIo
-
 import dev.playground.classroom.discovery.TeacherDiscovery
 import dev.playground.classroom.discovery.TeacherEndpoint
+import dev.playground.classroom.machine.MachineInfoProvider
 import dev.playground.classroom.protocol.Assignment
 import dev.playground.classroom.protocol.AssignmentRules
 import dev.playground.classroom.protocol.ClassroomProtocol
-import dev.playground.classroom.machine.MachineInfoProvider
-import dev.playground.classroom.protocol.MachineInfo
-import dev.playground.classroom.protocol.SemesterOption
 import dev.playground.classroom.protocol.LiveCode
 import dev.playground.classroom.protocol.LiveCodeRules
+import dev.playground.classroom.protocol.MachineInfo
+import dev.playground.classroom.protocol.SemesterOption
 import dev.playground.classroom.protocol.StudentMessage
 import dev.playground.classroom.protocol.StudentStatus
 import dev.playground.classroom.protocol.TeacherMessage
+import dev.playground.classroom.transport.BlockingIo
 import dev.playground.classroom.transport.JsonLineChannel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -22,21 +21,21 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.SharedFlow
-import kotlinx.coroutines.flow.asSharedFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
@@ -100,7 +99,7 @@ class ClassroomClient(
     val semesters: StateFlow<List<SemesterOption>> = _semesters.asStateFlow()
 
     /** Escolha do aluno (nulo: ainda não escolheu). Reenviada se a conexão cair e voltar. */
-    private val _semesterChoice = MutableStateFlow<StudentMessage.SemesterChosen?>(null)
+    private val semesterChoice = MutableStateFlow<StudentMessage.SemesterChosen?>(null)
     val handRaised: StateFlow<Boolean> = _handRaised.asStateFlow()
 
     private val tracker = ExamTracker(clock)
@@ -140,7 +139,7 @@ class ClassroomClient(
 
     /** O aluno escolheu o semestre ([semesterId] nulo: "Agora não"). */
     fun chooseSemester(semesterId: String?) {
-        _semesterChoice.value = StudentMessage.SemesterChosen(semesterId)
+        semesterChoice.value = StudentMessage.SemesterChosen(semesterId)
     }
 
     init {
@@ -282,12 +281,13 @@ class ClassroomClient(
         }
         // Entregas que ficaram sem comprovante (fim sem conexão, ou queda antes do comprovante) vão de novo.
         pending?.all()?.forEach { entry ->
-            channel.send(StudentMessage.serializer(), StudentMessage.ExamSubmission(entry.examId, entry.files, entry.submittedAtMillis, entry.lateByNetwork))
+            val submission = StudentMessage.ExamSubmission(entry.examId, entry.files, entry.submittedAtMillis, entry.lateByNetwork)
+            channel.send(StudentMessage.serializer(), submission)
         }
         val senders = launch {
             launch { status.collect { channel.send(StudentMessage.serializer(), StudentMessage.StatusChanged(it)) } }
             launch { _handRaised.collect { channel.send(StudentMessage.serializer(), StudentMessage.HandChanged(it)) } }
-            launch { _semesterChoice.filterNotNull().collect { channel.send(StudentMessage.serializer(), it) } }
+            launch { semesterChoice.filterNotNull().collect { channel.send(StudentMessage.serializer(), it) } }
             launch { publishLive(channel) }
             while (isActive) {
                 delay(keepAliveMillis)
@@ -375,13 +375,13 @@ class ClassroomClient(
     }
 }
 
-/** PNG com igualdade por conteúdo (para não reenviar a mesma foto). */
-/** Folga em relação ao limite de 1 milhão de caracteres por linha (escape do JSON já incluído). */
 /** De quanto em quanto tempo o aluno confere se a prova acabou sem conexão. */
 private const val OFFLINE_CHECK_MILLIS = 1_000L
 
+/** Folga em relação ao limite de 1 milhão de caracteres por linha (escape do JSON já incluído). */
 private const val LIVE_LINE_BUDGET_CHARS = ClassroomProtocol.MAX_MESSAGE_CHARS - 50_000
 
+/** PNG com igualdade por conteúdo (para não reenviar a mesma foto). */
 private class FramePng(val png: ByteArray, val width: Int, val height: Int) {
     override fun equals(other: Any?) = other is FramePng && width == other.width && height == other.height && png.contentEquals(other.png)
     override fun hashCode() = png.contentHashCode()

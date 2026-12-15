@@ -26,10 +26,10 @@ import java.nio.file.Path
 import kotlin.io.path.readText
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PlaygroundViewModelTest {
@@ -261,7 +261,9 @@ class PlaygroundViewModelTest {
 
     @Test
     fun `aba de arquivo que o disco recusou fecha sozinha`() = runTest {
-        val disk = InMemoryWorkspaceRepository(WorkspaceSnapshot(mapOf("contador/Main.kt" to "fun App() {}", "contador/Nova.kt" to "do disco"), setOf("contador")))
+        val disk = InMemoryWorkspaceRepository(
+            WorkspaceSnapshot(mapOf("contador/Main.kt" to "fun App() {}", "contador/Nova.kt" to "do disco"), setOf("contador")),
+        )
         val blind = object : dev.playground.app.workspace.WorkspaceRepository by disk {
             override fun load() = WorkspaceSnapshot(mapOf("contador/Main.kt" to "fun App() {}"), setOf("contador"))
         }

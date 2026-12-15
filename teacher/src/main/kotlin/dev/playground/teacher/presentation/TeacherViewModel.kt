@@ -2,40 +2,41 @@ package dev.playground.teacher.presentation
 
 import dev.playground.classroom.protocol.ClassroomSettings
 import dev.playground.classroom.teacher.ClassroomServer
+import dev.playground.classroom.teacher.ExamRun
 import dev.playground.classroom.teacher.ExamTarget
+import dev.playground.classroom.teacher.ExamTemplateStore
+import dev.playground.classroom.teacher.LiveWork
 import dev.playground.classroom.teacher.Semester
 import dev.playground.classroom.teacher.SemesterStore
-import dev.playground.classroom.teacher.LiveWork
 import dev.playground.classroom.teacher.StudentPresence
+import dev.playground.designsystem.components.ExamBarUiState
+import dev.playground.teacher.assignment.AssignmentLoader
+import dev.playground.teacher.presentation.ExamBarMapper
+import dev.playground.teacher.presentation.ExamTemplateRow
+import dev.playground.teacher.presentation.ExamTemplateRowMapper
 import dev.playground.teacher.update.LibraryState
 import dev.playground.teacher.update.StudentUpdatesController
 import dev.playground.updater.UpdateManager
 import dev.playground.updater.UpdateNotice
-import dev.playground.updater.source.UpdateSource
-import dev.playground.teacher.assignment.AssignmentLoader
 import dev.playground.updater.UpdateState
+import dev.playground.updater.source.UpdateSource
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.stateIn
-import dev.playground.teacher.presentation.ExamBarMapper
-import dev.playground.classroom.teacher.ExamTemplateStore
-import dev.playground.teacher.presentation.ExamTemplateRow
-import dev.playground.teacher.presentation.ExamTemplateRowMapper
 import kotlinx.coroutines.flow.asStateFlow
-import dev.playground.designsystem.components.ExamBarUiState
-import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.nio.file.Path
 
 /** Liga o servidor da aula à tela do professor. */
@@ -78,8 +79,10 @@ class TeacherViewModel(
     private data class Updates(val library: LibraryState, val self: UpdateState)
 
     /** Alunos, código ao vivo e aluno aberto juntos (mesmo motivo). */
+    private data class ExamSnapshot(val students: List<StudentPresence>, val runs: List<ExamRun>, val busy: Set<String>)
+
     private data class Classroom(
-        val students: List<StudentPresence>,
+        val exams: ExamSnapshot,
         val live: Map<String, LiveWork>,
         val selected: String?,
         val examFilter: String?,
@@ -89,16 +92,24 @@ class TeacherViewModel(
     val state: StateFlow<TeacherUiState> =
         combine(
             serverState,
-            combine(server.students, server.liveWork.work, selectedStudent, examFilter, semesterList, ::Classroom),
+            combine(
+                // Recalcula também quando uma prova começa, termina ou recebe alguém (ocupados, filtro por prova).
+                combine(server.students, server.exam.runs, server.exam.busy, ::ExamSnapshot),
+                server.liveWork.work,
+                selectedStudent,
+                examFilter,
+                semesterList,
+                ::Classroom,
+            ),
             server.settings,
             combine(studentUpdates.state, selfUpdate.state, ::Updates),
             notice,
         ) { serverUi, classroom, settings, updates, noticeText ->
             val latest = (updates.library as? LibraryState.Ready)?.version
-            imageCache.retainOnly(classroom.students.mapTo(mutableSetOf()) { it.id })
+            imageCache.retainOnly(classroom.exams.students.mapTo(mutableSetOf()) { it.id })
             val names = classroom.semesters.associate { it.id to it.name }
-            val filterRun = classroom.examFilter?.let { id -> server.exam.runs.value.firstOrNull { it.id == id } }
-            val visible = classroom.students.filter { presence ->
+            val filterRun = classroom.examFilter?.let { id -> classroom.exams.runs.firstOrNull { it.id == id } }
+            val visible = classroom.exams.students.filter { presence ->
                 filterRun == null ||
                     ExamAudience.reaches(filterRun.target, presence) ||
                     server.exam.assignedRun(presence.id)?.id == filterRun.id
@@ -123,6 +134,11 @@ class TeacherViewModel(
                 studentUpdate = updates.library,
                 selfUpdate = UpdateNotice.from(updates.self),
                 notice = noticeText,
+                examComputers = ExamComputerMapper.map(
+                    students = classroom.exams.students,
+                    busy = classroom.exams.busy,
+                    semesterNames = names,
+                ),
             )
         }.flowOn(computeDispatcher).stateIn(scope, SharingStarted.Eagerly, TeacherUiState())
 
@@ -157,14 +173,13 @@ class TeacherViewModel(
 
     fun dismiss(studentId: String) = server.dismiss(studentId)
 
-    /** Faixa da prova em andamento; nula sem prova. Atualiza a cada segundo. */
     /** Uma faixa por prova: as em andamento primeiro, depois as encerradas; a mais nova no topo. */
     val exams: StateFlow<List<ExamBarUiState>> = combine(server.exam.runs, ticker(), server.students) { runs, now, students ->
         val connected = students.count { it.isOnline }
         runs.asReversed().mapNotNull { ExamBarMapper.map(it, now, connectedCount = connected) }.sortedBy { it.isEnded }
     }.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
-    /** Problema ao gravar uma entrega aparece como aviso, para o professor ver. */
+    // Problema ao gravar uma entrega aparece como aviso, para o professor ver.
     init {
         scope.launch { server.deliveryFailure.filterNotNull().collect { showNotice(it) } }
         reloadExamTemplates()
@@ -236,7 +251,11 @@ class TeacherViewModel(
             }
             val started = server.startExam(template.title, template.files, template.durationMinutes, target)
             showNotice(
-                if (started) "Prova \"${template.title}\" começou." else "Não foi possível começar a prova agora.",
+                when {
+                    started -> "Prova \"${template.title}\" começou."
+                    target is ExamTarget.Computers -> "Os computadores escolhidos já estão em outra prova."
+                    else -> "Não foi possível começar a prova agora."
+                },
             )
         }
     }

@@ -41,7 +41,9 @@ class ExamBandMapperTest {
     @Test
     fun comprovanteMostraHorarioECodigo() {
         // 13:05 em UTC-3 não depende do fuso: o texto usa o relógio local, então só conferimos o código e o formato.
-        val receipt = TeacherMessage.ExamReceipt("p1", receivedAtMillis = 1_000L, fileCount = 1, code = "ABC234", droppedFiles = 0, lateByNetwork = false)
+        val receipt = TeacherMessage.ExamReceipt(
+            "p1", receivedAtMillis = 1_000L, fileCount = 1, code = "ABC234", droppedFiles = 0, lateByNetwork = false,
+        )
         val band = ExamBandMapper.map(view(ended = true, receipt = receipt), remainingMillis = 0L, elapsedMillis = 0L)!!
         assertTrue(band.receiptText!!.startsWith("Entregue às "))
         assertTrue(band.receiptText!!.endsWith(" · código ABC234"))

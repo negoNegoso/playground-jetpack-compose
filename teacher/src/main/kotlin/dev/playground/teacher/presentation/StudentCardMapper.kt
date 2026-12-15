@@ -1,11 +1,11 @@
 package dev.playground.teacher.presentation
 
-import dev.playground.designsystem.components.StudentCardUiState
-import dev.playground.classroom.protocol.CompileStatus
 import androidx.compose.ui.graphics.ImageBitmap
+import dev.playground.classroom.protocol.CompileStatus
 import dev.playground.classroom.teacher.LiveWork
 import dev.playground.classroom.teacher.StudentPresence
 import dev.playground.designsystem.components.PillTone
+import dev.playground.designsystem.components.StudentCardUiState
 import dev.playground.updater.AppVersion
 import java.time.Instant
 import java.time.ZoneId

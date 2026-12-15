@@ -8,7 +8,6 @@ interface WorkspaceRepository {
     /** Grava [content] em [path], criando ou sobrescrevendo o arquivo. */
     fun writeFile(path: String, content: String)
 
-
     /** Cria um arquivo novo. Lança [java.nio.file.FileAlreadyExistsException] em vez de sobrescrever. */
     fun createFile(path: String, content: String)
 

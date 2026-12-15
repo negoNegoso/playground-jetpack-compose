@@ -22,10 +22,12 @@ interface TeacherActions {
     fun onExtendExam(examId: String)
     fun onEndExam(examId: String)
 
-    /** Provas cadastradas: aplicar (começa uma prova nova) e duplicar. */
+    // Provas cadastradas: aplicar (começa uma prova nova) e duplicar.
+
     /** Aplica a prova cadastrada [id] para [target] (todos os livres ou um semestre). */
     fun onApplyExamTemplate(id: String, target: ExamTarget)
     fun onDuplicateExamTemplate(id: String)
+
     /** Abre o seletor de pasta do enunciado; nulo se o professor cancelar. */
     fun onPickExamFolder(): Path?
     fun onSaveExamTemplate(id: String?, title: String, durationMinutes: Int?, folder: Path?)

@@ -95,10 +95,17 @@ A visão geral dos módulos e camadas está em
   em janela grande e pequena.
 - `./gradlew test` precisa passar antes do PR.
 
+### Estilo (ktlint)
+
+- As regras ficam no `.editorconfig` (estilo IntelliJ, linhas de até 150
+  caracteres, chamadas compactas numa linha só são aceitas).
+- `./gradlew ktlintFormat` corrige o que dá sozinho; `./gradlew ktlintCheck`
+  confere. O CI roda o `ktlintCheck` em todo PR.
+
 ### Checklist do PR
 
 - [ ] Branch `feature/<nome>` a partir da `develop`, PR para a `develop`.
-- [ ] Testes novos ou atualizados, `./gradlew test` verde.
+- [ ] Testes novos ou atualizados, `./gradlew test` e `./gradlew ktlintCheck` verdes.
 - [ ] KDoc nas APIs públicas novas.
 - [ ] Sem estilo solto nas telas; responsivo em janela pequena.
 - [ ] Docs e canvas de design atualizados quando o comportamento muda.

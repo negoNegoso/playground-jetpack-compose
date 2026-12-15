@@ -21,9 +21,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.DpSize
@@ -31,8 +31,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindow
 import androidx.compose.ui.window.rememberDialogState
 import dev.playground.designsystem.AcademicTheme
-
-
 
 /**
  * Pede um nome (novo arquivo, nova pasta, renomear). [onConfirm] devolve uma
@@ -79,5 +77,3 @@ fun ConfirmDialog(
         DialogButtons(confirmLabel, onConfirm = { onConfirm(); onDismiss() }, onDismiss = onDismiss)
     }
 }
-
-/** Campo do guia: fundo cinza claro, sem borda, cantos de 12 dp. */

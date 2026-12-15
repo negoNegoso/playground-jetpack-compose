@@ -47,10 +47,20 @@ rede. Libere: só a máquina do professor recebe conexões (portas 47810 UDP,
 
 ## 5. Aplicar prova
 
-- **Prova com horário…** ou **Prova sem horário…**: escolha título e pasta
-  do enunciado. O enunciado chega aos alunos sozinho.
-- Durante a prova, a barra mostra o tempo e a contagem de entregas. *+5 min*
-  prorroga; *Encerrar prova* termina na hora.
+- **Semestres**: cadastre os semestres (*Novo semestre*, *Renomear*,
+  *Remover*). Ao conectar, o aluno escolhe o semestre dele; o botão
+  *Semestre* do card troca, se o aluno não estiver em prova.
+- **Provas cadastradas**: *Nova prova* pede título, duração (ou sem horário)
+  e a pasta do enunciado. *Editar* e *Duplicar* reaproveitam a prova.
+- **Aplicar** pergunta para quem vai a prova:
+  - *Todos os alunos livres*: quem não está em outra prova;
+  - *Semestre X*: quem escolheu esse semestre, inclusive quem conectar depois;
+  - *Escolher computadores…*: marque os computadores conectados. Quem já
+    está em outra prova aparece, mas não pode ser marcado.
+- Várias provas podem rodar ao mesmo tempo, uma barra para cada. Cada
+  computador fica em uma prova por vez. O filtro acima da grade mostra só os
+  alunos de uma prova.
+- Na barra da prova, *+5 min* prorroga e *Encerrar prova* termina na hora.
 - As entregas ficam em `<pasta de entregas>/<prova>/<computador>/`, com
   `entrega.json` (horário, código do comprovante, arquivos).
 - Aluno sem rede no fim entrega assim que reconectar; o código do comprovante

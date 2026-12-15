@@ -16,9 +16,9 @@ import dev.playground.classroom.teacher.ExamTarget
 import dev.playground.classroom.teacher.ExamTemplateStore
 import dev.playground.classroom.teacher.SemesterStore
 import dev.playground.designsystem.AcademicTheme
+import dev.playground.teacher.assignment.SwingAssignmentPicker
 import dev.playground.teacher.network.LocalAddresses
 import dev.playground.teacher.presentation.TeacherViewModel
-import dev.playground.teacher.assignment.SwingAssignmentPicker
 import dev.playground.teacher.ui.TeacherActions
 import dev.playground.teacher.ui.TeacherScreen
 import dev.playground.teacher.update.StudentUpdateLibrary

@@ -21,6 +21,8 @@ data class TeacherUiState(
     val notice: String? = null,
     /** Tela de um aluno aberta (código, problemas e preview); null mostra a grade. */
     val detail: StudentDetailUiState? = null,
+    /** Computadores conectados para o alvo "computadores escolhidos" ao aplicar uma prova. */
+    val examComputers: List<ExamComputerChoice> = emptyList(),
 ) {
     /** Alunos conectados agora. */
     val onlineCount: Int get() = students.count { it.isOnline }
@@ -43,4 +45,3 @@ sealed interface ServerUiState {
     /** Não abriu (ex.: porta em uso); [message] explica ao professor. */
     data class Failed(val message: String) : ServerUiState
 }
-
