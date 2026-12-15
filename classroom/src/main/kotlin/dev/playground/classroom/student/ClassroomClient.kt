@@ -1,5 +1,7 @@
 package dev.playground.classroom.student
 
+import dev.playground.classroom.transport.BlockingIo
+
 import dev.playground.classroom.discovery.TeacherDiscovery
 import dev.playground.classroom.discovery.TeacherEndpoint
 import dev.playground.classroom.protocol.Assignment
@@ -16,7 +18,6 @@ import dev.playground.classroom.transport.JsonLineChannel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -196,7 +197,7 @@ class ClassroomClient(
 
     private suspend fun session(teacher: TeacherEndpoint) {
         _state.value = ConnectionState.Connecting(teacher)
-        val channel = withContext(Dispatchers.IO) {
+        val channel = withContext(BlockingIo.dispatcher) {
             val socket = Socket()
             socket.connect(InetSocketAddress(teacher.host, teacher.port), connectTimeoutMillis)
             socket.soTimeout = readTimeoutMillis
@@ -205,7 +206,7 @@ class ClassroomClient(
         }
         activeChannel = channel
         try {
-            withContext(Dispatchers.IO) { runSession(channel, teacher) }
+            withContext(BlockingIo.dispatcher) { runSession(channel, teacher) }
         } finally {
             channel.close()
             if (activeChannel === channel) activeChannel = null
@@ -315,7 +316,7 @@ class ClassroomClient(
     fun submitNow() {
         val view = tracker.view.value ?: return
         if (view.ended || view.receipt != null) return
-        scope.launch(Dispatchers.IO) {
+        scope.launch(BlockingIo.dispatcher) {
             runCatching {
                 val channel = activeChannel
                 if (channel != null) {

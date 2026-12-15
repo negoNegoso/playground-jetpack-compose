@@ -9,8 +9,17 @@ name: Instaladores
 # - Pull request: cada push publica a pre-release "pr-<número>" com links
 #   diretos (comentados no PR). Ela é apagada quando o PR fecha.
 # - Manual: aba Actions > Instaladores > Run workflow (arquivos ficam em "Artifacts").
+# Chamado pelo gitflow.yml quando uma release/* ou hotfix/* entra na main: a tag
+# é criada pelo próprio gitflow (um push feito pelo GITHUB_TOKEN não dispara
+# outro workflow), então o build e a Release são feitos por esta chamada.
 on:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      versao:
+        description: "Versão sem o v, por exemplo 1.2.0 (a tag vX.Y.Z já existe)"
+        type: string
+        default: ""
   push:
     tags: ["v*"]
   pull_request:
@@ -49,13 +58,18 @@ jobs:
           java-version: 21
       - uses: gradle/actions/setup-gradle@v4
 
-      # Tag v1.2.3 -> 1.2.3. PR -> 1.0.<execução> (versão de teste). Manual -> 1.0.0.
+      # Chamada pelo gitflow: versão vem da entrada. Tag v1.2.3 -> 1.2.3.
+      # PR -> 1.0.<execução> (versão de teste). Manual -> 1.0.0.
       # MSI e DMG exigem números (x.y.z), então a versão de teste não leva texto.
       - name: Versão
         id: versao
         shell: bash
+        env:
+          ENTRADA_VERSAO: ${{ inputs.versao }}
         run: |
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+          if [[ -n "$ENTRADA_VERSAO" ]]; then
+            echo "valor=$ENTRADA_VERSAO" >> "$GITHUB_OUTPUT"
+          elif [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             echo "valor=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
           elif [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
             echo "valor=1.0.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
@@ -162,9 +176,11 @@ jobs:
       - run: gh release delete "pr-${{ github.event.pull_request.number }}" --cleanup-tag --yes || true
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_call'
     needs: build
     runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event_name == 'workflow_call' && format('v{0}', inputs.versao) || github.ref_name }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -175,8 +191,9 @@ jobs:
           merge-multiple: true
       # Os apps instalados procuram releases/latest/download/atualizacao.json.
       - name: Manifesto da atualização automática
-        run: python3 .github/scripts/manifesto.py "${GITHUB_REF_NAME#v}" saida
+        run: python3 .github/scripts/manifesto.py "${TAG#v}" saida
       - uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ env.TAG }}
           files: saida/*
           make_latest: true

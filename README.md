@@ -31,7 +31,7 @@ Feito para aulas e provas.
 |          | `presentation`: `PlaygroundViewModel` e `PreviewPipeline`. |
 |          | `ui`: tela e componentes sem estado próprio. |
 |          | `classroom`: liga o playground à aula do professor (`ClassroomController`, status do aluno). |
-| `designsystem` | Design "Academic Excellence" compartilhado pelos dois apps (cores, Hanken Grotesk embutida, botões, pílulas e cards). |
+| `designsystem` | Design "Academic Excellence" compartilhado pelos dois apps (cores, Hanken Grotesk embutida, botões, pílulas, cards e componentes). Ver [designsystem/README.md](designsystem/README.md). |
 | `classroom` | Rede local professor/alunos, sem UI: protocolo JSON, descoberta por broadcast UDP, servidor do professor e cliente do aluno. |
 | `updater` | Atualização automática sem UI: versão, `atualizacao.json` com SHA-256, download conferido e instalador por sistema. |
 | `teacher` | App **Playground Professor** (Compose Desktop). |
@@ -83,10 +83,11 @@ Os arquivos têm nome fixo, então estes links sempre baixam a última release
 
 ### Como gerar
 
-- **Versão para distribuir:** crie uma tag, por exemplo
-  `git tag v1.0.0 && git push origin v1.0.0`. O workflow publica os
-  instaladores numa *Release* com essa versão, e os links acima passam a
-  apontar para ela.
+- **Versão para distribuir:** não crie tag à mão. Abra um PR
+  `release/vX.Y.Z` -> `main` e faça o merge: o workflow *Gitflow* cria a tag
+  e publica a *Release* com os instaladores e o `atualizacao.json`. Veja
+  [CONTRIBUTING.md](CONTRIBUTING.md). (Uma tag `vX.Y.Z` criada à mão também
+  publica a Release.)
 - **Versão de teste em PR:** a cada push num pull request, o workflow publica
   a pre-release `pr-<número>` (versão `1.0.<execução>`) e comenta no PR os
   links diretos. Os links não mudam entre pushes e a pre-release é apagada
