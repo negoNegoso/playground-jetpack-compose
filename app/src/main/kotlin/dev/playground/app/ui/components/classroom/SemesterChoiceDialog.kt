@@ -37,7 +37,7 @@ fun SemesterChoiceDialog(options: List<SemesterOption>, onChoose: (String?) -> U
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable(role = Role.Button) { onChoose(option.id) }
-                            .padding(vertical = AcademicTheme.spacing.stackSm + AcademicTheme.spacing.unit),
+                            .padding(vertical = AcademicTheme.spacing.listRowComfortable),
                     )
                 }
             }

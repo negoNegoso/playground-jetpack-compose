@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import dev.playground.designsystem.AcademicSizes
 import dev.playground.designsystem.AcademicTheme
 import dev.playground.designsystem.components.StudentCard
 import dev.playground.designsystem.components.StudentCardActions
@@ -37,7 +38,7 @@ fun StudentGrid(
         return
     }
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = 280.dp),
+        columns = GridCells.Adaptive(minSize = AcademicSizes.studentCardMinWidth),
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(spacing.stackMd),
         horizontalArrangement = Arrangement.spacedBy(spacing.stackMd),

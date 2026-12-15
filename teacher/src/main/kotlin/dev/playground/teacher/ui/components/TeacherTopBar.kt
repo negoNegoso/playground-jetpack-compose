@@ -17,7 +17,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import dev.playground.designsystem.AcademicSizes
 import dev.playground.designsystem.AcademicTheme
+import dev.playground.designsystem.components.BrandMark
 import dev.playground.designsystem.components.PillTone
 import dev.playground.designsystem.components.StatusPill
 import dev.playground.designsystem.components.UpdateBadge
@@ -38,19 +40,11 @@ fun TeacherTopBar(
     Surface(modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceContainerLowest) {
         Column {
             Row(
-                Modifier.fillMaxWidth().height(64.dp).padding(horizontal = spacing.stackLg),
+                Modifier.fillMaxWidth().height(AcademicSizes.topBarHeight).padding(horizontal = spacing.stackLg),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(spacing.stackMd),
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Box(
-                        Modifier.size(32.dp).background(AcademicTheme.colors.brand, MaterialTheme.shapes.small),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text("{ }", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimary)
-                    }
-                    Text("Playground Professor", style = MaterialTheme.typography.headlineSmall, color = AcademicTheme.colors.text)
-                }
+                BrandMark(appName = "Playground Professor")
                 Box(Modifier.weight(1f)) {
                     notice?.let { Text(it, style = MaterialTheme.typography.labelLarge, color = AcademicTheme.colors.brand) }
                 }

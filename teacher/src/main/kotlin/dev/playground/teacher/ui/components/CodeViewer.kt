@@ -42,7 +42,12 @@ fun CodeViewer(files: List<String>, activeFile: String?, code: Map<String, Strin
                 }
             }
         } else if (shown != null) {
-            Text(shown, style = MaterialTheme.typography.labelMedium, color = AcademicTheme.colors.textMuted, modifier = Modifier.padding(8.dp))
+            Text(
+                shown,
+                style = MaterialTheme.typography.labelMedium,
+                color = AcademicTheme.colors.textMuted,
+                modifier = Modifier.padding(AcademicTheme.spacing.stackSm),
+            )
         }
         val source = shown?.let { code[it] }.orEmpty()
         val lines = remember(source) { CodeViewerLines.numbered(source) }
@@ -62,7 +67,7 @@ fun CodeViewer(files: List<String>, activeFile: String?, code: Map<String, Strin
         // Estado novo a cada aba: a rolagem volta para o topo.
         val listState = remember(shown) { LazyListState() }
         SelectionContainer(
-            Modifier.fillMaxSize().horizontalScroll(rememberScrollState()).padding(12.dp),
+            Modifier.fillMaxSize().horizontalScroll(rememberScrollState()).padding(AcademicTheme.spacing.listRowComfortable),
         ) {
             LazyColumn(Modifier.width(contentWidth), state = listState) {
                 items(lines.size) { index ->

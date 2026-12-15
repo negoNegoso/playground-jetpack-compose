@@ -18,12 +18,12 @@ import dev.playground.teacher.presentation.ProblemUiState
 @Composable
 fun ProblemsList(problems: List<ProblemUiState>, modifier: Modifier = Modifier) {
     val colors = AcademicTheme.colors
-    Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(AcademicTheme.spacing.stackSm)) {
         if (problems.isEmpty()) {
             Text("Nenhum problema.", style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
         }
         problems.forEach { problem ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(AcademicTheme.spacing.stackSm)) {
                 Text(
                     if (problem.isError) "●" else "▲",
                     color = if (problem.isError) MaterialTheme.colorScheme.error else colors.textMuted,

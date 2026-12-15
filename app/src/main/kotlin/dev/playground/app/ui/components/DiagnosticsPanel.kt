@@ -50,7 +50,7 @@ fun DiagnosticsPanel(
                         "Nenhum erro ou aviso.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = AcademicTheme.colors.textMuted,
-                        modifier = Modifier.padding(horizontal = AcademicTheme.spacing.stackMd, vertical = 12.dp),
+                        modifier = Modifier.padding(horizontal = AcademicTheme.spacing.stackMd, vertical = AcademicTheme.spacing.listRowComfortable),
                     )
                 }
             }
