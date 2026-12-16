@@ -75,10 +75,13 @@ Padrões usados com frequência:
 1. O aluno digita no editor; `PlaygroundViewModel` atualiza o
    `WorkspaceStore`.
 2. Após uma pausa, `PreviewPipeline` junta todos os `.kt` do projeto aberto e
-   chama `SourceCompiler` (`engine`).
-3. `EmbeddedKotlinCompiler` compila em memória com o plugin do Compose e o
-   classpath do próprio app (`ClasspathProvider`), então Compose, Material 3 e
-   Navigation ficam disponíveis offline.
+   o `build.gradle.kts` da raiz dele. `DependencyResolver` confere as
+   dependências declaradas contra o catálogo embutido (`LibraryCatalog`); erro
+   ali não compila e vai para o painel Problemas. Depois chama `SourceCompiler`
+   (`engine`) com as bibliotecas escolhidas.
+3. `EmbeddedKotlinCompiler` compila em memória com os plugins do Compose e da
+   serialização e o classpath do próprio app (`ClasspathProvider`); jars de
+   bibliotecas opcionais não declaradas ficam de fora. Tudo offline.
 4. `PreviewLoader` carrega as classes num `ClassLoader` isolado que
    compartilha o runtime Compose do app e procura `@Composable fun App()`.
 5. `IsolatedPreviewHost` renderiza num `ComposePanel` próprio. Exceção do

@@ -36,12 +36,29 @@ Feito para aulas e provas.
 | `updater` | Atualização automática sem UI: versão, `atualizacao.json` com SHA-256, download conferido e instalador por sistema. |
 | `teacher` | App **Playground Professor** (Compose Desktop). |
 
-## Bibliotecas para o código do aluno
+## Bibliotecas e `build.gradle.kts`
 
-O compilador embutido usa o classpath do próprio app, então tudo que o app
-declara fica disponível para os alunos, offline: Compose (foundation,
-material3, animação) e **Navigation Compose** (`NavHost`, rotas com
-argumento). Para liberar outra biblioteca, adicione-a em `app/build.gradle.kts`.
+As bibliotecas vêm **embutidas no instalador** (catálogo em
+`engine/dependencies/LibraryCatalog`) e funcionam offline. Nada é baixado.
+
+- **Já incluídas**, sem declarar: Compose (foundation, Material 3, animação),
+  Navigation Compose, Lifecycle ViewModel Compose, Kotlin Coroutines,
+  Kotlin Serialization JSON e Kotlin Datetime. O plugin de serialização está
+  sempre ligado: `@Serializable` e rotas tipadas (`composable<Perfil>`) funcionam.
+- **Opcionais**, declaradas no projeto: Material Icons Extended
+  (`Icons.Filled.Home`...).
+
+Cada projeto pode ter um `build.gradle.kts` na raiz, como no Android. O
+playground lê só o bloco `dependencies { implementation("grupo:artefato:versão") }`
+e aceita também a coordenada do Android. A tela **Bibliotecas** (barra do
+topo) mostra o catálogo e adiciona ou remove a linha. Biblioteca fora do
+catálogo vira erro no painel Problemas; versão diferente, linha que não é
+`implementation("...")` e `import` de opcional não declarada viram aviso.
+
+Para liberar uma biblioteca nova: adicione-a em `app/build.gradle.kts` e no
+`LibraryCatalog` (o teste `LibraryCatalogVersionsTest` confere as versões) e
+publique uma release; a atualização automática leva às máquinas da sala. Jar
+de fora (pen drive, rede) não é aceito, por causa do modo prova.
 
 ## Rodando
 
