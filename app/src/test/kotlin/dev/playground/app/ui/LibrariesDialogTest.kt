@@ -11,7 +11,7 @@ import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import dev.playground.app.presentation.LibrariesUiState
 import dev.playground.app.presentation.ProjectLibraries
-import dev.playground.app.ui.components.LibrariesDialog
+import dev.playground.app.ui.components.LibrariesContent
 import dev.playground.designsystem.AcademicTheme
 import dev.playground.engine.dependencies.LibraryCatalog
 import kotlin.test.Test
@@ -29,7 +29,7 @@ class LibrariesDialogTest {
         setContent {
             AcademicTheme {
                 Box(Modifier.size(1280.dp, 800.dp)) {
-                    LibrariesDialog(dialog(null), onAdd = { events += "add:$it" }, onRemove = {}, onDismiss = { events += "fechar" })
+                    LibrariesContent(dialog(null), onAdd = { events += "add:$it" }, onRemove = {}, onDismiss = { events += "fechar" })
                 }
             }
         }
@@ -44,7 +44,7 @@ class LibrariesDialogTest {
         setContent {
             AcademicTheme {
                 Box(Modifier.size(360.dp, 480.dp)) {
-                    LibrariesDialog(
+                    LibrariesContent(
                         dialog("dependencies { ${icons.declaration} }"),
                         onAdd = {},
                         onRemove = { events += "remove:$it" },

@@ -26,19 +26,23 @@ import dev.playground.designsystem.AcademicTheme
 /**
  * Janela de diálogo nativa. Usamos janelas reais (e não diálogos desenhados na
  * tela) porque o preview é um painel Swing que ficaria por cima deles.
+ * [width] e [height] em dp; [resizable] deixa o aluno mudar o tamanho (o conteúdo
+ * precisa se ajustar à largura).
  */
 @Composable
 fun PlaygroundDialog(
     title: String,
     onDismiss: () -> Unit,
     height: Int = 200,
+    width: Int = 440,
+    resizable: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     DialogWindow(
         onCloseRequest = onDismiss,
         title = title,
-        resizable = false,
-        state = rememberDialogState(size = DpSize(440.dp, height.dp)),
+        resizable = resizable,
+        state = rememberDialogState(size = DpSize(width.dp, height.dp)),
     ) {
         // Janela nova = composição nova: o tema precisa ser aplicado de novo.
         AcademicTheme {
