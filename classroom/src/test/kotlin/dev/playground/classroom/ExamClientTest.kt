@@ -1,11 +1,21 @@
 package dev.playground.classroom
 
 import dev.playground.classroom.discovery.TeacherEndpoint
+import dev.playground.classroom.protocol.ClassroomSettings
+import dev.playground.classroom.protocol.ExamImageRules
+import dev.playground.classroom.protocol.ExamInfo
+import dev.playground.classroom.protocol.ExamQuestion
+import dev.playground.classroom.protocol.ExamQuestionInfo
+import dev.playground.classroom.protocol.ImageRef
 import dev.playground.classroom.protocol.MachineInfo
+import dev.playground.classroom.protocol.StudentMessage
+import dev.playground.classroom.protocol.TeacherMessage
 import dev.playground.classroom.student.ClassroomClient
 import dev.playground.classroom.student.ConnectionState
+import dev.playground.classroom.student.QuestionImage
 import dev.playground.classroom.teacher.ClassroomServer
 import dev.playground.classroom.teacher.ExamDeliveryStore
+import dev.playground.classroom.transport.JsonLineChannel
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -13,16 +23,27 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
+import java.net.ServerSocket
 import java.nio.file.Files
+import java.util.Base64
+import java.util.concurrent.atomic.AtomicLong
+import javax.imageio.ImageIO
+import kotlin.concurrent.thread
 import kotlin.io.path.exists
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /** Aluno de ponta a ponta: recebe a prova, o professor encerra, a entrega sai sozinha e o comprovante chega. */
 class ExamClientTest {
     private val parent = CoroutineScope(SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, _ -> })
+
+    private fun pratica(files: Map<String, String>) = listOf(ExamQuestion.Practical("Veja os arquivos do projeto.", project = files))
 
     @Test
     fun entregaSaiSozinhaQuandoAProvaTermina() = runBlocking {
@@ -45,7 +66,7 @@ class ExamClientTest {
         )
         client.start()
         withTimeout(10_000) { while (client.state.value !is ConnectionState.Connected) delay(20) }
-        assertTrue(server.startExam("Prova 1", mapOf("Main.kt" to "fun main() {}"), durationMinutes = null))
+        assertTrue(server.startExam("Prova 1", pratica(mapOf("Main.kt" to "fun main() {}")), emptyMap(), durationMinutes = null))
         withTimeout(10_000) { while (client.exam.value == null) delay(20) }
         assertTrue(server.endExam()) // prova sem horário: só termina quando o professor encerra
         withTimeout(10_000) { while (client.exam.value?.receipt == null) delay(20) }
@@ -60,4 +81,79 @@ class ExamClientTest {
         pendingDir.toFile().deleteRecursively()
         Unit
     }
+
+    @Test
+    fun imagemDoEnunciadoChegaEFicaPronta() = runBlocking {
+        val server = ClassroomServer("Prof", parent, tcpPort = 0, discoveryPort = 0, keepAliveMillis = 50_000, readTimeoutMillis = 5_000)
+        val port = server.start()
+        val client = client(port)
+        client.start()
+        withTimeout(10_000) { while (client.state.value !is ConnectionState.Connected) delay(20) }
+        val bytes = png(5)
+        val questions = listOf(
+            ExamQuestion.Essay("Explique a figura.", imageId = "fig.png"),
+            ExamQuestion.Practical("Programe.", project = mapOf("Main.kt" to "fun main() {}")),
+        )
+        assertTrue(server.startExam("Prova Q", questions, mapOf("fig.png" to bytes), durationMinutes = null))
+        withTimeout(10_000) { while (client.exam.value?.images?.get("fig.png") !is QuestionImage.Ready) delay(20) }
+
+        val view = client.exam.value!!
+        assertEquals(listOf("essay", "practical"), view.questions.map { it.kind })
+        assertContentEquals(bytes, (view.images.getValue("fig.png") as QuestionImage.Ready).bytes)
+        client.stop()
+        server.stop()
+    }
+
+    /** Review Focus 3: um "professor" falso manda imagem com hash errado e deixa outra sem chegar. */
+    @Test
+    fun professorFalsoComImagemRuimOuQueNaoChegaViraAvisoEOAppSegue() = runBlocking {
+        val good = png(4)
+        val exam = ExamInfo(
+            id = "falsa",
+            title = "Prova falsa",
+            questions = listOf(
+                ExamQuestionInfo("essay", "Veja.", emptyMap(), ImageRef("hash.png", good.size, "0".repeat(64))),
+                ExamQuestionInfo("practical", "Programe.", emptyMap(), ImageRef("sumiu.png", good.size, ExamImageRules.sha256(good))),
+            ),
+            endsAtMillis = null,
+            serverNowMillis = 0L,
+        )
+        val fake = ServerSocket(0)
+        val teacher = thread(isDaemon = true) {
+            runCatching {
+                val channel = JsonLineChannel(fake.accept())
+                channel.receive(StudentMessage.serializer())
+                channel.send(TeacherMessage.serializer(), TeacherMessage.Welcome("Falso", ClassroomSettings()))
+                channel.send(TeacherMessage.serializer(), TeacherMessage.ExamStarted(exam))
+                channel.send(TeacherMessage.serializer(), TeacherMessage.ExamImage("falsa", "hash.png", Base64.getEncoder().encodeToString(good)))
+                while (channel.receive(StudentMessage.serializer()) != null) Unit
+            }
+        }
+        val now = AtomicLong(1_000_000L)
+        val client = client(fake.localPort, clock = now::get)
+        client.start()
+        withTimeout(10_000) { while (client.exam.value?.images?.get("hash.png") != QuestionImage.Failed) delay(20) }
+        assertEquals(QuestionImage.Loading, client.exam.value!!.images["sumiu.png"])
+
+        now.addAndGet(30_000L) // 30 s no relógio do aluno sem a segunda imagem chegar
+        withTimeout(10_000) { while (client.exam.value?.images?.get("sumiu.png") != QuestionImage.Failed) delay(20) }
+        assertIs<ConnectionState.Connected>(client.state.value)
+
+        client.stop()
+        fake.close()
+        teacher.join(5_000)
+    }
+
+    private fun client(port: Int, clock: () -> Long = System::currentTimeMillis) = ClassroomClient(
+        discovery = { listOf(TeacherEndpoint("127.0.0.1", port, "Prof")) },
+        parentScope = parent,
+        machine = { MachineInfo("PC-08", "aluno", "Linux") },
+        retryMillis = 10,
+        keepAliveMillis = 50_000,
+        clock = clock,
+    )
+
+    private fun png(side: Int): ByteArray = ByteArrayOutputStream().also {
+        ImageIO.write(BufferedImage(side, side, BufferedImage.TYPE_INT_RGB), "png", it)
+    }.toByteArray()
 }

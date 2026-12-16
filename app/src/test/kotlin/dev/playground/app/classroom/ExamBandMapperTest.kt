@@ -15,7 +15,7 @@ class ExamBandMapperTest {
         receipt: TeacherMessage.ExamReceipt? = null,
         refusal: String? = null,
     ) = ExamView(
-        examId = "p1", title = "Prova 1", files = emptyMap(), endsAtMillis = endsAt,
+        examId = "p1", title = "Prova 1", questions = emptyList(), endsAtMillis = endsAt,
         serverNowMillis = 0L, startedAtMillis = 0L, receivedAtMillis = 0L,
         ended = ended, receipt = receipt, refusal = refusal,
     )

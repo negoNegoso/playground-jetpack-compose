@@ -11,6 +11,7 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import dev.playground.app.classroom.ClassroomController
+import dev.playground.app.classroom.provisionalExamFiles
 import dev.playground.app.exam.AlwaysOnExamMode
 import dev.playground.app.exam.PasteGuard
 import dev.playground.app.examples.ExampleCatalog
@@ -91,7 +92,7 @@ private fun runPlayground() = application {
                 machine = { MachineInfoProvider.current(AppVersion.current()?.toString(), Platform.current()?.id) },
                 onUpdateOffer = { updates.offer(UpdateSource.teacher(it.host, it.port)) },
                 onAssignment = { viewModel.importAssignment(it.title, it.files) },
-                onExamStarted = { viewModel.importExam(it.title, it.files) },
+                onExamStarted = { viewModel.importExam(it.title, provisionalExamFiles(it)) },
                 pendingDir = examPendingDirectory(),
                 onExamEnded = { workspace.lockFolder(it) },
             )

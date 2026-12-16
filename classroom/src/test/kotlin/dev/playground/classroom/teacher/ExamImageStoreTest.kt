@@ -59,7 +59,8 @@ class ExamImageStoreTest {
     fun idInseguroNaoLeNemRemove() {
         val outside = dir.resolve("fora.png")
         Files.write(outside, image("png"))
-        for (id in listOf("../fora.png", "a/b.png", "a\\b.png", "..", "")) {
+        val ids = listOf("../fora.png", "a/b.png", "a\\b.png", "..", "", "a\u0000.png", "C:fora.png", "x.gif", "fora.png.", " a.png")
+        for (id in ids) {
             assertNull(store.read(id), id)
             store.remove(id)
         }

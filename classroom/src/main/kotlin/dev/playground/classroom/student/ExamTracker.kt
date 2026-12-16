@@ -3,18 +3,42 @@ package dev.playground.classroom.student
 import dev.playground.classroom.protocol.Assignment
 import dev.playground.classroom.protocol.AssignmentRules
 import dev.playground.classroom.protocol.ExamClock
+import dev.playground.classroom.protocol.ExamImageRules
 import dev.playground.classroom.protocol.ExamInfo
+import dev.playground.classroom.protocol.ExamQuestionInfo
+import dev.playground.classroom.protocol.ImageCheck
+import dev.playground.classroom.protocol.ImageRef
 import dev.playground.classroom.protocol.TeacherMessage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import java.util.Base64
+
+/** Situação da imagem de um enunciado no aluno. */
+sealed interface QuestionImage {
+    /** Ainda não chegou (o professor manda logo depois do início da prova). */
+    data object Loading : QuestionImage
+
+    /** Chegou e passou na conferência (tamanho, hash e regras de imagem). [bytes] é o arquivo PNG ou JPEG. */
+    class Ready(val bytes: ByteArray) : QuestionImage {
+        override fun equals(other: Any?): Boolean = other is Ready && bytes.contentEquals(other.bytes)
+        override fun hashCode(): Int = bytes.contentHashCode()
+        override fun toString(): String = "Ready(${bytes.size} bytes)"
+    }
+
+    /** Não chegou a tempo ou chegou diferente do anunciado: a tela mostra o aviso e a prova segue. */
+    data object Failed : QuestionImage
+}
 
 /** O que o aluno sabe da prova em andamento. O tempo é contado a partir do que o professor mandou. */
 data class ExamView(
     val examId: String,
     val title: String,
-    val files: Map<String, String>,
+    /** Questões na ordem da prova, com o projeto de cada uma já limpo pelas regras de segurança do aluno. */
+    val questions: List<ExamQuestionInfo>,
+    /** Imagem de cada enunciado, pelo id do [ImageRef] da questão. Só as imagens citadas nas questões. */
+    val images: Map<String, QuestionImage> = emptyMap(),
     val endsAtMillis: Long?,
     val serverNowMillis: Long,
     /** Quando o professor começou a prova, no relógio dele. Para o tempo de prova sem horário. */
@@ -31,16 +55,34 @@ data class ExamView(
 /** Estado da prova no aluno. Mensagens de outra prova são ignoradas. */
 class ExamTracker(private val clock: () -> Long) {
     private val _view = MutableStateFlow<ExamView?>(null)
+
+    /** A prova em andamento, ou nulo sem prova. */
     val view: StateFlow<ExamView?> = _view.asStateFlow()
 
+    /** Relógio local no último [started]: o prazo das imagens conta daqui. */
+    @Volatile
+    private var imagesRequestedAtMillis = 0L
+
+    /**
+     * A prova [info] começou (ou chegou de novo, ao reconectar). As imagens citadas começam em
+     * [QuestionImage.Loading]; numa reconexão da mesma prova, as que já estão prontas continuam prontas.
+     */
     fun started(info: ExamInfo) {
+        val previous = _view.value?.takeIf { it.examId == info.id }
         // Reconectar no meio da prova: o professor manda a prova de novo, mas o comprovante já recebido continua valendo.
-        val keptReceipt = _view.value?.takeIf { it.examId == info.id }?.receipt
+        val keptReceipt = previous?.receipt
+        // O professor é de confiança, mas o nome dos arquivos ainda passa pelas regras de segurança.
+        val questions = info.questions.map { it.copy(project = AssignmentRules.sanitize(Assignment(info.title, it.project)).files) }
+        val images = questions.mapNotNull { it.image }.associate { ref ->
+            val kept = previous?.images?.get(ref.id) as? QuestionImage.Ready
+            ref.id to (kept?.takeIf { matches(it.bytes, ref) } ?: QuestionImage.Loading)
+        }
+        imagesRequestedAtMillis = clock()
         _view.value = ExamView(
             examId = info.id,
             title = info.title,
-            // O professor é de confiança, mas o nome dos arquivos ainda passa pelas regras de segurança.
-            files = AssignmentRules.sanitize(Assignment(info.title, info.files)).files,
+            questions = questions,
+            images = images,
             endsAtMillis = info.endsAtMillis,
             serverNowMillis = info.serverNowMillis,
             startedAtMillis = info.serverNowMillis,
@@ -49,6 +91,32 @@ class ExamTracker(private val clock: () -> Long) {
         )
     }
 
+    /**
+     * Chegou a imagem [imageId] da prova [examId] em [base64]. Só vale se uma questão a cita e os bytes
+     * batem com o [ImageRef] (tamanho e SHA-256) e com [ExamImageRules]; senão vira [QuestionImage.Failed].
+     * Imagem de outra prova, de id desconhecido ou já pronta é ignorada.
+     */
+    fun image(examId: String, imageId: String, base64: String) = update(examId) { view ->
+        val ref = view.questions.firstNotNullOfOrNull { q -> q.image?.takeIf { it.id == imageId } }
+        if (ref == null || view.images[imageId] is QuestionImage.Ready) return@update view
+        val bytes = decode(base64, ref)
+        val state = if (bytes != null && matches(bytes, ref)) QuestionImage.Ready(bytes) else QuestionImage.Failed
+        view.copy(images = view.images + (imageId to state))
+    }
+
+    /**
+     * Prazo das imagens da prova [examId]: as que estão em [QuestionImage.Loading] há [IMAGE_TIMEOUT_MILLIS]
+     * ou mais (desde o último [started]) viram [QuestionImage.Failed]. Antes disso, não muda nada.
+     */
+    fun imageTimedOut(examId: String) {
+        if (clock() - imagesRequestedAtMillis < IMAGE_TIMEOUT_MILLIS) return
+        update(examId) { view ->
+            if (view.images.values.none { it == QuestionImage.Loading }) return@update view
+            view.copy(images = view.images.mapValues { (_, state) -> if (state == QuestionImage.Loading) QuestionImage.Failed else state })
+        }
+    }
+
+    /** Altera o fim da prova [examId] (prorrogação), no relógio do professor. */
     fun extended(examId: String, endsAtMillis: Long, serverNowMillis: Long) =
         update(examId) { it.copy(endsAtMillis = endsAtMillis, serverNowMillis = serverNowMillis, receivedAtMillis = clock()) }
 
@@ -77,7 +145,21 @@ class ExamTracker(private val clock: () -> Long) {
     /** A entrega do fim deve ir marcada como atrasada por rede: o aluno ficou sem conexão durante a prova. */
     fun lateForEnd(): Boolean = _view.value?.disconnected == true
 
+    /** Bytes de [base64], ou nulo se não é base64 ou o texto já é grande demais para o [ref] (não decodifica à toa). */
+    private fun decode(base64: String, ref: ImageRef): ByteArray? {
+        if (ref.bytes !in 0..ExamImageRules.MAX_BYTES || base64.length > (ref.bytes / 3 + 1) * 4) return null
+        return runCatching { Base64.getDecoder().decode(base64) }.getOrNull()
+    }
+
+    private fun matches(bytes: ByteArray, ref: ImageRef): Boolean =
+        bytes.size == ref.bytes && ExamImageRules.sha256(bytes) == ref.sha256 && ExamImageRules.check(bytes) is ImageCheck.Ok
+
     private fun update(examId: String, change: (ExamView) -> ExamView) {
         _view.update { v -> if (v != null && v.examId == examId) change(v) else v }
+    }
+
+    companion object {
+        /** Quanto o aluno espera cada imagem depois do início da prova antes de mostrar o aviso. */
+        const val IMAGE_TIMEOUT_MILLIS = 30_000L
     }
 }
