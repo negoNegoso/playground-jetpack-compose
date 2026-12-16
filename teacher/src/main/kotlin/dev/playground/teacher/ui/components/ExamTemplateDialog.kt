@@ -53,6 +53,7 @@ import javax.imageio.ImageIO
 /**
  * "Nova prova" (quando [initial] não tem id) e "Editar prova" numa janela própria e redimensionável.
  * [onSave] recebe o estado pronto para salvar; quem chama fecha a janela quando a prova for salva.
+ * [saving]: há um salvamento em andamento ("Salvar prova" fica desligado).
  */
 @Composable
 fun ExamTemplateDialog(
@@ -60,6 +61,7 @@ fun ExamTemplateDialog(
     picker: ExamFilePicker,
     onSave: (ExamEditorState) -> Unit,
     onDismiss: () -> Unit,
+    saving: Boolean = false,
 ) {
     PlaygroundDialog(
         title = if (initial.id == null) "Nova prova" else "Editar prova",
@@ -68,7 +70,7 @@ fun ExamTemplateDialog(
         height = DIALOG_HEIGHT,
         resizable = true,
     ) {
-        ExamTemplateEditor(initial, picker, onSave, onDismiss, Modifier.weight(1f))
+        ExamTemplateEditor(initial, picker, onSave, onDismiss, Modifier.weight(1f), saving)
     }
 }
 
@@ -76,7 +78,7 @@ fun ExamTemplateDialog(
  * Conteúdo do editor de prova: coluna "Dados da prova" + "Composição" e, ao lado, um [QuestionEditorCard] por
  * questão com "+ Dissertativa" / "+ Prática". Abaixo de [AcademicBreakpoints.CompactMax] tudo vira uma coluna.
  * Embaixo, os problemas que impedem salvar e os botões "Cancelar" / "Salvar prova".
- * Imagem e projeto vêm de [picker].
+ * Imagem e projeto vêm de [picker]. Com [saving] o botão "Salvar prova" fica desligado e cliques são ignorados.
  */
 @Composable
 fun ExamTemplateEditor(
@@ -85,15 +87,29 @@ fun ExamTemplateEditor(
     onSave: (ExamEditorState) -> Unit,
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
+    saving: Boolean = false,
 ) {
     var state by remember(initial) { mutableStateOf(initial) }
-    var projectError by remember { mutableStateOf<String?>(null) }
-    val update: (ExamEditorState) -> Unit = { state = it }
+    // Erro de leitura do projeto por questão (chave da questão -> mensagem).
+    var projectErrors by remember(initial) { mutableStateOf<Map<String, String>>(emptyMap()) }
+    val update: (ExamEditorState) -> Unit = { next ->
+        state = next
+        val keys = next.questions.map { it.key }.toSet()
+        // Erro de projeto some com a questão, ou quando o projeto dela é removido.
+        projectErrors = projectErrors.filterKeys { it in keys }
+    }
+    val removeProject: (String) -> Unit = { key ->
+        update(state.edit(key) { it.copy(project = null) })
+        projectErrors = projectErrors - key
+    }
     val pickProject: (String) -> Unit = { key ->
         picker.pickProjectFolder()?.let { folder ->
             runCatching { ProjectDraft(folder.fileName.toString(), AssignmentLoader.load(folder).files) }
-                .onSuccess { project -> state = state.edit(key) { it.copy(project = project) }; projectError = null }
-                .onFailure { projectError = "Não foi possível ler o projeto: ${it.message}" }
+                .onSuccess { project ->
+                    state = state.edit(key) { it.copy(project = project) }
+                    projectErrors = projectErrors - key
+                }
+                .onFailure { projectErrors = projectErrors + (key to "Não foi possível ler o projeto: ${it.message}") }
         }
     }
     val pickImage: (String) -> Unit = { key ->
@@ -103,7 +119,7 @@ fun ExamTemplateEditor(
 
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(spacing.stackSm)) {
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-            val questions: @Composable ColumnScope.() -> Unit = { QuestionList(state, update, pickImage, pickProject) }
+            val questions: @Composable ColumnScope.() -> Unit = { QuestionList(state, update, pickImage, pickProject, removeProject) }
             if (maxWidth <= AcademicBreakpoints.CompactMax) {
                 Column(
                     Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
@@ -130,7 +146,10 @@ fun ExamTemplateEditor(
                 }
             }
         }
-        val problems = state.errors + listOfNotNull(projectError)
+        val projectProblems = state.questions.withIndex().mapNotNull { (index, q) ->
+            projectErrors[q.key]?.let { "Questão ${index + 1}: $it" }
+        }
+        val problems = state.errors + projectProblems
         if (problems.isNotEmpty()) {
             Column(
                 Modifier.fillMaxWidth().heightIn(max = AcademicSizes.problemsPanelHeight).verticalScroll(rememberScrollState()),
@@ -141,7 +160,7 @@ fun ExamTemplateEditor(
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(spacing.stackSm, Alignment.End)) {
             SecondaryButton(onClick = onCancel) { Text("Cancelar", style = MaterialTheme.typography.labelLarge) }
-            PrimaryButton(onClick = { onSave(state) }, enabled = state.canSave) {
+            PrimaryButton(onClick = { if (!saving) onSave(state) }, enabled = state.canSave && !saving) {
                 Text("Salvar prova", style = MaterialTheme.typography.labelLarge)
             }
         }
@@ -220,6 +239,7 @@ private fun QuestionList(
     update: (ExamEditorState) -> Unit,
     pickImage: (String) -> Unit,
     pickProject: (String) -> Unit,
+    removeProject: (String) -> Unit,
 ) {
     state.questions.forEachIndexed { index, question ->
         val thumbnail = remember(question.image?.bytes) { question.image?.bytes?.let(::decode) }
@@ -228,9 +248,9 @@ private fun QuestionList(
             actions = QuestionEditorActions(
                 onStatementChange = { text -> update(state.edit(question.key) { it.copy(statement = text) }) },
                 onPickImage = { pickImage(question.key) },
-                onRemoveImage = { update(state.edit(question.key) { it.copy(image = null, imageError = null) }) },
+                onRemoveImage = { update(state.removeImage(question.key)) },
                 onPickProject = { pickProject(question.key) },
-                onRemoveProject = { update(state.edit(question.key) { it.copy(project = null) }) },
+                onRemoveProject = { removeProject(question.key) },
                 onMoveUp = { update(state.move(question.key, -1)) },
                 onMoveDown = { update(state.move(question.key, 1)) },
                 onRemove = { update(state.remove(question.key)) },
@@ -267,13 +287,15 @@ private fun QuestionDraft.toUiState(index: Int, count: Int, thumbnail: ImageBitm
 )
 
 /**
- * Lê a imagem de [path] (no máximo [IMAGE_READ_LIMIT] bytes, para não carregar arquivo enorme) e a anexa à
+ * Lê a imagem de [path] (só até o limite das regras mais um byte, sem carregar arquivo enorme) e a anexa à
  * questão [key]; as regras de [ExamImageRules] decidem se entra. Falha de leitura vira `imageError`.
  */
 private fun attachImageFile(state: ExamEditorState, key: String, path: Path): ExamEditorState {
-    val bytes = runCatching { Files.newInputStream(path).use { it.readNBytes(IMAGE_READ_LIMIT) } }
-        .getOrElse { return state.edit(key) { q -> q.copy(imageError = "Não foi possível ler a imagem.") } }
-    return state.attachImage(key, path.fileName.toString(), bytes)
+    val read = runCatching {
+        // Tamanho real pelo disco; só o começo é lido (um byte além do limite basta para as regras recusarem).
+        Files.size(path) to Files.newInputStream(path).use { it.readNBytes(ExamImageRules.MAX_BYTES + 1) }
+    }.getOrElse { return state.edit(key) { q -> q.copy(imageError = "Não foi possível ler a imagem.") } }
+    return state.attachImage(key, path.fileName.toString(), read.second, read.first)
 }
 
 private fun decode(bytes: ByteArray): ImageBitmap? =
@@ -283,6 +305,3 @@ private const val DIALOG_WIDTH = 1100
 private const val DIALOG_HEIGHT = 760
 private const val TITLE_MAX_CHARS = 120
 private const val DEFAULT_MINUTES = "60"
-
-/** Lê até 16 MiB: basta para a mensagem de imagem grande mostrar o tamanho real dos casos comuns. */
-private const val IMAGE_READ_LIMIT = 16 * 1024 * 1024

@@ -119,15 +119,20 @@ data class ExamEditorState(
 
     /**
      * Anexa a imagem [bytes] à questão [key] se passar em [ExamImageRules.check]; senão grava o motivo em
-     * `imageError` e mantém a imagem anterior.
+     * `imageError` e mantém a imagem anterior. [fileSize] é o tamanho real do arquivo (quando [bytes] é só o começo
+     * dele): acima do limite a imagem é recusada com esse tamanho na mensagem.
      */
-    fun attachImage(key: String, name: String, bytes: ByteArray): ExamEditorState =
+    fun attachImage(key: String, name: String, bytes: ByteArray, fileSize: Long = bytes.size.toLong()): ExamEditorState =
         edit(key) {
-            when (val check = ExamImageRules.check(bytes)) {
+            val check = if (fileSize > ExamImageRules.MAX_BYTES) ExamImageRules.tooLarge(fileSize) else ExamImageRules.check(bytes)
+            when (check) {
                 is ImageCheck.Refused -> it.copy(imageError = check.message)
                 is ImageCheck.Ok -> it.copy(image = ImageDraft(null, bytes, kbText(bytes), name), imageError = null)
             }
         }
+
+    /** Tira a imagem da questão [key] e limpa o erro dela (inclusive "imagem não encontrada"). */
+    fun removeImage(key: String): ExamEditorState = edit(key) { it.copy(image = null, imageError = null) }
 
     /**
      * Converte o rascunho em questões. [imageIdFor] devolve o id da imagem de cada rascunho (a imagem nova recebe

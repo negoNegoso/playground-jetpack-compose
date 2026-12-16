@@ -67,6 +67,7 @@ fun TeacherScreen(
     val spacing = AcademicTheme.spacing
     var announcementTarget by remember { mutableStateOf<AnnouncementTarget?>(null) }
     var examEditor by remember { mutableStateOf<ExamEditorState?>(null) }
+    var examSaving by remember { mutableStateOf(false) }
     var semesterEditing by remember { mutableStateOf<SemesterEditing?>(null) }
     var semesterStudent by remember { mutableStateOf<String?>(null) }
     var applyingId by remember { mutableStateOf<String?>(null) }
@@ -204,7 +205,16 @@ fun TeacherScreen(
             initial = initial,
             picker = examFilePicker,
             // A prévia "como o aluno vê" depois de salvar chega na Task 12; por ora salvar só fecha o editor.
-            onSave = { state -> actions.onSaveExamTemplate(state) { examEditor = null } },
+            saving = examSaving,
+            onSave = { state ->
+                if (!examSaving) {
+                    examSaving = true
+                    actions.onSaveExamTemplate(state, onFailed = { examSaving = false }) {
+                        examSaving = false
+                        examEditor = null
+                    }
+                }
+            },
             onDismiss = { examEditor = null },
         )
     }

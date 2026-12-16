@@ -50,7 +50,9 @@ class TeacherViewModelTest {
         withStores: Boolean = true,
         server: ClassroomServer = this.server,
         addresses: () -> List<String> = { listOf("192.168.0.10") },
+        io: kotlinx.coroutines.CoroutineDispatcher = kotlinx.coroutines.Dispatchers.IO,
     ) = TeacherViewModel(
+        ioDispatcher = io,
         server = server,
         scope = scope,
         addresses = addresses,
@@ -199,6 +201,50 @@ class TeacherViewModelTest {
         vm.noticeIs("Não foi possível salvar a prova: Falta pelo menos uma questão dissertativa.")
         assertFalse(called)
         assertTrue(templateStore.all().isEmpty())
+    }
+
+    @Test
+    fun `falha ao salvar apaga a imagem nova gravada na tentativa`() {
+        val vm = viewModel()
+        val imageDir = dir.resolve("imagens-das-provas")
+        // A imagem está na prática; sem dissertativa o cadastro recusa depois de a imagem já ter sido gravada.
+        val base = validEditor()
+        val practical = base.questions[1]
+        val comImagemNaPratica = base.edit(practical.key) { it }.attachImage(practical.key, "p.png", png())
+            .let { s -> s.remove(s.questions[0].key) }
+        var called = false
+        vm.saveExamTemplate(comImagemNaPratica) { called = true }
+        vm.noticeIs("Não foi possível salvar a prova: Falta pelo menos uma questão dissertativa.")
+        assertFalse(called)
+        val left = if (Files.exists(imageDir)) Files.list(imageDir).use { it.count() } else 0L
+        assertEquals(0L, left)
+    }
+
+    @Test
+    fun `clique duplo em salvar cria uma prova so e volta a liberar na falha`() {
+        // O IO fica parado até o segundo clique, para o primeiro salvamento ainda estar rodando.
+        val gate = java.util.concurrent.CountDownLatch(1)
+        val gated = object : kotlinx.coroutines.CoroutineDispatcher() {
+            override fun dispatch(context: kotlin.coroutines.CoroutineContext, block: Runnable) =
+                kotlinx.coroutines.Dispatchers.IO.dispatch(context) { gate.await(); block.run() }
+        }
+        val vm = viewModel(io = gated)
+        val ids = java.util.Collections.synchronizedList(mutableListOf<String>())
+        vm.saveExamTemplate(validEditor()) { ids += it }
+        vm.saveExamTemplate(validEditor()) { ids += it }
+        gate.countDown()
+        eventually("salva") { ids.isNotEmpty() }
+        Thread.sleep(300)
+        assertEquals(1, ids.size)
+        assertEquals(1, templateStore.all().size)
+
+        var failed = 0
+        val invalid = validEditor().let { s -> s.remove(s.questions[0].key) }
+        vm.saveExamTemplate(invalid, onFailed = { failed++ }) { }
+        eventually("falhou") { failed == 1 }
+        // Liberou: uma nova tentativa válida passa.
+        vm.saveExamTemplate(validEditor()) { ids += it }
+        eventually("salva de novo") { ids.size == 2 }
     }
 
     @Test

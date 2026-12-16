@@ -41,12 +41,7 @@ object ExamImageRules {
      * Falha ao ler o cabeçalho conta como formato inválido.
      */
     fun check(bytes: ByteArray): ImageCheck {
-        if (bytes.size > MAX_BYTES) {
-            val kb = (bytes.size + 1023) / 1024
-            return ImageCheck.Refused(
-                "A imagem tem $kb KB; o limite é ${MAX_BYTES / 1024} KB. Reduza e tente de novo.",
-            )
-        }
+        if (bytes.size > MAX_BYTES) return tooLarge(bytes.size.toLong())
         val format = when {
             bytes.startsWith(pngSignature) -> ImageFormat.PNG
             bytes.startsWith(jpegSignature) -> ImageFormat.JPEG
@@ -57,6 +52,12 @@ object ExamImageRules {
             return ImageCheck.Refused("A imagem passa de $MAX_SIDE px de lado.")
         }
         return ImageCheck.Ok(format, width, height)
+    }
+
+    /** Recusa por tamanho para um arquivo de [sizeBytes] bytes (o tamanho real, mesmo que só parte tenha sido lida). */
+    fun tooLarge(sizeBytes: Long): ImageCheck.Refused {
+        val kb = (sizeBytes + 1023) / 1024
+        return ImageCheck.Refused("A imagem tem $kb KB; o limite é ${MAX_BYTES / 1024} KB. Reduza e tente de novo.")
     }
 
     /** SHA-256 de [bytes] em hexadecimal minúsculo. */

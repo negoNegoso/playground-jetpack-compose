@@ -67,6 +67,7 @@ class TeacherViewModel(
     private val imageCache = PreviewImageCache()
     private val serverState = MutableStateFlow<ServerUiState>(ServerUiState.Starting)
     private val notice = MutableStateFlow<String?>(null)
+    private val savingExam = MutableStateFlow(false)
     private val templateRows = MutableStateFlow<List<ExamTemplateRow>>(emptyList())
     private val semesterList = MutableStateFlow<List<Semester>>(emptyList())
 
@@ -278,16 +279,19 @@ class TeacherViewModel(
 
     /**
      * Salva a prova do editor: grava antes as imagens novas, depois cria (id nulo) ou atualiza a prova.
-     * Deu certo: avisa e chama [onSaved] com o id da prova. Falhou: avisa o motivo e não chama [onSaved]
+     * Deu certo: avisa e chama [onSaved] com o id da prova. Falhou: avisa o motivo, chama [onFailed] e não chama [onSaved]
      * (as imagens novas gravadas nessa tentativa são apagadas).
      */
-    fun saveExamTemplate(state: ExamEditorState, onSaved: (templateId: String) -> Unit) {
+    fun saveExamTemplate(state: ExamEditorState, onFailed: () -> Unit = {}, onSaved: (templateId: String) -> Unit) {
         val store = templates
         val imageStore = images
         if (store == null || imageStore == null) {
             showNotice("Provas cadastradas indisponíveis.")
+            onFailed()
             return
         }
+        // Clique duplo: enquanto uma gravação roda, as outras são ignoradas.
+        if (!savingExam.compareAndSet(false, true)) return
         scope.launch {
             val result = withContext(ioDispatcher) {
                 val written = mutableListOf<String>()
@@ -305,12 +309,16 @@ class TeacherViewModel(
                 }.onFailure { written.forEach(imageStore::remove) }
             }
             reloadExamTemplates()
+            savingExam.value = false
             result.fold(
                 onSuccess = { id ->
                     showNotice("Prova \"${state.title.trim()}\" salva.")
                     onSaved(id)
                 },
-                onFailure = { showNotice("Não foi possível salvar a prova: ${it.message}") },
+                onFailure = {
+                    showNotice("Não foi possível salvar a prova: ${it.message}")
+                    onFailed()
+                },
             )
         }
     }

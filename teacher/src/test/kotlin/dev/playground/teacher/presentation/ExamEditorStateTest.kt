@@ -62,6 +62,31 @@ class ExamEditorStateTest {
     }
 
     @Test
+    fun imagemGrandeMostraOTamanhoRealDoArquivo() {
+        val base = ExamEditorState.empty()
+        val key = base.questions[0].key
+        val s = base.attachImage(key, "enorme.png", ByteArray(512_001), fileSize = 17L * 1024 * 1024)
+        assertTrue(s.questions[0].imageError!!.contains("17408 KB"))
+        assertNull(s.questions[0].image)
+    }
+
+    @Test
+    fun removerImagemLimpaImagemEErro() {
+        val base = ExamEditorState.empty()
+        val key = base.questions[0].key
+        val comErro = base.attachImage(key, "a.png", png()).attachImage(key, "grande.png", ByteArray(600_000))
+        assertNotNull(comErro.questions[0].imageError)
+        val s = comErro.removeImage(key)
+        assertNull(s.questions[0].image)
+        assertNull(s.questions[0].imageError)
+        val sumida = ExamEditorState.from(
+            ExamTemplate("t", "P", listOf(ExamQuestion.Essay("x", "img"), ExamQuestion.Practical("y")), null),
+        ) { null }
+        assertNotNull(sumida.questions[0].imageError)
+        assertNull(sumida.removeImage(sumida.questions[0].key).questions[0].imageError)
+    }
+
+    @Test
     fun sizeTextDaImagemArredondaParaCima() {
         val base = ExamEditorState.empty()
         val img = base.attachImage(base.questions[0].key, "a.png", png()).questions[0].image!!

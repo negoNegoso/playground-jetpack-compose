@@ -128,6 +128,14 @@ class QuestionEditorCardTest {
     }
 
     @Test
+    fun `erro de imagem sem imagem oferece escolher e remover`() = runComposeUiTest {
+        card(360.dp, state(error = "A imagem desta questão não foi encontrada. Escolha de novo."))
+        onNodeWithText("Escolher imagem…").assertIsDisplayed()
+        onNodeWithText("Remover").performClick()
+        assertEquals(listOf("removeImage"), events)
+    }
+
+    @Test
     fun `com imagem troca e remove`() = runComposeUiTest {
         card(1280.dp, state(image = bitmap))
         onNodeWithText("foto.png · 12 KB").assertIsDisplayed()

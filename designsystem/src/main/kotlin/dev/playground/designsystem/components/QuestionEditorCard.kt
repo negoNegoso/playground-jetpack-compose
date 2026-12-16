@@ -204,7 +204,13 @@ private fun ImageAttachmentField(state: QuestionEditorUiState, actions: Question
                 ReplaceRemoveButtons(actions.onPickImage, actions.onRemoveImage)
             }
         } else {
-            AttachRow("Escolher imagem…", "PNG ou JPEG, até 500 KB", actions.onPickImage)
+            AttachRow(
+                "Escolher imagem…",
+                "PNG ou JPEG, até 500 KB",
+                actions.onPickImage,
+                // Imagem recusada ou sumida: dá para deixar a questão sem imagem.
+                onRemove = actions.onRemoveImage.takeIf { state.imageError != null },
+            )
         }
         state.imageError?.let {
             Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
@@ -235,13 +241,16 @@ private fun ProjectAttachmentField(summary: String?, actions: QuestionEditorActi
 }
 
 @Composable
-private fun AttachRow(label: String, hint: String, onClick: () -> Unit) {
+private fun AttachRow(label: String, hint: String, onClick: () -> Unit, onRemove: (() -> Unit)? = null) {
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(AcademicTheme.spacing.stackSm),
         verticalArrangement = Arrangement.spacedBy(AcademicTheme.spacing.stackXs),
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         SecondaryButton(onClick = onClick, size = ButtonSize.Small) { Text(label, style = MaterialTheme.typography.labelLarge) }
+        if (onRemove != null) {
+            SecondaryButton(onClick = onRemove, size = ButtonSize.Small) { Text("Remover", style = MaterialTheme.typography.labelLarge) }
+        }
         Text(hint, style = MaterialTheme.typography.bodySmall, color = AcademicTheme.colors.textMuted)
     }
 }

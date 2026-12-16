@@ -31,8 +31,8 @@ interface TeacherActions {
     /** Estado do editor para a prova cadastrada [id]; nulo abre uma prova nova. */
     fun onOpenExamEditor(id: String?): ExamEditorState
 
-    /** Salva a prova do editor; [onSaved] recebe o id quando der certo (aí o editor fecha). */
-    fun onSaveExamTemplate(state: ExamEditorState, onSaved: (templateId: String) -> Unit)
+    /** Salva a prova do editor; [onSaved] recebe o id quando der certo (aí o editor fecha); [onFailed] roda se não salvou. */
+    fun onSaveExamTemplate(state: ExamEditorState, onFailed: () -> Unit, onSaved: (templateId: String) -> Unit)
     fun onSaveSemester(id: String?, name: String)
     fun onSetExamFilter(examId: String?)
     fun onChangeSemester(studentId: String, semesterId: String?)

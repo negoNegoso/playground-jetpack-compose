@@ -100,8 +100,8 @@ fun main() = application {
                 override fun onSetExamFilter(examId: String?) = viewModel.setExamFilter(examId)
                 override fun onChangeSemester(studentId: String, semesterId: String?) = viewModel.changeSemester(studentId, semesterId)
                 override fun onRemoveSemester(id: String) = viewModel.removeSemester(id)
-                override fun onSaveExamTemplate(state: ExamEditorState, onSaved: (templateId: String) -> Unit) =
-                    viewModel.saveExamTemplate(state, onSaved)
+                override fun onSaveExamTemplate(state: ExamEditorState, onFailed: () -> Unit, onSaved: (templateId: String) -> Unit) =
+                    viewModel.saveExamTemplate(state, onFailed, onSaved)
                 override fun onOpenStudent(studentId: String) = viewModel.openStudent(studentId)
                 override fun onCloseStudent() = viewModel.closeStudent()
             }

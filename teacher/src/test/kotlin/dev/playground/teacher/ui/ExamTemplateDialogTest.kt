@@ -61,10 +61,11 @@ class ExamTemplateDialogTest {
         initial: ExamEditorState = ExamEditorState.empty(),
         onSave: (ExamEditorState) -> Unit = {},
         onCancel: () -> Unit = {},
+        saving: Boolean = false,
     ) {
         setContent {
             AcademicTheme {
-                Box(Modifier.size(width.dp, 800.dp)) { ExamTemplateEditor(initial, picker, onSave, onCancel) }
+                Box(Modifier.size(width.dp, 800.dp)) { ExamTemplateEditor(initial, picker, onSave, onCancel, saving = saving) }
             }
         }
     }
@@ -167,5 +168,71 @@ class ExamTemplateDialogTest {
         onNodeWithText("Cancelar").performClick()
         assertTrue(cancelled)
         assertNull(saved)
+    }
+
+    @Test
+    fun salvandoDesligaOBotaoEIgnoraCliques() = runComposeUiTest {
+        val picker = FakePicker()
+        var saves = 0
+        editor(1280, picker, onSave = { saves++ }, saving = true)
+        fillValidExam(picker)
+        onNodeWithText("Salvar prova").assertIsNotEnabled().performClick()
+        assertEquals(0, saves)
+    }
+
+    @Test
+    fun imagemSumidaPermiteRemoverEFicarSemImagem() = runComposeUiTest {
+        val sumida = ExamEditorState.empty().let { s ->
+            s.edit(s.questions[0].key) { it.copy(imageError = ExamEditorState.MISSING_IMAGE) }
+        }
+        editor(1280, initial = sumida)
+        onNodeWithText(ExamEditorState.MISSING_IMAGE, substring = true).performScrollTo().assertIsDisplayed()
+        onNodeWithText("Remover").performScrollTo().performClick()
+        onAllNodesWithText(ExamEditorState.MISSING_IMAGE, substring = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun erroDeProjetoEPorQuestaoELimpoAoEscolherOutroOuRemover() = runComposeUiTest {
+        val picker = FakePicker(project = dir.resolve("nao-existe"))
+        editor(1280, picker)
+        onAllNodesWithText("Escolher pasta do projeto…")[1].performScrollTo().performClick()
+        onNodeWithText("Questão 2: Não foi possível ler o projeto", substring = true).assertExists()
+        // Escolher com sucesso na mesma questão limpa o erro.
+        picker.project = projectFolder()
+        onAllNodesWithText("Escolher pasta do projeto…")[1].performScrollTo().performClick()
+        onAllNodesWithText("Não foi possível ler o projeto", substring = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun erroDeProjetoSomeAoRemoverAQuestao() = runComposeUiTest {
+        val picker = FakePicker(project = dir.resolve("nao-existe"))
+        editor(1280, picker)
+        onAllNodesWithText("Escolher pasta do projeto…")[0].performScrollTo().performClick()
+        onNodeWithText("Questão 1: Não foi possível ler o projeto", substring = true).assertExists()
+        onAllNodesWithText("Excluir")[0].performScrollTo().performClick()
+        onAllNodesWithText("Não foi possível ler o projeto", substring = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun erroDeProjetoDeUmaQuestaoNaoApareceNaOutra() = runComposeUiTest {
+        val picker = FakePicker(project = dir.resolve("nao-existe"))
+        editor(1280, picker)
+        onAllNodesWithText("Escolher pasta do projeto…")[0].performScrollTo().performClick()
+        picker.project = projectFolder()
+        onAllNodesWithText("Escolher pasta do projeto…")[0].performScrollTo().performClick()
+        onAllNodesWithText("Não foi possível ler o projeto", substring = true).assertCountEquals(0)
+        picker.project = dir.resolve("nao-existe")
+        onNodeWithText("Escolher pasta do projeto…").performScrollTo().performClick()
+        onAllNodesWithText("Não foi possível ler o projeto", substring = true).assertCountEquals(1)
+        onNodeWithText("Questão 2: Não foi possível ler o projeto", substring = true).assertExists()
+    }
+
+    @Test
+    fun imagemEnormeMostraOTamanhoRealDoArquivo() = runComposeUiTest {
+        val big = dir.resolve("enorme.png")
+        java.io.RandomAccessFile(big.toFile(), "rw").use { it.setLength(17L * 1024 * 1024) }
+        editor(1280, FakePicker(image = big))
+        onAllNodesWithText("Escolher imagem…")[0].performScrollTo().performClick()
+        onNodeWithText("A imagem tem 17408 KB", substring = true).performScrollTo().assertIsDisplayed()
     }
 }
