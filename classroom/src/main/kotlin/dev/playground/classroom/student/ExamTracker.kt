@@ -4,6 +4,7 @@ import dev.playground.classroom.protocol.Assignment
 import dev.playground.classroom.protocol.AssignmentRules
 import dev.playground.classroom.protocol.ExamClock
 import dev.playground.classroom.protocol.ExamInfo
+import dev.playground.classroom.protocol.ExamQuestionInfo
 import dev.playground.classroom.protocol.TeacherMessage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -14,6 +15,10 @@ import kotlinx.coroutines.flow.update
 data class ExamView(
     val examId: String,
     val title: String,
+    /**
+     * Questões achatadas em arquivos: `questao-N.md` com o enunciado e `questao-N/<arquivo>` para o projeto
+     * da questão N (começa em 1). Provisório até a Task 8, que leva as questões para a tela de prova.
+     */
     val files: Map<String, String>,
     val endsAtMillis: Long?,
     val serverNowMillis: Long,
@@ -40,7 +45,7 @@ class ExamTracker(private val clock: () -> Long) {
             examId = info.id,
             title = info.title,
             // O professor é de confiança, mas o nome dos arquivos ainda passa pelas regras de segurança.
-            files = AssignmentRules.sanitize(Assignment(info.title, info.files)).files,
+            files = AssignmentRules.sanitize(Assignment(info.title, flattened(info.questions))).files,
             endsAtMillis = info.endsAtMillis,
             serverNowMillis = info.serverNowMillis,
             startedAtMillis = info.serverNowMillis,
@@ -76,6 +81,15 @@ class ExamTracker(private val clock: () -> Long) {
 
     /** A entrega do fim deve ir marcada como atrasada por rede: o aluno ficou sem conexão durante a prova. */
     fun lateForEnd(): Boolean = _view.value?.disconnected == true
+
+    /** Questões como arquivos (ver [ExamView.files]). Provisório até a Task 8. */
+    private fun flattened(questions: List<ExamQuestionInfo>): Map<String, String> = buildMap {
+        questions.forEachIndexed { index, question ->
+            val n = index + 1
+            put("questao-$n.md", question.statement)
+            question.project.forEach { (path, content) -> put("questao-$n/$path", content) }
+        }
+    }
 
     private fun update(examId: String, change: (ExamView) -> ExamView) {
         _view.update { v -> if (v != null && v.examId == examId) change(v) else v }

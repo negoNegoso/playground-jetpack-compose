@@ -28,19 +28,6 @@ data class ExamTemplate(
 ) {
     /** Verdadeiro quando as questões cumprem as regras de composição e tamanho. */
     val isComplete: Boolean get() = ExamQuestionRules.problems(questions).isEmpty()
-
-    /**
-     * Arquivos da prova no formato antigo (um enunciado e uma pasta de projeto por questão), provisório até o
-     * protocolo v6 levar as questões: `questao-N.md` com o enunciado e `questao-N/<arquivo>` para cada
-     * arquivo do projeto da questão N (a contagem começa em 1).
-     */
-    fun flattenedFiles(): Map<String, String> = buildMap {
-        questions.forEachIndexed { index, question ->
-            val n = index + 1
-            put("questao-$n.md", question.statement)
-            question.project.forEach { (path, content) -> put("questao-$n/$path", content) }
-        }
-    }
 }
 
 /**

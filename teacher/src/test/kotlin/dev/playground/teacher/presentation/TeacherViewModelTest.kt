@@ -321,6 +321,42 @@ class TeacherViewModelTest {
     }
 
     @Test
+    fun `aplicar prova manda as questoes e uma copia das imagens`() {
+        val vm = viewModel()
+        val bytes = png()
+        val imageId = imageStore.put(bytes).getOrThrow()
+        val questions = listOf(
+            ExamQuestion.Essay("Explique.", imageId = imageId),
+            ExamQuestion.Practical("Programe.", project = mapOf("Main.kt" to "fun main() {}")),
+        )
+        val template = templateStore.add("P1", questions, 60).getOrThrow()
+
+        vm.applyExamTemplate(template.id)
+        vm.noticeIs("Prova \"P1\" começou.")
+        val run = server.exam.runs.value.single()
+        assertEquals(questions, run.questions)
+        assertEquals(bytes.toList(), run.images.getValue(imageId).toList())
+    }
+
+    @Test
+    fun `imagem que nao abre vai sem ela e o professor e avisado`() {
+        val vm = viewModel()
+        val imageId = imageStore.put(png()).getOrThrow()
+        val questions = listOf(
+            ExamQuestion.Essay("Explique."),
+            ExamQuestion.Practical("Programe.", imageId = imageId, project = mapOf("Main.kt" to "fun main() {}")),
+        )
+        val template = templateStore.add("P1", questions, 60).getOrThrow()
+        Files.delete(dir.resolve("imagens-das-provas").resolve(imageId))
+
+        vm.applyExamTemplate(template.id)
+        vm.noticeIs("Prova \"P1\" começou. A imagem da questão 2 não abriu e foi enviada sem ela.")
+        val run = server.exam.runs.value.single()
+        assertNull(run.questions[1].imageId)
+        assertTrue(run.images.isEmpty())
+    }
+
+    @Test
     fun `aplicar prova inexistente avisa`() {
         val vm = viewModel()
         vm.applyExamTemplate("nao-existe")
@@ -335,6 +371,11 @@ class TeacherViewModelTest {
         vm.noticeIs("Prova \"${folder.fileName}\" começou.")
         eventually("faixa da prova") { vm.exams.value.size == 1 }
         val examId = server.exam.runs.value.single().id
+        // A pasta vira uma questão prática só, com os arquivos como projeto.
+        assertEquals(
+            listOf(ExamQuestion.Practical("Veja os arquivos do projeto.", project = mapOf("Main.kt" to "fun main() {}"))),
+            server.exam.runs.value.single().questions,
+        )
 
         vm.extendExam(examId, 10)
         vm.noticeIs("Prova prorrogada em 10 minutos.")

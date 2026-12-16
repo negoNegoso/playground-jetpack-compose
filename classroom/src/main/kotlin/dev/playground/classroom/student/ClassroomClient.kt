@@ -301,6 +301,8 @@ class ClassroomClient(
                     is TeacherMessage.SettingsChanged -> _state.value =
                         (_state.value as? ConnectionState.Connected)?.copy(settings = message.settings) ?: _state.value
                     is TeacherMessage.ExamStarted -> tracker.started(message.exam)
+                    // Provisório até a Task 8: a tela de prova ainda não mostra as imagens.
+                    is TeacherMessage.ExamImage -> Unit
                     is TeacherMessage.ExamExtended -> tracker.extended(message.examId, message.endsAtMillis, message.serverNowMillis)
                     is TeacherMessage.ExamEnded -> endExam(channel, message)
                     is TeacherMessage.ExamReceipt -> {

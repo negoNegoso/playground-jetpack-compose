@@ -4,7 +4,11 @@ import dev.playground.classroom.discovery.DiscoveryResponder
 import dev.playground.classroom.protocol.Assignment
 import dev.playground.classroom.protocol.ClassroomProtocol
 import dev.playground.classroom.protocol.ClassroomSettings
+import dev.playground.classroom.protocol.ExamImageRules
 import dev.playground.classroom.protocol.ExamInfo
+import dev.playground.classroom.protocol.ExamQuestion
+import dev.playground.classroom.protocol.ExamQuestionInfo
+import dev.playground.classroom.protocol.ImageRef
 import dev.playground.classroom.protocol.LiveCodeRules
 import dev.playground.classroom.protocol.SemesterOption
 import dev.playground.classroom.protocol.StudentMessage
@@ -24,6 +28,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.net.ServerSocket
 import java.net.Socket
+import java.util.Base64
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 
@@ -129,7 +134,7 @@ class ClassroomServer(
         // Já em prova (regra 4a): continua nela e não recebe a prova de novo.
         if (exam.assignedRun(studentId)?.ended == false) return
         exam.claim(studentId, semesterId)?.let { run ->
-            session?.enqueue(encode(TeacherMessage.ExamStarted(examInfo(run))))
+            session?.let { current -> examLines(run).forEach(current::enqueue) }
         }
     }
 
@@ -142,11 +147,19 @@ class ClassroomServer(
     }
 
     /**
-     * Começa uma prova para o [target] (etapa 4b). Vários podem rodar ao mesmo tempo.
-     * Os alunos que conectarem depois entram na prova do seu alvo, se ela ainda estiver rodando.
+     * Começa uma prova para o [target] (etapa 4b) com [questions] e os bytes das [images] (id para bytes,
+     * copiados agora). Vários podem rodar ao mesmo tempo. Os alunos que conectarem depois entram na prova
+     * do seu alvo, se ela ainda estiver rodando. Cada aluno recebe [TeacherMessage.ExamStarted] e, logo
+     * depois, um [TeacherMessage.ExamImage] por imagem.
      */
-    fun startExam(title: String, files: Map<String, String>, durationMinutes: Int?, target: ExamTarget = ExamTarget.AllFree): Boolean {
-        if (!exam.start(title, files, durationMinutes, target)) return false
+    fun startExam(
+        title: String,
+        questions: List<ExamQuestion>,
+        images: Map<String, ByteArray>,
+        durationMinutes: Int?,
+        target: ExamTarget = ExamTarget.AllFree,
+    ): Boolean {
+        if (!exam.start(title, questions, images, durationMinutes, target)) return false
         val run = exam.runs.value.last()
         offerExam(run)
         watchExams()
@@ -155,10 +168,11 @@ class ClassroomServer(
 
     /** Manda a prova para os conectados que o alvo alcança e ainda não estão em outra prova. */
     private fun offerExam(run: ExamRun) {
+        val lines by lazy { examLines(run) } // codifica as imagens uma vez para a turma toda
         sessions.values.forEach { session ->
             val semester = registry.students.value.firstOrNull { it.id == session.studentId }?.semesterId
             if (exam.claim(session.studentId, semester)?.id == run.id) {
-                session.enqueue(encode(TeacherMessage.ExamStarted(examInfo(run))))
+                lines.forEach(session::enqueue)
             }
         }
     }
@@ -213,13 +227,25 @@ class ClassroomServer(
         }
     }
 
-    private fun examInfo(run: ExamRun) = ExamInfo(
-        id = run.id,
-        title = run.title,
-        files = run.files,
-        endsAtMillis = run.endsAtMillis,
-        serverNowMillis = System.currentTimeMillis(),
-    )
+    /** A prova como sai para o aluno: o [TeacherMessage.ExamStarted] e, em seguida, um [TeacherMessage.ExamImage] por imagem. */
+    private fun examLines(run: ExamRun): List<String> {
+        val info = ExamInfo(
+            id = run.id,
+            title = run.title,
+            questions = run.questions.map { question ->
+                val image = question.imageId?.let { id ->
+                    run.images[id]?.let { bytes -> ImageRef(id, bytes.size, ExamImageRules.sha256(bytes)) }
+                }
+                ExamQuestionInfo.from(question, image)
+            },
+            endsAtMillis = run.endsAtMillis,
+            serverNowMillis = System.currentTimeMillis(),
+        )
+        val images = run.images.map { (id, bytes) ->
+            encode(TeacherMessage.ExamImage(run.id, id, Base64.getEncoder().encodeToString(bytes)))
+        }
+        return listOf(encode(TeacherMessage.ExamStarted(info))) + images
+    }
 
     /**
      * Grava a entrega e responde. O comprovante só sai depois de gravado: se a gravação falhar,
@@ -308,7 +334,7 @@ class ClassroomServer(
             semesterOptions.value.takeIf { it.isNotEmpty() }?.let { current.enqueue(encode(TeacherMessage.SemestersAvailable(it))) }
             // Prova rodando quando o aluno conectou: ele entra com o tempo que falta.
             (exam.claim(studentId, hello.semesterId) ?: exam.assignedRun(studentId))?.let { run ->
-                if (!run.ended) current.enqueue(encode(TeacherMessage.ExamStarted(examInfo(run))))
+                if (!run.ended) examLines(run).forEach(current::enqueue)
                 // Prova já encerrada: quem caiu no meio manda a cópia da pasta, marcada como atrasada.
                 else current.enqueue(encode(TeacherMessage.ExamEnded(run.id, System.currentTimeMillis())))
             }

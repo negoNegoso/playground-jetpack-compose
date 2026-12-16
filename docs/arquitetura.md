@@ -117,6 +117,8 @@ sequenceDiagram
   caracteres por linha.
 - `ClassroomProtocol.VERSION` sobe a cada mudança incompatível; o professor
   recusa versões antigas e oferece a atualização pela porta HTTP 47812.
+  Versão atual: 6 (a prova leva as questões em `ExamStarted`, e cada imagem
+  de enunciado vai logo depois, numa mensagem `ExamImage` própria).
 - Só o professor recebe conexões, então os alunos não precisam liberar
   firewall.
 - **Falha nunca trava o aluno:** qualquer erro de rede ou configuração é

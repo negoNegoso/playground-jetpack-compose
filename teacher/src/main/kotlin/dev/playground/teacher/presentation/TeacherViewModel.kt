@@ -1,6 +1,9 @@
 package dev.playground.teacher.presentation
 
 import dev.playground.classroom.protocol.ClassroomSettings
+import dev.playground.classroom.protocol.ExamImageRules
+import dev.playground.classroom.protocol.ExamQuestion
+import dev.playground.classroom.protocol.ImageCheck
 import dev.playground.classroom.teacher.ClassroomServer
 import dev.playground.classroom.teacher.ExamImageStore
 import dev.playground.classroom.teacher.ExamRun
@@ -243,8 +246,9 @@ class TeacherViewModel(
     }
 
     /**
-     * Aplica uma prova cadastrada: inicia uma prova nova com o enunciado e o horário dela (regra P2),
-     * para [target] (regra 3). Várias podem rodar ao mesmo tempo, cada uma para um grupo.
+     * Aplica uma prova cadastrada: inicia uma prova nova com as questões, as imagens e o horário dela (regra P2),
+     * para [target] (regra 3). Várias podem rodar ao mesmo tempo, cada uma para um grupo. As imagens são lidas
+     * do disco agora; a que não abre não impede a prova: a questão vai sem ela e o professor é avisado.
      */
     fun applyExamTemplate(id: String, target: ExamTarget = ExamTarget.AllFree) {
         scope.launch {
@@ -257,16 +261,28 @@ class TeacherViewModel(
                 showNotice("A prova \"${template.title}\" está incompleta. Edite antes de aplicar.")
                 return@launch
             }
-            val started = server.startExam(template.title, template.flattenedFiles(), template.durationMinutes, target)
+            val loaded = withContext(ioDispatcher) {
+                template.questions.mapNotNull { it.imageId }.distinct()
+                    .mapNotNull { imageId -> readImage(imageId)?.let { imageId to it } }
+                    .toMap()
+            }
+            val missing = template.questions.withIndex()
+                .filter { (_, question) -> question.imageId != null && question.imageId !in loaded }
+                .map { "A imagem da questão ${it.index + 1} não abriu e foi enviada sem ela." }
+            val started = server.startExam(template.title, template.questions, loaded, template.durationMinutes, target)
             showNotice(
                 when {
-                    started -> "Prova \"${template.title}\" começou."
+                    started -> (listOf("Prova \"${template.title}\" começou.") + missing).joinToString(" ")
                     target is ExamTarget.Computers -> "Os computadores escolhidos já estão em outra prova."
                     else -> "Não foi possível começar a prova agora."
                 },
             )
         }
     }
+
+    /** Bytes da imagem que ainda cumprem as regras; nulo se não abriu. */
+    private fun readImage(imageId: String): ByteArray? =
+        images?.read(imageId)?.takeIf { ExamImageRules.check(it) is ImageCheck.Ok }
 
     /**
      * Estado do editor para a prova cadastrada [id], com as imagens lidas do disco; [id] nulo ou de prova
@@ -340,12 +356,16 @@ class TeacherViewModel(
         }
     }
 
-    /** Inicia a prova com a pasta [path] como enunciado. [durationMinutes] nulo: sem horário. */
+    /**
+     * Inicia a prova rápida com a pasta [path]: vira uma questão prática só, com os arquivos da pasta como projeto
+     * (a regra de composição só vale no cadastro). [durationMinutes] nulo: sem horário.
+     */
     fun startExam(path: Path, durationMinutes: Int?) {
         scope.launch {
             val result = runCatching {
                 val assignment = withContext(ioDispatcher) { AssignmentLoader.load(path) }
-                if (server.startExam(assignment.title, assignment.files, durationMinutes)) {
+                val question = ExamQuestion.Practical(FOLDER_EXAM_STATEMENT, project = assignment.files)
+                if (server.startExam(assignment.title, listOf(question), emptyMap(), durationMinutes)) {
                     "Prova \"${assignment.title}\" começou."
                 } else {
                     "Já há uma prova em andamento. Encerre a atual antes de começar outra."
@@ -422,5 +442,8 @@ class TeacherViewModel(
 
     private companion object {
         const val NOTICE_MILLIS = 6_000L
+
+        /** Enunciado da questão prática única da prova rápida por pasta. */
+        const val FOLDER_EXAM_STATEMENT = "Veja os arquivos do projeto."
     }
 }

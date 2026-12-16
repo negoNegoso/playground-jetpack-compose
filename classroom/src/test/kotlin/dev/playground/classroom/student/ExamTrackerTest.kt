@@ -1,6 +1,7 @@
 package dev.playground.classroom.student
 
 import dev.playground.classroom.protocol.ExamInfo
+import dev.playground.classroom.protocol.ExamQuestionInfo
 import dev.playground.classroom.protocol.TeacherMessage
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -11,7 +12,13 @@ import kotlin.test.assertTrue
 class ExamTrackerTest {
     private var local = 50_000_000L
     private val tracker = ExamTracker { local }
-    private val info = ExamInfo("p1", "Prova 1", mapOf("Main.kt" to "x"), endsAtMillis = 900_000L, serverNowMillis = 100_000L)
+    private val info = ExamInfo(
+        id = "p1",
+        title = "Prova 1",
+        questions = listOf(ExamQuestionInfo("practical", "Programe.", mapOf("Main.kt" to "x"), image = null)),
+        endsAtMillis = 900_000L,
+        serverNowMillis = 100_000L,
+    )
 
     @Test
     fun tempQueFaltaSegueOProfessorMesmoComRelogioLocalDiferente() {
@@ -81,5 +88,18 @@ class ExamTrackerTest {
         tracker.receipt(TeacherMessage.ExamReceipt("p1", 1L, 1, "ABC234", 0, false))
         tracker.started(info) // professor manda a prova de novo ao reconectar
         assertEquals("ABC234", tracker.view.value!!.receipt!!.code)
+    }
+
+    @Test
+    fun questoesViramArquivosAchatadosProvisorios() {
+        val questions = listOf(
+            ExamQuestionInfo("essay", "Explique.", emptyMap(), image = null),
+            ExamQuestionInfo("practical", "Programe.", mapOf("Main.kt" to "x", "../fora.kt" to "y"), image = null),
+        )
+        tracker.started(info.copy(questions = questions))
+        assertEquals(
+            mapOf("questao-1.md" to "Explique.", "questao-2.md" to "Programe.", "questao-2/Main.kt" to "x"),
+            tracker.view.value!!.files,
+        )
     }
 }

@@ -10,17 +10,48 @@ class ExamMessagesTest {
     private val json = ClassroomProtocol.json
 
     @Test
-    fun protocoloSobeParaCinco() {
-        assertEquals(5, ClassroomProtocol.VERSION)
+    fun protocoloSobeParaSeis() {
+        assertEquals(6, ClassroomProtocol.VERSION)
     }
 
     @Test
-    fun examStartedFazIdaEVolta() {
-        val msg = TeacherMessage.ExamStarted(
-            ExamInfo("p1", "Prova 1", mapOf("Main.kt" to "fun main() {}"), endsAtMillis = 900_000L, serverNowMillis = 1_000L),
+    fun examStartedLevaAsQuestoesEFazIdaEVolta() {
+        val questions = listOf(
+            ExamQuestionInfo("essay", "Explique.", emptyMap(), ImageRef("a.png", bytes = 120, sha256 = "ab12")),
+            ExamQuestionInfo("practical", "Programe.", mapOf("Main.kt" to "fun main() {}"), image = null),
         )
-        val back = json.decodeFromString(TeacherMessage.serializer(), json.encodeToString(TeacherMessage.serializer(), msg))
-        assertEquals(msg, back)
+        val msg = TeacherMessage.ExamStarted(ExamInfo("p1", "Prova 1", questions, endsAtMillis = 900_000L, serverNowMillis = 1_000L))
+        val line = json.encodeToString(TeacherMessage.serializer(), msg)
+        assertTrue("\"questions\"" in line && "\"files\"" !in line, line)
+        assertEquals(msg, json.decodeFromString(TeacherMessage.serializer(), line))
+    }
+
+    @Test
+    fun examImageTemTipoProprioEFazIdaEVolta() {
+        val msg = TeacherMessage.ExamImage("p1", "a.png", base64 = "iVBORw0KGgo=")
+        val line = json.encodeToString(TeacherMessage.serializer(), msg)
+        assertTrue("\"type\":\"exam-image\"" in line, line)
+        assertEquals(msg, json.decodeFromString(TeacherMessage.serializer(), line))
+    }
+
+    @Test
+    fun infoDaQuestaoDizOTipoELimpaOProjeto() {
+        val essay = ExamQuestionInfo.from(ExamQuestion.Essay("Explique."), image = null)
+        val practical = ExamQuestionInfo.from(
+            ExamQuestion.Practical("Programe.", project = mapOf("Main.kt" to "x", "../fora.kt" to "y")),
+            image = ImageRef("b.png", 3, "ff"),
+        )
+        assertEquals("essay", essay.kind)
+        assertEquals("practical", practical.kind)
+        assertEquals(mapOf("Main.kt" to "x"), practical.project)
+        assertEquals("b.png", practical.image?.id)
+    }
+
+    @Test
+    fun imagemDoMaiorTamanhoCabeNaLinha() {
+        val base64 = java.util.Base64.getEncoder().encodeToString(ByteArray(ExamImageRules.MAX_BYTES))
+        val line = json.encodeToString(TeacherMessage.serializer(), TeacherMessage.ExamImage("p1", "a.png", base64))
+        assertTrue(line.length < ClassroomProtocol.MAX_MESSAGE_CHARS, "linha com ${line.length} caracteres")
     }
 
     @Test

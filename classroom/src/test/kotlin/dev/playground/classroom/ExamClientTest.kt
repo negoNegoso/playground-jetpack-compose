@@ -1,6 +1,7 @@
 package dev.playground.classroom
 
 import dev.playground.classroom.discovery.TeacherEndpoint
+import dev.playground.classroom.protocol.ExamQuestion
 import dev.playground.classroom.protocol.MachineInfo
 import dev.playground.classroom.student.ClassroomClient
 import dev.playground.classroom.student.ConnectionState
@@ -24,6 +25,8 @@ import kotlin.test.assertTrue
 class ExamClientTest {
     private val parent = CoroutineScope(SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, _ -> })
 
+    private fun pratica(files: Map<String, String>) = listOf(ExamQuestion.Practical("Veja os arquivos do projeto.", project = files))
+
     @Test
     fun entregaSaiSozinhaQuandoAProvaTermina() = runBlocking {
         val dir = Files.createTempDirectory("entregas-cliente")
@@ -45,7 +48,7 @@ class ExamClientTest {
         )
         client.start()
         withTimeout(10_000) { while (client.state.value !is ConnectionState.Connected) delay(20) }
-        assertTrue(server.startExam("Prova 1", mapOf("Main.kt" to "fun main() {}"), durationMinutes = null))
+        assertTrue(server.startExam("Prova 1", pratica(mapOf("Main.kt" to "fun main() {}")), emptyMap(), durationMinutes = null))
         withTimeout(10_000) { while (client.exam.value == null) delay(20) }
         assertTrue(server.endExam()) // prova sem horário: só termina quando o professor encerra
         withTimeout(10_000) { while (client.exam.value?.receipt == null) delay(20) }

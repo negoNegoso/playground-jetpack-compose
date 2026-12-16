@@ -8,7 +8,8 @@ import java.util.UUID
 
 /**
  * Imagens dos enunciados das provas cadastradas, uma por arquivo em [dir]. O id de cada imagem é
- * `UUID.extensão` e é o nome do arquivo; ids com barra, `..` ou vazios são tratados como inexistentes.
+ * `UUID.extensão` e é o nome do arquivo; id fora do formato (só letras, números e hífen, terminando em
+ * `.png` ou `.jpg`) é tratado como inexistente.
  */
 class ExamImageStore(private val dir: Path) {
     /**
@@ -27,7 +28,7 @@ class ExamImageStore(private val dir: Path) {
         }
     }
 
-    /** Bytes da imagem [imageId], ou nulo se o id for inseguro, a imagem não existir ou não puder ser lida. */
+    /** Bytes da imagem [imageId], ou nulo se o id estiver fora do formato, a imagem não existir ou não puder ser lida. */
     fun read(imageId: String): ByteArray? {
         val path = pathOf(imageId) ?: return null
         return runCatching { Files.readAllBytes(path) }.getOrNull()
@@ -39,14 +40,20 @@ class ExamImageStore(private val dir: Path) {
         put(bytes).getOrThrow()
     }
 
-    /** Apaga a imagem [imageId]; id inseguro ou inexistente não faz nada. */
+    /** Apaga a imagem [imageId]; id fora do formato ou inexistente não faz nada. */
     fun remove(imageId: String) {
         val path = pathOf(imageId) ?: return
         runCatching { Files.deleteIfExists(path) }
     }
 
+    /** Caminho da imagem, ou nulo se o id estiver fora do formato. Nunca lança. */
     private fun pathOf(imageId: String): Path? {
-        val unsafe = imageId.isEmpty() || "/" in imageId || "\\" in imageId || ".." in imageId
-        return if (unsafe) null else dir.resolve(imageId)
+        if (!SAFE_ID.matches(imageId)) return null
+        return runCatching { dir.resolve(imageId) }.getOrNull()
+    }
+
+    private companion object {
+        /** Ids que podem virar nome de arquivo em qualquer sistema: sem barra, ponto extra, dois-pontos ou controle. */
+        val SAFE_ID = Regex("^[A-Za-z0-9-]+\\.(png|jpg)$")
     }
 }

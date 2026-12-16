@@ -171,10 +171,21 @@ sealed interface TeacherMessage {
     @SerialName("semesters-available")
     data class SemestersAvailable(val semesters: List<SemesterOption>) : TeacherMessage
 
-    /** Prova começou. O aluno recebe o enunciado e o tempo que falta (ou nenhum, se não tem horário). */
+    /**
+     * Prova começou. O aluno recebe as questões e o tempo que falta (ou nenhum, se não tem horário).
+     * Logo depois chega um [ExamImage] para cada imagem citada nas questões.
+     */
     @Serializable
     @SerialName("exam-started")
     data class ExamStarted(val exam: ExamInfo) : TeacherMessage
+
+    /**
+     * Uma imagem de enunciado da prova [examId], sempre depois do [ExamStarted] dela. [base64] são os bytes
+     * do arquivo (PNG ou JPEG); o aluno confere com o [ImageRef] da questão antes de mostrar.
+     */
+    @Serializable
+    @SerialName("exam-image")
+    data class ExamImage(val examId: String, val imageId: String, val base64: String) : TeacherMessage
 
     /** Prova prorrogada: o novo fim, no relógio do professor. */
     @Serializable
@@ -209,10 +220,49 @@ sealed interface TeacherMessage {
 data class ExamInfo(
     val id: String,
     val title: String,
-    val files: Map<String, String>,
+    /** Questões na ordem da prova. */
+    val questions: List<ExamQuestionInfo>,
     val endsAtMillis: Long?,
     val serverNowMillis: Long,
 )
+
+/**
+ * Imagem de um enunciado, como a questão a cita: os bytes chegam numa mensagem [TeacherMessage.ExamImage]
+ * própria. [bytes] é o tamanho e [sha256] o hash (hexadecimal minúsculo) para o aluno conferir o que chegou.
+ */
+@Serializable
+data class ImageRef(val id: String, val bytes: Int, val sha256: String)
+
+/**
+ * Uma questão da prova, como o aluno a recebe. [kind] é [ESSAY] ou [PRACTICAL]; [project] são os arquivos
+ * do projeto da questão (caminho para conteúdo, vazio se não tiver); [image] nulo: sem imagem.
+ */
+@Serializable
+data class ExamQuestionInfo(
+    val kind: String,
+    val statement: String,
+    val project: Map<String, String>,
+    val image: ImageRef?,
+) {
+    companion object {
+        /** [kind] da questão dissertativa. */
+        const val ESSAY = "essay"
+
+        /** [kind] da questão prática. */
+        const val PRACTICAL = "practical"
+
+        /** Monta a questão para a rede, com o projeto limpo por [AssignmentRules.sanitize]. */
+        fun from(question: ExamQuestion, image: ImageRef?): ExamQuestionInfo = ExamQuestionInfo(
+            kind = when (question) {
+                is ExamQuestion.Essay -> ESSAY
+                is ExamQuestion.Practical -> PRACTICAL
+            },
+            statement = question.statement,
+            project = AssignmentRules.sanitize(Assignment("", question.project)).files,
+            image = image,
+        )
+    }
+}
 
 /**
  * Enunciado enviado pelo professor. [files] usa caminhos relativos com "/"
