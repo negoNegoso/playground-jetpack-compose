@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.text.input.TextFieldValue
 import dev.playground.designsystem.components.EditorNavigation
+import dev.playground.designsystem.components.LibraryRowUiState
 import dev.playground.designsystem.components.TreeRow
 import dev.playground.engine.Diagnostic
 
@@ -22,7 +23,13 @@ data class PlaygroundUiState(
     val compilation: CompilationUiState = CompilationUiState(),
     /** Mensagem curta para o aluno (ex.: cola bloqueada, arquivo exportado). */
     val notice: String? = null,
+    /** Tela Bibliotecas aberta para o projeto ativo; null quando fechada. */
+    val libraries: LibrariesUiState? = null,
 )
+
+/** Tela Bibliotecas: catálogo embutido com o estado de cada biblioteca no projeto [project] (null = raiz). */
+@Immutable
+data class LibrariesUiState(val project: String?, val rows: List<LibraryRowUiState>)
 
 /** Resultado da última compilação: preview, problemas e tempo. */
 @Immutable

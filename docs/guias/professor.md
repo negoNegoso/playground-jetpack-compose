@@ -40,7 +40,9 @@ rede. Libere: só a máquina do professor recebe conexões (portas 47810 UDP,
 ## 4. Interagir com a turma
 
 - **Enviar enunciado…**: um arquivo `.kt` ou uma pasta, para a turma ou um
-  aluno. Vira pasta nova no playground, sem sobrescrever nada.
+  aluno. Vira pasta nova no playground, sem sobrescrever nada. Uma pasta com
+  `build.gradle.kts` na raiz chega com as bibliotecas já declaradas (ex.:
+  ícones do Material). Só valem bibliotecas do catálogo embutido.
 - **Aviso para a turma…**: mensagem em destaque nos playgrounds.
 - **Mão levantada**: o card fica amarelo, por ordem de chegada. *Atender*
   abaixa a mão nos dois lados.

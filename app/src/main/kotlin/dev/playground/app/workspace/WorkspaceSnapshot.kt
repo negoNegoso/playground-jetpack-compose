@@ -1,5 +1,7 @@
 package dev.playground.app.workspace
 
+import dev.playground.engine.dependencies.BuildScriptParser
+
 /** Fotografia imutável do workspace: conteúdo de cada arquivo e pastas existentes. */
 data class WorkspaceSnapshot(
     val files: Map<String, String> = emptyMap(),
@@ -23,4 +25,8 @@ data class WorkspaceSnapshot(
             .mapKeys { (key, _) -> if (project == null) key else key.removePrefix(project + WorkspacePaths.SEPARATOR) }
             .toSortedMap()
     }
+
+    /** O `build.gradle.kts` da raiz do projeto que contém [path] (subpastas não valem), ou null. */
+    fun buildScript(path: String): String? =
+        files[WorkspacePaths.join(WorkspacePaths.projectOf(path), BuildScriptParser.FILE_NAME)]
 }

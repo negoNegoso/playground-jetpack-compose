@@ -44,4 +44,5 @@ seguem o catálogo do canvas.
 | `FileTreePanel`, `FileTreeActions`, `TreeRow` | `FileTreePanel.kt`, `TreeRow.kt` | Árvore de arquivos e suas ações. |
 | `onEnter` | `KeyModifiers.kt` | Modificador: executa uma ação ao apertar Enter. |
 | `ExamBar`, `ExamBarUiState` | `ExamBar.kt`, `ExamBarUiState.kt` | Faixa de uma prova em andamento (tempo, entregas, +5 min, encerrar). Uma por prova. |
+| `LibraryRow`, `LibraryRowUiState`, `LibraryRowStatus` | `LibraryRow.kt` | Biblioteca do catálogo na tela Bibliotecas: nome, coordenada e descrição; à direita Incluída, Adicionada + Remover ou Adicionar. Abaixo de 480 dp o estado desce para baixo do texto. |
 | `ExamFilterRow` | `ExamFilterRow.kt` | Filtro da grade do professor por prova; quebra linha em janela estreita. |

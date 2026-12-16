@@ -11,10 +11,13 @@ import dev.playground.app.presentation.PreviewState
 import dev.playground.app.workspace.InMemoryWorkspaceRepository
 import dev.playground.app.workspace.WorkspaceSnapshot
 import dev.playground.app.workspace.WorkspaceStore
+import dev.playground.designsystem.components.LibraryRowStatus
 import dev.playground.engine.CompilationResult
 import dev.playground.engine.Diagnostic
 import dev.playground.engine.Severity
 import dev.playground.engine.SourceCompiler
+import dev.playground.engine.dependencies.Library
+import dev.playground.engine.dependencies.LibraryCatalog
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -38,7 +41,10 @@ class PlaygroundViewModelTest {
     private val compiled = mutableListOf<Set<String>>()
     private var nextResult: CompilationResult = CompilationResult.Success(Path.of("."), emptyList(), 10)
 
-    private val compiler = SourceCompiler { sources ->
+    private val libraries = mutableListOf<Set<Library>>()
+
+    private val compiler = SourceCompiler { sources, libs ->
+        libraries += libs
         compiled += sources.map { it.name }.filterNot { it.startsWith("PlaygroundGenerated") }.toSet()
         nextResult
     }
@@ -47,7 +53,7 @@ class PlaygroundViewModelTest {
         val repository = InMemoryWorkspaceRepository(initial)
         val dispatcher = StandardTestDispatcher(testScheduler)
         val store = WorkspaceStore(repository, backgroundScope, ioDispatcher = dispatcher)
-        val pipeline = PreviewPipeline(compiler) { Result.success({}) }
+        val pipeline = PreviewPipeline(compiler, { Result.success({}) }, dispatcher)
         return PlaygroundViewModel(store, pipeline, backgroundScope, example, debounceMillis = 100) to repository
     }
 
@@ -78,6 +84,86 @@ class PlaygroundViewModelTest {
         settle()
 
         assertEquals(listOf(setOf("Main.kt", "ui/Card.kt"), setOf("Main.kt")), compiled)
+    }
+
+    @Test
+    fun `editar o build gradle kts recompila com as bibliotecas declaradas`() = runTest {
+        val icons = LibraryCatalog.materialIconsExtended
+        val (vm, _) = viewModel(
+            WorkspaceSnapshot(mapOf("a/Main.kt" to "fun App() {}", "a/build.gradle.kts" to "")),
+        )
+        settle()
+        vm.openFile("a/build.gradle.kts")
+        vm.onEditorChange(TextFieldValue("dependencies { ${icons.declaration} }"))
+        settle()
+
+        assertTrue(icons !in libraries.first())
+        assertTrue(icons in libraries.last())
+        assertEquals(setOf("Main.kt"), compiled.last())
+    }
+
+    @Test
+    fun `bibliotecas criam e editam o build gradle kts do projeto ativo`() = runTest {
+        val icons = LibraryCatalog.materialIconsExtended
+        val (vm, repository) = viewModel(WorkspaceSnapshot(mapOf("a/telas/Inicio.kt" to "fun App() {}")))
+        settle()
+        assertNull(vm.state.value.libraries)
+
+        vm.openLibraries()
+        runCurrent()
+        val closed = vm.state.value.libraries!!
+        assertEquals("a", closed.project)
+        assertEquals(LibraryRowStatus.Available, closed.rows.first { it.id == icons.id }.status)
+
+        vm.addLibrary(icons.id)
+        settle()
+        assertTrue(icons.declaration in repository.snapshot.files.getValue("a/build.gradle.kts"))
+        assertEquals(LibraryRowStatus.Added, vm.state.value.libraries!!.rows.first { it.id == icons.id }.status)
+        assertTrue(icons in libraries.last(), "recompila com a biblioteca")
+
+        vm.removeLibrary(icons.id)
+        settle()
+        assertTrue(icons.declaration !in repository.snapshot.files.getValue("a/build.gradle.kts"))
+
+        vm.closeLibraries()
+        runCurrent()
+        assertNull(vm.state.value.libraries)
+    }
+
+    @Test
+    fun `tela bibliotecas fica presa ao projeto em que abriu`() = runTest {
+        val icons = LibraryCatalog.materialIconsExtended
+        val (vm, repository) = viewModel(WorkspaceSnapshot(mapOf("a/Main.kt" to "1", "b/Main.kt" to "2")))
+        settle()
+        vm.openFile("a/Main.kt")
+        vm.openLibraries()
+        vm.openFile("b/Main.kt")
+        vm.closeTab("a/Main.kt")
+        runCurrent()
+        assertEquals("a", vm.state.value.libraries!!.project)
+
+        vm.addLibrary(icons.id)
+        settle()
+        assertTrue("a/build.gradle.kts" in repository.snapshot.files)
+        assertTrue("b/build.gradle.kts" !in repository.snapshot.files)
+
+        vm.closeLibraries()
+        vm.closeTab("b/Main.kt")
+        vm.openFile("a/Main.kt")
+        runCurrent()
+        assertNull(vm.state.value.libraries, "fechada não reabre sozinha")
+    }
+
+    @Test
+    fun `sem arquivo aberto a tela bibliotecas nao abre`() = runTest {
+        val (vm, _) = viewModel()
+        settle()
+        vm.closeTab(vm.state.value.activeTab!!)
+
+        vm.openLibraries()
+        runCurrent()
+
+        assertNull(vm.state.value.libraries)
     }
 
     @Test
@@ -241,7 +327,8 @@ class PlaygroundViewModelTest {
             override fun createFile(path: String, content: String) = throw java.io.IOException("disco cheio")
         }
         val store = WorkspaceStore(repository, backgroundScope, ioDispatcher = StandardTestDispatcher(testScheduler))
-        val vm = PlaygroundViewModel(store, PreviewPipeline(compiler) { Result.success({}) }, backgroundScope, example, debounceMillis = 100)
+        val pipeline = PreviewPipeline(compiler, { Result.success({}) }, StandardTestDispatcher(testScheduler))
+        val vm = PlaygroundViewModel(store, pipeline, backgroundScope, example, debounceMillis = 100)
         settle()
 
         assertTrue(vm.state.value.notice!!.contains("salvar"), vm.state.value.notice)
@@ -268,7 +355,8 @@ class PlaygroundViewModelTest {
             override fun load() = WorkspaceSnapshot(mapOf("contador/Main.kt" to "fun App() {}"), setOf("contador"))
         }
         val store = WorkspaceStore(blind, backgroundScope, ioDispatcher = StandardTestDispatcher(testScheduler))
-        val vm = PlaygroundViewModel(store, PreviewPipeline(compiler) { Result.success({}) }, backgroundScope, example, debounceMillis = 100)
+        val pipeline = PreviewPipeline(compiler, { Result.success({}) }, StandardTestDispatcher(testScheduler))
+        val vm = PlaygroundViewModel(store, pipeline, backgroundScope, example, debounceMillis = 100)
         vm.onTreeItemClick("contador/Main.kt")
         assertNull(vm.createFile("Nova"))
         settle()

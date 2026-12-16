@@ -23,6 +23,10 @@ class ViewModelActions(
     override fun onDiagnosticClick(item: DiagnosticItem) = viewModel.onDiagnosticClick(item)
     override fun onPreviewCrashed(error: Throwable) = viewModel.onPreviewCrashed(error)
     override fun onPasteBlocked() = viewModel.onPasteBlocked()
+    override fun onOpenLibraries() = viewModel.openLibraries()
+    override fun onCloseLibraries() = viewModel.closeLibraries()
+    override fun onAddLibrary(id: String) = viewModel.addLibrary(id)
+    override fun onRemoveLibrary(id: String) = viewModel.removeLibrary(id)
 
     /** Escolher o destino é coisa de UI; o ViewModel só recebe o caminho final. */
     override fun onExport(target: ExportTarget) {
