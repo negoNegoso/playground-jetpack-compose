@@ -1,8 +1,8 @@
 package dev.playground.app.classroom
 
+import dev.playground.app.exam.ExamFolders
 import dev.playground.app.presentation.PlaygroundUiState
 import dev.playground.app.ui.components.PreviewCapture
-import dev.playground.app.workspace.WorkspacePaths
 import dev.playground.app.workspace.WorkspaceSnapshot
 import dev.playground.classroom.discovery.TeacherDiscovery
 import dev.playground.classroom.discovery.TeacherEndpoint
@@ -54,13 +54,15 @@ class ClassroomController private constructor(
     onUpdateOffer: (UpdateOffer) -> Unit,
     onAssignment: (Assignment) -> Unit,
     private val frameIntervalMillis: Long,
-    /** Abre a pasta da prova no playground. Devolve o nome da pasta, ou nulo se não deu. */
-    private val onExamStarted: (ExamView) -> String?,
-    /** A prova acabou: a pasta dela fica só para leitura (regra 14). */
-    private val onExamEnded: (String) -> Unit,
+    /** Abre as pastas da prova no playground. Devolve as pastas, ou nulo se não deu. */
+    private val onExamStarted: (ExamView) -> ExamFolders?,
+    /** A prova acabou: as pastas dela ficam só para leitura (regra 14). */
+    private val onExamEnded: (ExamFolders) -> Unit,
+    /** Arquivos da entrega montados a partir das pastas da prova. */
+    private val examDelivery: (ExamFolders) -> Map<String, String>,
 ) {
-    /** Pasta de cada prova no playground, para ler as respostas no fim. */
-    private val examFolders = ConcurrentHashMap<String, String>()
+    /** Pastas de cada prova no playground, para montar a entrega no fim. */
+    private val examFolders = ConcurrentHashMap<String, ExamFolders>()
 
     private var frameJob: kotlinx.coroutines.Job? = null
 
@@ -142,13 +144,10 @@ class ClassroomController private constructor(
         client.start()
     }
 
-    /** Cópia da pasta da prova, lida no fim. Vazia se a prova não tem pasta aqui. */
+    /** Entrega da prova, montada no fim. Vazia se a prova não tem pastas aqui ou se a montagem falhar. */
     private fun answersOf(examId: String): Map<String, String> {
-        val folder = examFolders[examId] ?: return emptyMap()
-        val prefix = folder + WorkspacePaths.SEPARATOR
-        return workspace.value.files
-            .filterKeys { it.startsWith(prefix) }
-            .mapKeys { it.key.removePrefix(prefix) }
+        val folders = examFolders[examId] ?: return emptyMap()
+        return runCatching { examDelivery(folders) }.getOrDefault(emptyMap())
     }
 
     /**
@@ -233,12 +232,14 @@ class ClassroomController private constructor(
             onAssignment: (Assignment) -> Unit = {},
             /** De quanto em quanto tempo a foto do preview é tirada. */
             frameIntervalMillis: Long = FRAME_INTERVAL_MILLIS,
-            /** Prova começou: abre a pasta da prova. */
-            onExamStarted: (ExamView) -> String? = { null },
+            /** Prova começou: abre as pastas da prova. */
+            onExamStarted: (ExamView) -> ExamFolders? = { null },
             /** Onde guardar entregas sem comprovante. Nulo: não guarda em disco. */
             pendingDir: java.nio.file.Path? = null,
-            /** Prova terminou: trava a pasta da prova. */
-            onExamEnded: (String) -> Unit = {},
+            /** Prova terminou: trava as pastas da prova. */
+            onExamEnded: (ExamFolders) -> Unit = {},
+            /** Monta a entrega a partir das pastas da prova (`questao-N.md` e `questao-N/<arquivo>`). */
+            examDelivery: (ExamFolders) -> Map<String, String> = { emptyMap() },
         ): ClassroomController? = runCatching {
             lateinit var controller: ClassroomController
             val client = ClassroomClient(
@@ -250,7 +251,7 @@ class ClassroomController private constructor(
             )
             controller = ClassroomController(
                 client, playgroundState, workspace, scope, onUpdateOffer, onAssignment,
-                frameIntervalMillis, onExamStarted, onExamEnded,
+                frameIntervalMillis, onExamStarted, onExamEnded, examDelivery,
             )
             controller
         }.getOrNull()

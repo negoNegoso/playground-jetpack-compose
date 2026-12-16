@@ -1,0 +1,201 @@
+package dev.playground.app.exam
+
+import dev.playground.app.workspace.FileSystemWorkspaceRepository
+import dev.playground.app.workspace.InMemoryWorkspaceRepository
+import dev.playground.app.workspace.WorkspaceSnapshot
+import dev.playground.app.workspace.WorkspaceStore
+import dev.playground.classroom.protocol.ExamQuestionInfo
+import dev.playground.classroom.student.ExamView
+import dev.playground.engine.CompilationResult
+import dev.playground.engine.EmbeddedKotlinCompiler
+import dev.playground.engine.SourceFile
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import java.nio.file.Files
+import java.nio.file.Path
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class ExamWorkspaceTest {
+
+    private val temp: Path = Files.createTempDirectory("exam-workspace")
+
+    /** Prova 1: dissertativa, prática sem projeto e prática com o projeto `Login.kt`. */
+    private val view = ExamView(
+        examId = "p1",
+        title = "Prova 1",
+        questions = listOf(
+            ExamQuestionInfo(ExamQuestionInfo.ESSAY, "Explique o estado.", emptyMap(), image = null),
+            ExamQuestionInfo(ExamQuestionInfo.PRACTICAL, "Faça uma tela.", emptyMap(), image = null),
+            ExamQuestionInfo(ExamQuestionInfo.PRACTICAL, "Arrume o login.", mapOf("Login.kt" to "fun Login() {}"), image = null),
+        ),
+        endsAtMillis = null,
+        serverNowMillis = 0L,
+        startedAtMillis = 0L,
+        receivedAtMillis = 0L,
+    )
+
+    private fun TestScope.store(repository: dev.playground.app.workspace.WorkspaceRepository = InMemoryWorkspaceRepository()) =
+        WorkspaceStore(repository, backgroundScope, ioDispatcher = StandardTestDispatcher(testScheduler))
+
+    private fun TestScope.settle() {
+        advanceTimeBy(1_000)
+        runCurrent()
+    }
+
+    @Test
+    fun `open cria a pasta de respostas e uma pasta por questao pratica`() = runTest {
+        val workspace = store()
+        val exam = ExamWorkspace(workspace, ExamFolderStore(temp.resolve("pastas.json")))
+
+        val folders = exam.open(view)
+
+        assertEquals(ExamFolders("p1", "prova-1", mapOf(2 to "prova-1-questao-2", 3 to "prova-1-questao-3")), folders)
+        val files = workspace.snapshot.value.files
+        assertEquals("", files["prova-1/questao-1.md"])
+        assertEquals("fun Login() {}", files["prova-1-questao-3/Login.kt"])
+        assertTrue("prova-1-questao-2/Main.kt" in files)
+        assertFalse(files.keys.any { it.startsWith("prova-1/questao-2") || it.startsWith("prova-1/questao-3") })
+        assertEquals("prova-1/questao-1.md", exam.answerPath(folders, 1))
+    }
+
+    @Test
+    fun `pasta que ja existe ganha sufixo e nada do aluno e sobrescrito`() = runTest {
+        val workspace = store(InMemoryWorkspaceRepository(WorkspaceSnapshot(mapOf("Prova-1/Main.kt" to "do aluno"), setOf("Prova-1"))))
+        val exam = ExamWorkspace(workspace, ExamFolderStore(temp.resolve("pastas.json")))
+
+        val folders = exam.open(view)
+
+        assertEquals("prova-1-2", folders.answers)
+        assertEquals("do aluno", workspace.snapshot.value.files["Prova-1/Main.kt"])
+    }
+
+    @Test
+    fun `app reabre no meio da prova usa as mesmas pastas e a resposta volta`() = runTest {
+        val root = temp.resolve("workspace")
+        val storeFile = temp.resolve("dados/pastas.json")
+        val before = store(FileSystemWorkspaceRepository(root))
+        val first = ExamWorkspace(before, ExamFolderStore(storeFile))
+        val folders = first.open(view)
+        first.writeAnswer(folders, 1, "O estado guarda o valor entre recomposições.")
+        before.updateFile("prova-1-questao-3/Login.kt", "fun Login() { /* do aluno */ }")
+        before.flushAll()
+        settle()
+
+        // O app fechou e abriu de novo: tudo novo em memória, lido do disco.
+        val after = store(FileSystemWorkspaceRepository(root))
+        val reopened = ExamWorkspace(after, ExamFolderStore(storeFile))
+        val again = reopened.open(view)
+        settle()
+
+        assertEquals(folders, again)
+        assertEquals("O estado guarda o valor entre recomposições.", reopened.readAnswer(again, 1))
+        assertEquals("fun Login() { /* do aluno */ }", after.snapshot.value.files["prova-1-questao-3/Login.kt"])
+        // Nada recriado com sufixo: só as três pastas da prova.
+        assertEquals(setOf("prova-1", "prova-1-questao-2", "prova-1-questao-3"), after.snapshot.value.folders)
+    }
+
+    @Test
+    fun `pasta guardada que sumiu do disco e criada de novo`() = runTest {
+        val storeFile = temp.resolve("pastas.json")
+        ExamFolderStore(storeFile).put(ExamFolders("p1", "prova-1", mapOf(2 to "prova-1-questao-2", 3 to "outra-pasta")))
+        val workspace = store(InMemoryWorkspaceRepository(WorkspaceSnapshot(mapOf("prova-1/questao-1.md" to "resposta"), setOf("prova-1"))))
+        val exam = ExamWorkspace(workspace, ExamFolderStore(storeFile))
+
+        val folders = exam.open(view)
+
+        assertEquals("prova-1", folders.answers)
+        assertEquals("resposta", exam.readAnswer(folders, 1))
+        assertEquals("prova-1-questao-3", folders.projects[3])
+        assertEquals("fun Login() {}", workspace.snapshot.value.files["prova-1-questao-3/Login.kt"])
+        assertEquals(folders, ExamFolderStore(storeFile).get("p1"))
+    }
+
+    @Test
+    fun `entrega leva questao-N md e questao-N com os arquivos do projeto`() = runTest {
+        val workspace = store()
+        val exam = ExamWorkspace(workspace, ExamFolderStore(temp.resolve("pastas.json")))
+        val folders = exam.open(view)
+        exam.writeAnswer(folders, 1, "resposta")
+        workspace.createFile("prova-1/rascunho.md", "fora da entrega")
+
+        val delivery = exam.delivery(folders)
+
+        assertEquals("resposta", delivery["questao-1.md"])
+        assertEquals("fun Login() {}", delivery["questao-3/Login.kt"])
+        assertTrue("questao-2/Main.kt" in delivery)
+        assertEquals(setOf("questao-1.md", "questao-2/Main.kt", "questao-3/Login.kt"), delivery.keys)
+    }
+
+    @Test
+    fun `resposta e cortada em 20 000 caracteres`() = runTest {
+        val workspace = store()
+        val exam = ExamWorkspace(workspace, ExamFolderStore(temp.resolve("pastas.json")))
+        val folders = exam.open(view)
+
+        exam.writeAnswer(folders, 1, "a".repeat(25_000))
+
+        assertEquals(20_000, exam.readAnswer(folders, 1).length)
+    }
+
+    @Test
+    fun `pratica sem projeto ganha Main kt que compila`() = runTest {
+        val workspace = store()
+        val exam = ExamWorkspace(workspace, ExamFolderStore(temp.resolve("pastas.json")))
+        exam.open(view)
+        val main = workspace.snapshot.value.files.getValue("prova-1-questao-2/Main.kt")
+
+        assertTrue("@Composable fun Questao2() { Text(\"Questão 2\") }" in main, main)
+        val result = runBlocking { EmbeddedKotlinCompiler().compile(listOf(SourceFile("Main.kt", main))) }
+        assertIs<CompilationResult.Success>(result, result.diagnostics.joinToString("\n"))
+    }
+
+    @Test
+    fun `lock trava todas as pastas da prova`() = runTest {
+        val workspace = store()
+        val exam = ExamWorkspace(workspace, ExamFolderStore(temp.resolve("pastas.json")))
+        val folders = exam.open(view)
+        exam.writeAnswer(folders, 1, "antes")
+
+        exam.lock(folders)
+        exam.writeAnswer(folders, 1, "depois")
+        workspace.updateFile("prova-1-questao-3/Login.kt", "mudou")
+        workspace.updateFile("prova-1-questao-2/Main.kt", "mudou")
+
+        assertEquals("antes", exam.readAnswer(folders, 1))
+        assertEquals("fun Login() {}", workspace.snapshot.value.files["prova-1-questao-3/Login.kt"])
+        assertFalse(workspace.snapshot.value.files["prova-1-questao-2/Main.kt"] == "mudou")
+    }
+
+    @Test
+    fun `respostas abrem so para leitura no editor e o projeto nao`() = runTest {
+        val workspace = store()
+        val exam = ExamWorkspace(workspace, ExamFolderStore(temp.resolve("pastas.json")))
+        exam.open(view)
+
+        assertTrue(workspace.isReadOnly("prova-1/questao-1.md"))
+        assertFalse(workspace.isReadOnly("prova-1-questao-3/Login.kt"))
+    }
+
+    @Test
+    fun `store com arquivo corrompido ou sem permissao nunca lanca`() {
+        val corrupted = temp.resolve("corrompido.json").also { Files.writeString(it, "{ isso não é json") }
+        assertNull(ExamFolderStore(corrupted).get("p1"))
+
+        // Um arquivo no lugar da pasta: gravar falha, mas não lança.
+        val blocker = temp.resolve("bloqueio").also { Files.writeString(it, "x") }
+        val unwritable = ExamFolderStore(blocker.resolve("pastas.json"))
+        unwritable.put(ExamFolders("p1", "prova-1", emptyMap()))
+        assertNull(unwritable.get("p2"))
+    }
+}

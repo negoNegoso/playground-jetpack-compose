@@ -233,7 +233,9 @@ private fun EditorColumn(
             val value = state.editorValue
             if (value != null) {
                 // Cada aba tem seu próprio scroll e foco.
-                key(state.activeTab) { CodeEditor(value, actions::onEditorChange, navigation, onNavigationApplied = onNavigationApplied) }
+                key(state.activeTab) {
+                    CodeEditor(value, actions::onEditorChange, navigation, onNavigationApplied = onNavigationApplied, readOnly = state.editorReadOnly)
+                }
             } else {
                 Text(
                     "Selecione um arquivo na árvore ao lado.",

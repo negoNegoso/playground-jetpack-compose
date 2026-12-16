@@ -37,13 +37,32 @@ class WorkspaceStore(
     /** Pastas só para leitura (prova que terminou): nada dentro delas muda. */
     private val lockedFolders = MutableStateFlow<Set<String>>(emptySet())
 
+    private val _readOnlyFolders = MutableStateFlow<Set<String>>(emptySet())
+
+    /**
+     * Pastas que o editor mostra só para leitura: as travadas e as de respostas da prova (essas o
+     * app ainda escreve, pela caixa de resposta; só o editor não).
+     */
+    val readOnlyFolders: StateFlow<Set<String>> = _readOnlyFolders.asStateFlow()
+
     /** Tranca [folder] e tudo dentro dele contra edição, criação, renomeação e exclusão. */
-    fun lockFolder(folder: String) {
-        lockedFolders.update { it + folder }
+    fun lockFolder(folder: String) = lockFolders(listOf(folder))
+
+    /** Tranca todas as [folders] (as pastas de uma prova que terminou), como [lockFolder]. */
+    fun lockFolders(folders: Collection<String>) {
+        lockedFolders.update { it + folders }
+        _readOnlyFolders.update { it + folders }
     }
 
-    private fun isLocked(path: String): Boolean =
-        lockedFolders.value.any { folder -> path == folder || path.startsWith(folder + WorkspacePaths.SEPARATOR) }
+    /** O editor mostra [folder] só para leitura, mas o app continua escrevendo nela com [updateFile]. */
+    fun markReadOnlyInEditor(folder: String) {
+        _readOnlyFolders.update { it + folder }
+    }
+
+    /** Se o editor deve mostrar [path] só para leitura. */
+    fun isReadOnly(path: String): Boolean = _readOnlyFolders.value.any { WorkspacePaths.isSameOrInside(path, it) }
+
+    private fun isLocked(path: String): Boolean = lockedFolders.value.any { WorkspacePaths.isSameOrInside(path, it) }
 
     private val _writeFailures = MutableSharedFlow<Throwable>(extraBufferCapacity = 8, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 

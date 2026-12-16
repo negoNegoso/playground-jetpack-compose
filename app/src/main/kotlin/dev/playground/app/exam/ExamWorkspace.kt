@@ -1,0 +1,103 @@
+package dev.playground.app.exam
+
+import dev.playground.app.workspace.WorkspacePaths
+import dev.playground.app.workspace.WorkspaceStore
+import dev.playground.classroom.protocol.ExamQuestionInfo
+import dev.playground.classroom.protocol.ExamQuestionRules
+import dev.playground.classroom.student.ExamView
+
+/**
+ * Pastas da prova no workspace do aluno. Cada pasta de 1º nível é um projeto que compila sozinho, então:
+ * - `<prova>/` guarda as respostas dissertativas (`questao-N.md`), que o editor mostra só para leitura;
+ * - `<prova>-questao-N/` é o projeto de cada questão prática N.
+ *
+ * As pastas ficam guardadas em [store]: o app que fecha e reabre no meio da prova volta às mesmas pastas,
+ * sem criar `-2`, e o que o aluno já fez vale mais que o projeto original do professor.
+ */
+class ExamWorkspace(private val workspace: WorkspaceStore, private val store: ExamFolderStore) {
+
+    /** Abre as pastas da prova: reaproveita as guardadas que ainda existem e cria as que faltam. */
+    fun open(view: ExamView): ExamFolders {
+        val saved = store.get(view.examId)
+        val base = WorkspacePaths.slugOf(view.title)
+        val answers = saved?.answers?.takeIf(::folderExists) ?: newFolder(base).also(workspace::createFolder)
+        val projects = buildMap {
+            view.questions.forEachIndexed { index, question ->
+                val number = index + 1
+                when (question.kind) {
+                    ExamQuestionInfo.ESSAY -> {
+                        val path = answerPath(answers, number)
+                        if (path !in workspace.snapshot.value.files) workspace.createFile(path, "")
+                    }
+                    ExamQuestionInfo.PRACTICAL -> put(number, projectFolder(saved, base, number, question))
+                }
+            }
+        }
+        workspace.markReadOnlyInEditor(answers)
+        return ExamFolders(view.examId, answers, projects).also(store::put)
+    }
+
+    /** Arquivo da resposta da questão dissertativa [number]: `<respostas>/questao-N.md`. */
+    fun answerPath(folders: ExamFolders, number: Int): String = answerPath(folders.answers, number)
+
+    /** Resposta gravada da questão [number]; vazia se ainda não há. */
+    fun readAnswer(folders: ExamFolders, number: Int): String = workspace.snapshot.value.files[answerPath(folders, number)].orEmpty()
+
+    /** Grava a resposta da questão [number], cortada em [ExamQuestionRules.MAX_ESSAY_ANSWER_CHARS]. Prova travada: nada muda. */
+    fun writeAnswer(folders: ExamFolders, number: Int, text: String) {
+        val path = answerPath(folders, number)
+        val answer = text.take(ExamQuestionRules.MAX_ESSAY_ANSWER_CHARS)
+        if (path in workspace.snapshot.value.files) workspace.updateFile(path, answer) else workspace.createFile(path, answer)
+    }
+
+    /**
+     * Arquivos que vão para o professor: `questao-N.md` de cada resposta e `questao-N/<arquivo>` de cada
+     * projeto. Outros arquivos da pasta de respostas ficam de fora.
+     */
+    fun delivery(folders: ExamFolders): Map<String, String> {
+        val files = workspace.snapshot.value.files
+        val answers = files.mapNotNull { (path, content) ->
+            val name = path.removePrefix(folders.answers + WorkspacePaths.SEPARATOR).takeIf { it != path } ?: return@mapNotNull null
+            val number = ANSWER_FILE.matchEntire(name)?.groupValues?.get(1)?.toIntOrNull() ?: return@mapNotNull null
+            if (number in folders.projects) return@mapNotNull null
+            name to content.take(ExamQuestionRules.MAX_ESSAY_ANSWER_CHARS)
+        }
+        val projects = folders.projects.flatMap { (number, folder) ->
+            files.filterKeys { WorkspacePaths.isSameOrInside(it, folder) && it != folder }
+                .map { (path, content) -> "questao-$number/" + path.removePrefix(folder + WorkspacePaths.SEPARATOR) to content }
+        }
+        return (answers + projects).toMap().toSortedMap()
+    }
+
+    /** Prova terminou: todas as pastas dela ficam só para leitura. */
+    fun lock(folders: ExamFolders) = workspace.lockFolders(listOf(folders.answers) + folders.projects.values)
+
+    private fun projectFolder(saved: ExamFolders?, base: String, number: Int, question: ExamQuestionInfo): String {
+        saved?.projects?.get(number)?.takeIf(::folderExists)?.let { return it }
+        val folder = newFolder("$base-questao-$number")
+        val files = question.project.ifEmpty { mapOf(DEFAULT_FILE to defaultMain(number)) }
+        files.forEach { (path, content) -> workspace.createFile(WorkspacePaths.join(folder, path), content) }
+        return folder
+    }
+
+    private fun folderExists(folder: String): Boolean = workspace.snapshot.value.isFolder(folder)
+
+    private fun newFolder(baseName: String): String = workspace.snapshot.value.freeTopLevelName(baseName)
+
+    private fun answerPath(answers: String, number: Int) = WorkspacePaths.join(answers, "questao-$number.md")
+
+    private companion object {
+        val ANSWER_FILE = Regex("questao-(\\d+)\\.md")
+        const val DEFAULT_FILE = "Main.kt"
+
+        /** Ponto de partida da prática sem projeto: compila e mostra o número da questão. */
+        fun defaultMain(number: Int) =
+            """
+            |import androidx.compose.material3.Text
+            |import androidx.compose.runtime.Composable
+            |
+            |@Composable fun Questao$number() { Text("Questão $number") }
+            |
+            """.trimMargin()
+    }
+}

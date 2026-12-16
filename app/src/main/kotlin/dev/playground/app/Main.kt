@@ -11,8 +11,9 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import dev.playground.app.classroom.ClassroomController
-import dev.playground.app.classroom.provisionalExamFiles
 import dev.playground.app.exam.AlwaysOnExamMode
+import dev.playground.app.exam.ExamFolderStore
+import dev.playground.app.exam.ExamWorkspace
 import dev.playground.app.exam.PasteGuard
 import dev.playground.app.examples.ExampleCatalog
 import dev.playground.app.export.AwtSaveLocationPicker
@@ -70,6 +71,7 @@ private fun runPlayground() = application {
         val scope = rememberCoroutineScope()
         val pasteGuard = remember { PasteGuard(AlwaysOnExamMode) }
         val workspace = remember { WorkspaceStore(FileSystemWorkspaceRepository(workspaceRoot()), scope) }
+        val examWorkspace = remember { ExamWorkspace(workspace, ExamFolderStore(examFoldersFile())) }
         val viewModel = remember {
             PlaygroundViewModel(
                 workspace = workspace,
@@ -92,9 +94,10 @@ private fun runPlayground() = application {
                 machine = { MachineInfoProvider.current(AppVersion.current()?.toString(), Platform.current()?.id) },
                 onUpdateOffer = { updates.offer(UpdateSource.teacher(it.host, it.port)) },
                 onAssignment = { viewModel.importAssignment(it.title, it.files) },
-                onExamStarted = { viewModel.importExam(it.title, provisionalExamFiles(it)) },
+                onExamStarted = { view -> examWorkspace.open(view).also { viewModel.importExam(view.title, it) } },
                 pendingDir = examPendingDirectory(),
-                onExamEnded = { workspace.lockFolder(it) },
+                onExamEnded = examWorkspace::lock,
+                examDelivery = examWorkspace::delivery,
             )
         }
         LaunchedEffect(classroom) { classroom?.attachPreviewCapture(previewCapture) }
@@ -147,6 +150,9 @@ private fun AnnouncementSection(controller: ClassroomController) {
         SemesterChoiceDialog(state.semesterChoices, onChoose = controller::chooseSemester)
     }
 }
+
+/** Pastas de cada prova no workspace (fora do workspace, que o aluno vê): o app reabre as mesmas. */
+private fun examFoldersFile(): Path = Path.of(System.getProperty("user.home"), ".compose-playground", "pastas-das-provas.json")
 
 /** Entregas de prova que ainda não tiveram comprovante: ficam aqui até o professor confirmar. */
 private fun examPendingDirectory(): java.nio.file.Path =

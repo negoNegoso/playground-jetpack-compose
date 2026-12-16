@@ -4,6 +4,7 @@ plugins {
     alias(libs.plugins.kotlin.jvm)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.compose.multiplatform)
+    alias(libs.plugins.kotlin.serialization)
 }
 
 kotlin {
@@ -14,6 +15,7 @@ dependencies {
     implementation(project(":engine"))
     implementation(project(":designsystem"))
     implementation(project(":classroom"))
+    implementation(libs.kotlinx.serialization.json)
     implementation(project(":updater"))
     implementation(compose.desktop.currentOs)
     implementation(compose.material3)

@@ -14,6 +14,17 @@ data class WorkspaceSnapshot(
     fun existsIgnoringCase(path: String): Boolean =
         files.keys.any { it.equals(path, ignoreCase = true) } || folders.any { it.equals(path, ignoreCase = true) }
 
+    /**
+     * Primeiro nome livre para uma pasta de 1º nível: [baseName], [baseName]-2, ...
+     * A comparação ignora maiúsculas: no Windows e no Mac "Lista-1" e "lista-1" são a mesma pasta.
+     */
+    fun freeTopLevelName(baseName: String): String {
+        val taken = (files.keys + folders).mapTo(mutableSetOf()) { it.substringBefore(WorkspacePaths.SEPARATOR).lowercase() }
+        return generateSequence(1) { it + 1 }
+            .map { if (it == 1) baseName else "$baseName-$it" }
+            .first { it.lowercase() !in taken }
+    }
+
     /** Se [path] é uma pasta. */
     fun isFolder(path: String): Boolean = path in folders
 
