@@ -138,4 +138,47 @@ class ClassroomControllerTest {
         server.stop()
         scope.cancel()
     }
+
+    /** Achado 3 da revisão final: o app reabre depois do fim; as pastas guardadas viram a entrega, atrasada por rede. */
+    @Test
+    fun `app que reabre depois do fim entrega as pastas guardadas e trava`() = runBlocking {
+        val serverScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val server = dev.playground.classroom.teacher.ClassroomServer("Prof", serverScope, tcpPort = 0, discoveryPort = 0)
+        val port = server.start()
+        val machine = { dev.playground.classroom.protocol.MachineInfo("PC-R", "aluno", "Linux") }
+        val discovery = dev.playground.classroom.discovery.TeacherDiscovery {
+            listOf(dev.playground.classroom.discovery.TeacherEndpoint("127.0.0.1", port))
+        }
+        // O aluno recebe a prova e fecha o app no meio dela.
+        val first = dev.playground.classroom.student.ClassroomClient(discovery, serverScope, machine = machine, retryMillis = 10)
+        first.start()
+        kotlinx.coroutines.withTimeout(10_000) { while (first.state.value !is dev.playground.classroom.student.ConnectionState.Connected) delay(20) }
+        val questions = listOf(
+            dev.playground.classroom.protocol.ExamQuestion.Essay("Explique."),
+            dev.playground.classroom.protocol.ExamQuestion.Practical("Programe.", project = mapOf("Main.kt" to "fun main() {}")),
+        )
+        assertTrue(server.startExam("Prova 1", questions, emptyMap(), durationMinutes = null))
+        kotlinx.coroutines.withTimeout(10_000) { while (first.exam.value == null) delay(20) }
+        val saved = ExamFolders(first.exam.value!!.examId, "prova-1", mapOf(2 to "prova-1-questao-2"))
+        first.stop()
+        assertTrue(server.endExam())
+
+        val locked = mutableListOf<ExamFolders>()
+        val reopenedScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        ClassroomController.create(
+            MutableStateFlow(PlaygroundUiState()), reopenedScope, discovery = discovery, machine = machine,
+            savedExamFolders = { id -> saved.takeIf { it.examId == id } },
+            onExamEnded = { locked += it },
+            examDelivery = { mapOf("questao-1.md" to "Resposta.") },
+        )!!
+        kotlinx.coroutines.withTimeout(10_000) { while (server.exam.runs.value.single().deliveries["PC-R"] == null) delay(20) }
+
+        val delivery = server.exam.runs.value.single().deliveries.getValue("PC-R")
+        assertTrue(delivery.lateByNetwork)
+        assertEquals(mapOf("questao-1.md" to "Resposta."), delivery.files)
+        assertEquals(listOf(saved), locked)
+        reopenedScope.cancel()
+        server.stop()
+        serverScope.cancel()
+    }
 }

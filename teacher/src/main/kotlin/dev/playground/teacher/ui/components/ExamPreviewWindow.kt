@@ -4,6 +4,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -135,13 +136,17 @@ internal fun ExamPreviewContent(
     }
 }
 
-/** Escolha da largura simulada da janela do aluno: "360 dp", "720 dp", "1280 dp"; [current] nula: nenhuma marcada. */
+/**
+ * Escolha da largura simulada da janela do aluno: "360 dp", "720 dp", "1280 dp"; [current] nula: nenhuma marcada.
+ * Em janela estreita os botões descem para a linha de baixo, nunca ficam cortados.
+ */
 @Composable
 private fun WidthChooser(widths: List<Dp>, current: Dp?, onChoose: (Dp) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+    FlowRow(
+        Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(AcademicTheme.spacing.stackSm),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(AcademicTheme.spacing.stackSm),
+        itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         Text("Janela do aluno", style = MaterialTheme.typography.labelLarge, color = AcademicTheme.colors.textMuted)
         widths.forEach { width ->

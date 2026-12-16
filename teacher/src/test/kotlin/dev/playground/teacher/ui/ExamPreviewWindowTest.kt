@@ -2,7 +2,9 @@ package dev.playground.teacher.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -10,10 +12,12 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runDesktopComposeUiTest
@@ -27,6 +31,7 @@ import dev.playground.teacher.presentation.PreviewQuestionUiState
 import dev.playground.teacher.ui.components.ExamPreviewContent
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /** Conteúdo da janela "Prévia da prova · como o aluno vê" (a janela nativa não abre no CI, que não tem tela). */
 @OptIn(ExperimentalTestApi::class)
@@ -87,6 +92,26 @@ class ExamPreviewWindowTest {
         onNodeWithText("0 de 20 000 caracteres").assertIsDisplayed()
         // A prévia não entrega nada: sem "Entregar agora".
         onAllNodesWithText("Entregar agora").assertCountEquals(0)
+    }
+
+    /** Achado 12 da revisão final: em 360 o alternador de largura quebra a linha em vez de cortar "1280 dp". */
+    @Test
+    fun `em 360 o alternador de largura mostra 1280 dp inteiro`() = runDesktopComposeUiTest(360, 800) {
+        setContent {
+            AcademicTheme {
+                // A mesma margem que a janela (PlaygroundDialog) põe em volta do conteúdo.
+                Box(Modifier.fillMaxSize().padding(AcademicTheme.spacing.stackLg)) {
+                    Box(Modifier.fillMaxSize().testTag("area")) {
+                        ExamPreviewContent(state, onClose = {}, onEdit = {}, onOpenImage = {})
+                    }
+                }
+            }
+        }
+        val area = onNodeWithTag("area").getUnclippedBoundsInRoot()
+        listOf("360 dp", "720 dp", "1280 dp").forEach { label ->
+            val bounds = onNodeWithText(label).assertIsDisplayed().getUnclippedBoundsInRoot()
+            assertTrue(bounds.right <= area.right, "$label cortado: $bounds fora de $area")
+        }
     }
 
     @Test

@@ -180,7 +180,7 @@ data class ExamEditorState(
         const val UNREADABLE_IMAGE = "Não foi possível abrir esta imagem."
 
         /** Tamanho para a interface, arredondado para cima em KB, como "38 KB". */
-        private fun kbText(bytes: ByteArray): String = "${(bytes.size + 1023) / 1024} KB"
+        private fun kbText(bytes: ByteArray): String = "${ExamImageRules.kilobytes(bytes.size.toLong())} KB"
 
         private fun blank(kind: QuestionKind) =
             QuestionDraft(UUID.randomUUID().toString(), kind, statement = "", image = null, project = null, imageError = null)

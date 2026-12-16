@@ -62,4 +62,16 @@ class ExamBandMapperTest {
         val band = ExamBandMapper.map(view(refusal = "A prova já terminou."), remainingMillis = 0L, elapsedMillis = 0L)!!
         assertEquals("A prova já terminou.", band.refusal)
     }
+
+    /** Achado 2b da revisão final: a faixa diz qual questão não coube na entrega. */
+    @Test
+    fun questaoGrandeDemaisApareceNaFaixa() {
+        val one = ExamBandMapper.map(view().copy(oversized = listOf(3)), remainingMillis = 1L, elapsedMillis = 0L)!!
+        assertEquals("A questão 3 é grande demais para a entrega: só parte dela foi enviada.", one.warning)
+
+        val two = ExamBandMapper.map(view().copy(oversized = listOf(3, 4)), remainingMillis = 1L, elapsedMillis = 0L)!!
+        assertEquals("As questões 3 e 4 são grandes demais para a entrega: só parte delas foi enviada.", two.warning)
+
+        assertNull(ExamBandMapper.map(view(), remainingMillis = 1L, elapsedMillis = 0L)!!.warning)
+    }
 }

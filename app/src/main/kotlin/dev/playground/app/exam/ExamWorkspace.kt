@@ -18,26 +18,29 @@ import dev.playground.classroom.student.ExamView
  */
 class ExamWorkspace(private val workspace: WorkspaceStore, private val store: ExamFolderStore) {
 
-    /** Abre as pastas da prova: reaproveita as guardadas que ainda existem e cria as que faltam. */
+    /**
+     * Abre as pastas da prova: reaproveita as guardadas que ainda existem e cria as que faltam. As pastas e as
+     * respostas ficam com a estrutura travada ([WorkspaceStore.protectStructure]) até o fim da prova.
+     */
     fun open(view: ExamView): ExamFolders {
         val saved = store.get(view.examId)
-        val base = WorkspacePaths.slugOf(view.title)
-        val answers = saved?.answers?.takeIf(::folderExists) ?: newFolder(base).also(workspace::createFolder)
-        val projects = buildMap {
-            view.questions.forEachIndexed { index, question ->
-                val number = index + 1
-                when (question.kind) {
-                    ExamQuestionInfo.ESSAY -> {
-                        val path = answerPath(answers, number)
-                        if (path !in workspace.snapshot.value.files) workspace.createFile(path, "")
-                    }
-                    ExamQuestionInfo.PRACTICAL -> put(number, projectFolder(saved, answers, number, question))
-                }
-            }
-        }
-        workspace.markReadOnlyInEditor(answers)
-        return ExamFolders(view.examId, answers, projects).also(store::put)
+        val essays = view.questions.indices.filter { view.questions[it].kind == ExamQuestionInfo.ESSAY }.map { it + 1 }.toSet()
+        val answers = saved?.answers?.takeIf(::folderExists) ?: newFolder(WorkspacePaths.slugOf(view.title))
+        // Sem dissertativa, a pasta de respostas não é criada: o nome dela só serve de base para as práticas.
+        if (essays.isNotEmpty() && !folderExists(answers)) workspace.createFolder(answers)
+        essays.map { answerPath(answers, it) }.filter { it !in workspace.snapshot.value.files }.forEach { workspace.createFile(it, "") }
+        val projects = view.questions.withIndex()
+            .filter { it.value.kind == ExamQuestionInfo.PRACTICAL }
+            .associate { (index, question) -> index + 1 to projectFolder(saved, answers, index + 1, question) }
+        if (essays.isNotEmpty()) workspace.markReadOnlyInEditor(answers)
+        // Renomear ou apagar pela árvore tiraria a questão da entrega: a estrutura fica travada até o fim.
+        val answerFolder = listOf(answers).filter { essays.isNotEmpty() }
+        workspace.protectStructure(answerFolder + projects.values + essays.map { answerPath(answers, it) })
+        return ExamFolders(view.examId, answers, projects, essays).also(store::put)
     }
+
+    /** Pastas guardadas da prova [examId] (o app fechou e reabriu), ou nulo se ela nunca abriu aqui. */
+    fun saved(examId: String): ExamFolders? = store.get(examId)
 
     /** Arquivo da resposta da questão dissertativa [number]: `<respostas>/questao-N.md`. */
     fun answerPath(folders: ExamFolders, number: Int): String = answerPath(folders.answers, number)
@@ -84,8 +87,8 @@ class ExamWorkspace(private val workspace: WorkspaceStore, private val store: Ex
     }
 
     /**
-     * Arquivos que vão para o professor: `questao-N.md` de cada resposta e `questao-N/<arquivo>` de cada
-     * projeto. Outros arquivos da pasta de respostas ficam de fora.
+     * Arquivos que vão para o professor: `questao-N.md` de cada dissertativa da prova ([ExamFolders.essays]) e
+     * `questao-N/<arquivo>` de cada projeto. Outros arquivos da pasta de respostas ficam de fora.
      *
      * [drafts] (número da questão → texto) é o que o aluno digitou e ainda não foi gravado: vale mais que
      * o `questao-N.md` do disco, para a entrega não perder os últimos 500 ms de digitação.
@@ -95,13 +98,13 @@ class ExamWorkspace(private val workspace: WorkspaceStore, private val store: Ex
         val answers = files.mapNotNull { (path, content) ->
             val name = path.removePrefix(folders.answers + WorkspacePaths.SEPARATOR).takeIf { it != path } ?: return@mapNotNull null
             val number = ANSWER_FILE.matchEntire(name)?.groupValues?.get(1)?.toIntOrNull() ?: return@mapNotNull null
-            if (number in folders.projects) return@mapNotNull null
+            if (number !in folders.essays) return@mapNotNull null
             name to content.take(ExamQuestionRules.MAX_ESSAY_ANSWER_CHARS)
         }
         val projects = folders.projects.keys.flatMap { number ->
             projectFiles(folders, number).orEmpty().map { (path, content) -> "questao-$number/$path" to content }
         }
-        val typed = drafts.filterKeys { it !in folders.projects }.map { (number, text) ->
+        val typed = drafts.filterKeys { it in folders.essays }.map { (number, text) ->
             "questao-$number.md" to text.take(ExamQuestionRules.MAX_ESSAY_ANSWER_CHARS)
         }
         return (answers + typed + projects).toMap().toSortedMap()

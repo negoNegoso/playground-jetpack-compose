@@ -46,6 +46,13 @@ class ExamScreenPartsTest {
     }
 
     @Test
+    fun `em 360 a faixa mostra o aviso da entrega`() = runComposeUiTest {
+        val warning = "A questão 3 é grande demais para a entrega: só parte dela foi enviada."
+        inBox(360.dp) { ExamBand(band.copy(warning = warning), onSubmitNow = {}) }
+        onNodeWithText(warning).assertIsDisplayed()
+    }
+
+    @Test
     fun `dissertativa poe a resposta embaixo do enunciado e ate o pe`() = runComposeUiTest {
         inBox(360.dp) {
             EssayQuestionBody("Explique o estado.", StatementImageUiState.None, onOpenImage = {}) {

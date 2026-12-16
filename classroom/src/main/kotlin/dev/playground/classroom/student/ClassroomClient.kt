@@ -6,6 +6,7 @@ import dev.playground.classroom.machine.MachineInfoProvider
 import dev.playground.classroom.protocol.Assignment
 import dev.playground.classroom.protocol.AssignmentRules
 import dev.playground.classroom.protocol.ClassroomProtocol
+import dev.playground.classroom.protocol.ExamDeliveryRules
 import dev.playground.classroom.protocol.LiveCode
 import dev.playground.classroom.protocol.LiveCodeRules
 import dev.playground.classroom.protocol.MachineInfo
@@ -67,6 +68,11 @@ class ClassroomClient(
     private val clock: () -> Long = System::currentTimeMillis,
     /** Semestre escolhido pelo aluno ao conectar (etapa 4b). Nulo: "Agora não". */
     private val semesterId: String? = null,
+    /**
+     * Entrega de uma prova que terminou sem estar na memória (o app reabriu depois do fim), montada das pastas
+     * guardadas. Vazia se a prova nunca abriu aqui: o `ExamEnded` vai para a turma toda.
+     */
+    private val endedExamAnswers: (examId: String) -> Map<String, String> = { emptyMap() },
 ) {
     /** Handler que engole exceções: o escopo do app vem da tela, que fecharia a janela com elas. */
     private val scope = CoroutineScope(
@@ -282,8 +288,12 @@ class ClassroomClient(
             else -> throw IllegalStateException("O professor não respondeu")
         }
         // Entregas que ficaram sem comprovante (fim sem conexão, ou queda antes do comprovante) vão de novo.
+        // Só chegam agora porque a rede falhou: vão sempre marcadas como atrasadas por rede, ou o professor
+        // recusaria a de uma prova que terminou enquanto o aluno estava sem conexão.
         pending?.all()?.forEach { entry ->
-            val submission = StudentMessage.ExamSubmission(entry.examId, entry.files, entry.submittedAtMillis, entry.lateByNetwork)
+            // Pendência de uma versão antiga pode ser grande demais: corta como uma entrega nova, para não reenviar para sempre.
+            val files = ExamDeliveryRules.fit(entry.files).files
+            val submission = StudentMessage.ExamSubmission(entry.examId, files, entry.submittedAtMillis, lateByNetwork = true)
             channel.send(StudentMessage.serializer(), submission)
         }
         val senders = launch {
@@ -343,23 +353,39 @@ class ClassroomClient(
                 if (channel != null) {
                     submitExam(channel, view.examId, late = false)
                 } else {
-                    pending?.save(view.examId, examAnswers(view.examId), clock(), lateByNetwork = false)
+                    pending?.save(view.examId, fittedAnswers(view.examId), clock(), lateByNetwork = false)
                 }
             }
         }
     }
 
-    /** Fim da prova: copia a pasta da prova e entrega. Só para quem recebeu a prova. */
+    /**
+     * Fim da prova: copia a pasta da prova e entrega. Sem a prova na memória (o app reabriu depois do fim),
+     * entrega o que [endedExamAnswers] montar das pastas guardadas.
+     */
     private fun endExam(channel: JsonLineChannel, message: TeacherMessage.ExamEnded) {
-        val view = tracker.view.value?.takeIf { it.examId == message.examId } ?: return
+        val view = tracker.view.value?.takeIf { it.examId == message.examId }
+        if (view == null) {
+            submitReopened(channel, message.examId)
+            return
+        }
         val late = tracker.lateForEnd()
         tracker.ended(message.examId, message.serverNowMillis)
         if (view.receipt != null) return
         submitExam(channel, message.examId, late)
     }
 
+    /** Entrega das pastas guardadas de uma prova que terminou com o app fechado: atrasada por rede, por definição. */
+    private fun submitReopened(channel: JsonLineChannel, examId: String) {
+        val files = ExamDeliveryRules.fit(endedExamAnswers(examId)).files
+        if (files.isEmpty()) return
+        val now = clock()
+        pending?.save(examId, files, now, lateByNetwork = true)
+        channel.send(StudentMessage.serializer(), StudentMessage.ExamSubmission(examId, files, now, lateByNetwork = true))
+    }
+
     private fun submitExam(channel: JsonLineChannel, examId: String, late: Boolean) {
-        val files = examAnswers(examId)
+        val files = fittedAnswers(examId)
         val now = clock()
         pending?.save(examId, files, now, late)
         channel.send(StudentMessage.serializer(), StudentMessage.ExamSubmission(examId, files, now, late))
@@ -374,7 +400,14 @@ class ClassroomClient(
         if (view.ended || view.receipt != null || view.endsAtMillis == null) return
         if (tracker.remainingMillis() != 0L || _state.value is ConnectionState.Connected) return
         tracker.endedLocally(view.examId)
-        pending?.save(view.examId, examAnswers(view.examId), clock(), lateByNetwork = true)
+        pending?.save(view.examId, fittedAnswers(view.examId), clock(), lateByNetwork = true)
+    }
+
+    /** Entrega da prova [examId] no tamanho que o professor aceita; a prova mostra as questões que não couberam. */
+    private fun fittedAnswers(examId: String): Map<String, String> {
+        val fit = ExamDeliveryRules.fit(examAnswers(examId))
+        tracker.measured(examId, fit.oversized)
+        return fit.files
     }
 }
 

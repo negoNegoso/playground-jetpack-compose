@@ -16,7 +16,7 @@ import dev.playground.designsystem.AcademicTheme
 import dev.playground.designsystem.WindowWidthClass
 
 /**
- * Faixa da prova no aluno: título, tempo, comprovante e "Entregar agora". Só desenha o estado.
+ * Faixa da prova no aluno: título, tempo, comprovante, avisos e "Entregar agora". Só desenha o estado.
  * A prévia "como o aluno vê" do professor usa a mesma faixa, com o tempo parado e sem o botão.
  * Em janela estreita (compacta) o botão desce para a linha de baixo, para o texto não ficar espremido.
  */
@@ -51,6 +51,9 @@ private fun ExamBandInfo(state: ExamBandUiState, modifier: Modifier = Modifier) 
             Text(it, style = MaterialTheme.typography.bodySmall, color = AcademicTheme.colors.textMuted)
         }
         state.refusal?.let {
+            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        }
+        state.warning?.let {
             Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         }
     }

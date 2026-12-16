@@ -61,7 +61,7 @@ class ExamWorkspaceTest {
 
         val folders = exam.open(view)
 
-        assertEquals(ExamFolders("p1", "prova-1", mapOf(2 to "prova-1-questao-2", 3 to "prova-1-questao-3")), folders)
+        assertEquals(ExamFolders("p1", "prova-1", mapOf(2 to "prova-1-questao-2", 3 to "prova-1-questao-3"), essays = setOf(1)), folders)
         val files = workspace.snapshot.value.files
         assertEquals("", files["prova-1/questao-1.md"])
         assertEquals("fun Login() {}", files["prova-1-questao-3/Login.kt"])
@@ -106,6 +106,27 @@ class ExamWorkspaceTest {
         assertEquals("fun Login() { /* do aluno */ }", after.snapshot.value.files["prova-1-questao-3/Login.kt"])
         // Nada recriado com sufixo: só as três pastas da prova.
         assertEquals(setOf("prova-1", "prova-1-questao-2", "prova-1-questao-3"), after.snapshot.value.folders)
+    }
+
+    /** Achado 3 da revisão final: o app reabre depois do fim e acha as pastas da prova sem abri-la de novo. */
+    @Test
+    fun `app reabre depois do fim e a entrega sai das pastas guardadas`() = runTest {
+        val root = temp.resolve("workspace-fim")
+        val storeFile = temp.resolve("dados/pastas-fim.json")
+        val before = store(FileSystemWorkspaceRepository(root))
+        val first = ExamWorkspace(before, ExamFolderStore(storeFile))
+        val folders = first.open(view)
+        first.writeAnswer(folders, 1, "Resposta guardada.")
+        before.flushAll()
+        settle()
+
+        val after = store(FileSystemWorkspaceRepository(root))
+        val reopened = ExamWorkspace(after, ExamFolderStore(storeFile))
+        val saved = assertNotNull(reopened.saved("p1"))
+
+        assertEquals(folders, saved)
+        assertEquals("Resposta guardada.", reopened.delivery(saved)["questao-1.md"])
+        assertNull(reopened.saved("outra"))
     }
 
     @Test
@@ -153,12 +174,11 @@ class ExamWorkspaceTest {
 
     @Test
     fun `writeAnswer avisa quando nao consegue gravar`() = runTest {
-        val workspace = store()
-        val exam = ExamWorkspace(workspace, ExamFolderStore(temp.resolve("pastas.json")))
+        // Mexeram nas pastas fora do app (a árvore não deixa): há uma pasta no lugar do arquivo da resposta.
+        val workspace = store(InMemoryWorkspaceRepository(WorkspaceSnapshot(folders = setOf("prova-1", "prova-1/questao-1.md"))))
+        val folderStore = ExamFolderStore(temp.resolve("pastas-conflito.json")).also { it.put(ExamFolders("p1", "prova-1", emptyMap())) }
+        val exam = ExamWorkspace(workspace, folderStore)
         val folders = exam.open(view)
-        // O aluno apagou o .md pela árvore e criou uma pasta com o mesmo nome: o arquivo não pode ser recriado.
-        workspace.delete("prova-1/questao-1.md")
-        workspace.createFolder("prova-1/questao-1.md")
 
         val error = exam.writeAnswer(folders, 1, "resposta")
 
@@ -230,5 +250,50 @@ class ExamWorkspaceTest {
         assertNull(unwritable.get("p2"))
         // O disco recusou, mas a memória guarda: a prova segue com as mesmas pastas até o app fechar.
         assertEquals(folders, unwritable.get("p1"))
+    }
+
+    /** Achado 4 da revisão final: as pastas abertas pela prova ficam com a estrutura travada até o fim. */
+    @Test
+    fun `open trava a estrutura das pastas e das respostas da prova`() = runTest {
+        val workspace = store()
+        val exam = ExamWorkspace(workspace, ExamFolderStore(temp.resolve("pastas-estrutura.json")))
+        val folders = exam.open(view)
+
+        assertNotNull(workspace.rename(folders.answers, "minhas-respostas"))
+        assertNotNull(workspace.delete(exam.answerPath(folders, 1)))
+        assertNotNull(workspace.delete(folders.projects.getValue(3)))
+        settle()
+
+        assertEquals(folders, exam.saved("p1"))
+        assertTrue(exam.delivery(folders).keys.containsAll(listOf("questao-1.md", "questao-3/Login.kt")))
+    }
+
+    /** Achado 7 da revisão final: prova sem dissertativa não deixa uma pasta de respostas vazia no workspace. */
+    @Test
+    fun `prova sem dissertativa nao cria a pasta de respostas`() = runTest {
+        val workspace = store()
+        val exam = ExamWorkspace(workspace, ExamFolderStore(temp.resolve("pastas-sem-dissertativa.json")))
+        val onlyPractical = view.copy(questions = view.questions.filter { it.kind == ExamQuestionInfo.PRACTICAL })
+
+        val folders = exam.open(onlyPractical)
+
+        assertEquals(setOf("prova-1-questao-1", "prova-1-questao-2"), workspace.snapshot.value.folders)
+        assertEquals(mapOf(1 to "prova-1-questao-1", 2 to "prova-1-questao-2"), folders.projects)
+    }
+
+    /** Achado 8 da revisão final: só vai o questao-N.md de uma dissertativa da prova. */
+    @Test
+    fun `entrega leva so as respostas das dissertativas da prova`() = runTest {
+        val workspace = store()
+        val exam = ExamWorkspace(workspace, ExamFolderStore(temp.resolve("pastas-so-dissertativas.json")))
+        val folders = exam.open(view)
+        exam.writeAnswer(folders, 1, "Resposta.")
+        // O aluno criou outro questao-N.md na pasta de respostas (N não é dissertativa da prova).
+        workspace.createFile("prova-1/questao-7.md", "não é questão")
+
+        val delivery = exam.delivery(folders, drafts = mapOf(1 to "Resposta final.", 9 to "rascunho solto"))
+
+        assertEquals("Resposta final.", delivery["questao-1.md"])
+        assertFalse(delivery.keys.any { it == "questao-7.md" || it == "questao-9.md" }, "entrega: ${delivery.keys}")
     }
 }

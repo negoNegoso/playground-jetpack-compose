@@ -1,5 +1,6 @@
 package dev.playground.classroom.student
 
+import dev.playground.classroom.protocol.AssignmentRules
 import dev.playground.classroom.protocol.ExamImageRules
 import dev.playground.classroom.protocol.ExamInfo
 import dev.playground.classroom.protocol.ExamQuestionInfo
@@ -237,6 +238,51 @@ class ExamTrackerTest {
         assertEquals(QuestionImage.Loading, imageState("a.png"))
         tracker.image("p1", "a.png", base64(good))
         assertIs<QuestionImage.Ready>(imageState("a.png"))
+    }
+
+    /** Achado 1 da revisão final: um "professor" da rede manda 1000 questões; o aluno fica só com o que a prova permite. */
+    @Test
+    fun milQuestoesDaRedeViramNoMaximoDuasDeCadaTipo() {
+        val questions = (1..1000).map { n ->
+            val kind = if (n % 2 == 0) ExamQuestionInfo.ESSAY else ExamQuestionInfo.PRACTICAL
+            ExamQuestionInfo(kind, "Questão $n", mapOf("Main.kt" to "x"), image = null)
+        }
+        tracker.started(info.copy(questions = questions))
+
+        val kept = tracker.view.value!!.questions
+        assertEquals(listOf("Questão 1", "Questão 2", "Questão 3", "Questão 4"), kept.map { it.statement })
+        assertEquals(2, kept.count { it.kind == ExamQuestionInfo.ESSAY })
+        assertEquals(2, kept.count { it.kind == ExamQuestionInfo.PRACTICAL })
+    }
+
+    @Test
+    fun questaoDeTipoDesconhecidoEDescartada() {
+        val questions = listOf(
+            ExamQuestionInfo("video", "Grave um vídeo.", emptyMap(), image = null),
+            ExamQuestionInfo(ExamQuestionInfo.ESSAY, "Explique.", emptyMap(), image = null),
+            ExamQuestionInfo(ExamQuestionInfo.PRACTICAL, "Programe.", mapOf("Main.kt" to "x"), image = null),
+        )
+        tracker.started(info.copy(questions = questions))
+
+        assertEquals(listOf(ExamQuestionInfo.ESSAY, ExamQuestionInfo.PRACTICAL), tracker.view.value!!.questions.map { it.kind })
+    }
+
+    @Test
+    fun projetosSomadosComAsRespostasNaoPassamDoLimiteDeArquivosDaEntrega() {
+        val big = (1..60).associate { "Arquivo$it.kt" to "x" }
+        val questions = listOf(
+            ExamQuestionInfo(ExamQuestionInfo.ESSAY, "Explique.", emptyMap(), image = null),
+            ExamQuestionInfo(ExamQuestionInfo.PRACTICAL, "Programe A.", big, image = null),
+            ExamQuestionInfo(ExamQuestionInfo.PRACTICAL, "Programe B.", big, image = null),
+        )
+        tracker.started(info.copy(questions = questions))
+
+        val kept = tracker.view.value!!.questions
+        assertEquals(questions.size, kept.size)
+        // A entrega leva um questao-N.md por dissertativa e os arquivos de cada prática (uma prática vazia ganha Main.kt).
+        val deliveryFiles = kept.sumOf { if (it.kind == ExamQuestionInfo.ESSAY) 1 else maxOf(1, it.project.size) }
+        assertEquals(AssignmentRules.MAX_FILES, deliveryFiles)
+        assertTrue(kept[2].project.isNotEmpty(), "a segunda prática ainda recebe arquivos")
     }
 
     private fun png(side: Int): ByteArray = ByteArrayOutputStream().also {

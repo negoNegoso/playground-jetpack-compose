@@ -62,6 +62,8 @@ class ClassroomController private constructor(
     private val onExamEnded: (ExamFolders) -> Unit,
     /** Arquivos da entrega montados a partir das pastas da prova. */
     private val examDelivery: (ExamFolders) -> Map<String, String>,
+    /** Pastas guardadas de uma prova (de antes de o app fechar), ou nulo se ela nunca abriu aqui. */
+    private val savedExamFolders: (examId: String) -> ExamFolders?,
 ) {
     /** Pastas de cada prova no playground, para montar a entrega no fim. */
     private val foldersByExam = ConcurrentHashMap<String, ExamFolders>()
@@ -162,6 +164,16 @@ class ClassroomController private constructor(
     }
 
     /**
+     * Prova que terminou com o app fechado: as pastas guardadas dela ficam só para leitura e viram a entrega.
+     * Vazia se a prova nunca abriu aqui ou se algo falhar.
+     */
+    private fun endedAnswersOf(examId: String): Map<String, String> = runCatching {
+        val folders = foldersByExam[examId] ?: savedExamFolders(examId) ?: return emptyMap()
+        onExamEnded(folders)
+        examDelivery(folders)
+    }.getOrDefault(emptyMap())
+
+    /**
      * A cada poucos segundos, com o professor acompanhando, tira a foto do preview e
      * manda. Preview parado não é codificado de novo (economiza CPU do aluno). Qualquer falha
      * só faz a foto não ir.
@@ -251,6 +263,8 @@ class ClassroomController private constructor(
             onExamEnded: (ExamFolders) -> Unit = {},
             /** Monta a entrega a partir das pastas da prova (`questao-N.md` e `questao-N/<arquivo>`). */
             examDelivery: (ExamFolders) -> Map<String, String> = { emptyMap() },
+            /** Pastas guardadas de uma prova: o app que reabre depois do fim ainda entrega (atrasada por rede). */
+            savedExamFolders: (examId: String) -> ExamFolders? = { null },
         ): ClassroomController? = runCatching {
             lateinit var controller: ClassroomController
             val client = ClassroomClient(
@@ -259,10 +273,11 @@ class ClassroomController private constructor(
                 machine = machine,
                 examAnswers = { id -> controller.answersOf(id) },
                 pendingDir = pendingDir,
+                endedExamAnswers = { id -> controller.endedAnswersOf(id) },
             )
             controller = ClassroomController(
                 client, playgroundState, workspace, scope, onUpdateOffer, onAssignment,
-                frameIntervalMillis, onExamStarted, onExamEnded, examDelivery,
+                frameIntervalMillis, onExamStarted, onExamEnded, examDelivery, savedExamFolders,
             )
             controller
         }.getOrNull()

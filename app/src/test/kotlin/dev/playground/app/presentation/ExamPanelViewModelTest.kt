@@ -304,11 +304,11 @@ class ExamPanelViewModelTest {
 
     @Test
     fun `gravacao recusada mostra um aviso curto`() = runTest {
-        val f = fixture()
+        // Mexeram nas pastas fora do app (a árvore não deixa): há uma pasta no lugar do arquivo da resposta.
+        val conflict = WorkspaceSnapshot(folders = setOf("prova-1", "prova-1/questao-1.md"))
+        val f = fixture(conflict, saved = ExamFolders(view.examId, "prova-1", emptyMap()))
         f.start()
         runCurrent()
-        f.workspace.delete("prova-1/questao-1.md")
-        f.workspace.createFolder("prova-1/questao-1.md")
 
         f.viewModel.typeAnswer("resposta")
         advanceTimeBy(600)
@@ -346,7 +346,7 @@ class ExamPanelViewModelTest {
         runCurrent()
         f.viewModel.typeAnswer("rascunho da p1")
 
-        val other = ExamFolders("p2", "prova-1", emptyMap())
+        val other = ExamFolders("p2", "prova-1", emptyMap(), essays = setOf(1))
 
         assertEquals("", f.viewModel.delivery(other)["questao-1.md"])
     }

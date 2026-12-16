@@ -48,6 +48,7 @@ data class ExamPanelUiState(
 /** Caixa "Sua resposta" da dissertativa. */
 @Immutable
 data class EssayUiState(
+    /** Texto da resposta na caixa, com o que foi digitado e ainda não foi gravado. */
     val text: String,
     /** Ex.: "Salvo há 1 s em questao-1.md"; nulo antes da primeira gravação. */
     val savedText: String?,

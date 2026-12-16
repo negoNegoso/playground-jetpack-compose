@@ -122,6 +122,30 @@ class ExamRegistryTest {
     }
 
     @Test
+    fun entregaMarcadaComoAtrasadaComAProvaAindaAbertaChegaNoPrazo() {
+        registry.start("Prova 1", questions, emptyMap(), durationMinutes = 10)
+        // Reenvio de "Entregar agora" feito sem rede: chega com a prova aberta, então está no prazo.
+        val result = assertIs<SubmitResult.Accepted>(registry.recordSubmission("PC-01", submission(lateByNetwork = true)))
+        assertFalse(result.delivery.lateByNetwork)
+        assertFalse(result.receipt.lateByNetwork)
+    }
+
+    @Test
+    fun entregaAtrasadaNaoSubstituiAQueChegouNoPrazo() {
+        registry.start("Prova 1", questions, emptyMap(), durationMinutes = 5)
+        val onTime = assertIs<SubmitResult.Accepted>(registry.recordSubmission("PC-01", submission(content = "fun main() { 1 }")))
+        now += 300_000L + ExamRegistry.END_GRACE_MILLIS + 1L
+        registry.expireIfDue()
+        // App reaberto depois do fim reenvia as pastas (talvez editadas): fica valendo a entrega do prazo.
+        val late = assertIs<SubmitResult.Accepted>(
+            registry.recordSubmission("PC-01", submission(lateByNetwork = true, content = "fun main() { 2 }")),
+        )
+        assertTrue(late.isDuplicate)
+        assertEquals(onTime.receipt.code, late.receipt.code)
+        assertEquals("fun main() { 1 }", registry.runs.value.single().deliveries.getValue("PC-01").files.getValue("Main.kt"))
+    }
+
+    @Test
     fun entregaDepoisDaToleranciaDoFimSemMarcaDeRedeEhRecusada() {
         registry.start("Prova 1", questions, emptyMap(), durationMinutes = 5)
         now += 300_000L + ExamRegistry.END_GRACE_MILLIS + 1L

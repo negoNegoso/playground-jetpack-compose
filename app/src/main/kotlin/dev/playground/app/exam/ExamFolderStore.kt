@@ -10,9 +10,10 @@ import java.nio.file.Path
  * @property examId prova a que as pastas pertencem.
  * @property answers pasta das respostas dissertativas (`questao-N.md`).
  * @property projects pasta de cada questão prática, pelo número da questão (começa em 1).
+ * @property essays números das questões dissertativas (começam em 1): só os `questao-N.md` delas vão na entrega.
  */
 @Serializable
-data class ExamFolders(val examId: String, val answers: String, val projects: Map<Int, String>)
+data class ExamFolders(val examId: String, val answers: String, val projects: Map<Int, String>, val essays: Set<Int> = emptySet())
 
 /**
  * Guarda no disco as pastas de cada prova, para o app que fechou no meio da prova reabrir as mesmas

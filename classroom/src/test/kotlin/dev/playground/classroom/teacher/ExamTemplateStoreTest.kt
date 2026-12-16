@@ -188,4 +188,14 @@ class ExamTemplateStoreTest {
         assertNull(copy.questions[1].imageId)
         assertEquals(2, store.all().size)
     }
+
+    /** Achado 11 da revisão final: o projeto é limpo antes de conferir, então um .kt de caminho perigoso não conta. */
+    @Test
+    fun praticaCujoUnicoKtTemCaminhoPerigosoERecusada() {
+        val project = mapOf("../fora/Main.kt" to "fun main() {}", "Leia.md" to "Leia.")
+        val result = store.add("Prova 1", listOf(essay(), ExamQuestion.Practical("Programe.", project = project)), null)
+
+        assertEquals("O projeto da questão 2 não tem nenhum arquivo .kt.", result.exceptionOrNull()?.message)
+        assertTrue(store.all().isEmpty())
+    }
 }

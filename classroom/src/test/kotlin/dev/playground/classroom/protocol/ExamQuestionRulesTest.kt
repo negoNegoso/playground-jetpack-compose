@@ -87,4 +87,22 @@ class ExamQuestionRulesTest {
         assertTrue(text.contains("\"type\":\"practical\""))
         assertEquals(list, json.decodeFromString(kotlinx.serialization.builtins.ListSerializer(ExamQuestion.serializer()), text))
     }
+
+    /** Achado 2a da revisão final: a entrega do aluno não pode passar de AssignmentRules.MAX_FILES arquivos. */
+    @Test
+    fun projetosSomadosComAsDissertativasPassandoDoLimiteDeArquivosEhProblema() {
+        val project = (1..49).associate { "Arquivo$it.kt" to "x" }
+        val ok = ExamQuestionRules.problems(listOf(essay, ExamQuestion.Practical("Programe.", project = project)))
+        assertEquals(emptyList(), ok)
+
+        val problems = ExamQuestionRules.problems(listOf(essay, essay, ExamQuestion.Practical("Programe.", project = project)))
+        assertEquals(listOf(QuestionProblem.TooManyDeliveryFiles(51)), problems)
+        assertEquals("A entrega teria 51 arquivos; o limite é 50 (respostas e projetos somados).", problems.single().message)
+    }
+
+    @Test
+    fun praticaSemProjetoContaUmArquivoNaEntrega() {
+        val twoFiles = ExamQuestion.Practical("B", project = mapOf("A.kt" to "", "B.kt" to ""))
+        assertEquals(4, ExamQuestionRules.deliveryFiles(listOf(essay, practical, twoFiles)))
+    }
 }

@@ -41,6 +41,12 @@ sealed interface QuestionProblem {
         override val message get() = "Use no máximo ${ExamQuestionRules.MAX_PER_KIND} questões práticas."
     }
 
+    /** A entrega do aluno teria [files] arquivos, acima de [AssignmentRules.MAX_FILES]. */
+    data class TooManyDeliveryFiles(val files: Int) : QuestionProblem {
+        override val message get() =
+            "A entrega teria $files arquivos; o limite é ${AssignmentRules.MAX_FILES} (respostas e projetos somados)."
+    }
+
     /** Enunciados e projetos somam [chars] caracteres, acima do limite da prova. */
     data class TooLarge(val chars: Int) : QuestionProblem {
         override val message get() =
@@ -78,6 +84,8 @@ object ExamQuestionRules {
         if (practicals == 0) result += QuestionProblem.MissingPractical
         if (essays > MAX_PER_KIND) result += QuestionProblem.TooManyEssays
         if (practicals > MAX_PER_KIND) result += QuestionProblem.TooManyPracticals
+        val deliveryFiles = deliveryFiles(questions)
+        if (deliveryFiles > AssignmentRules.MAX_FILES) result += QuestionProblem.TooManyDeliveryFiles(deliveryFiles)
         val total = totalChars(questions)
         if (total > MAX_EXAM_CHARS) result += QuestionProblem.TooLarge(total)
         return result
@@ -86,6 +94,17 @@ object ExamQuestionRules {
     /** Mantém só os arquivos seguros do projeto, pelas mesmas regras dos enunciados de tarefa. */
     fun sanitizeProject(project: Map<String, String>): Map<String, String> =
         AssignmentRules.sanitize(Assignment("projeto", project)).files
+
+    /**
+     * Arquivos que a entrega do aluno leva: um `questao-N.md` por dissertativa e os arquivos do projeto de cada
+     * prática; a prática sem projeto ganha um `Main.kt`, então conta 1.
+     */
+    fun deliveryFiles(questions: List<ExamQuestion>): Int = questions.sumOf { question ->
+        when (question) {
+            is ExamQuestion.Essay -> 1
+            is ExamQuestion.Practical -> question.project.size.coerceAtLeast(1)
+        }
+    }
 
     /** Soma dos caracteres de enunciados e arquivos de projeto. */
     fun totalChars(questions: List<ExamQuestion>): Int =
