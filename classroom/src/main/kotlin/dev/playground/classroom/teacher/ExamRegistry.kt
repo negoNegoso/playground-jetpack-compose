@@ -48,6 +48,11 @@ data class ExamRun(
     val startedAtMillis: Long,
     val endsAtMillis: Long?,
     val ended: Boolean = false,
+    /**
+     * Quando a prova encerrou, no relógio do professor: o clique em encerrar, ou o [endsAtMillis] quando o tempo acabou.
+     * Nulo enquanto não encerrou. Conta a tolerância [ExamRegistry.END_GRACE_MILLIS] da entrega automática do fim.
+     */
+    val endedAtMillis: Long? = null,
     /** Última entrega de cada computador. */
     val deliveries: Map<String, Delivery> = emptyMap(),
     val target: ExamTarget = ExamTarget.AllFree,
@@ -145,7 +150,8 @@ class ExamRegistry(private val clock: () -> Long = System::currentTimeMillis) {
     fun end(examId: String): Boolean {
         val run = _runs.value.firstOrNull { it.id == examId } ?: return false
         if (run.ended) return false
-        publish(_runs.value.map { if (it.id == examId) it.copy(ended = true) else it })
+        val now = clock()
+        publish(_runs.value.map { if (it.id == examId) it.copy(ended = true, endedAtMillis = now) else it })
         return true
     }
 
@@ -159,7 +165,8 @@ class ExamRegistry(private val clock: () -> Long = System::currentTimeMillis) {
         val now = clock()
         val changed = _runs.value.map { run ->
             val end = run.endsAtMillis
-            if (!run.ended && end != null && now >= end) run.copy(ended = true) else run
+            // O fim é o horário marcado, mesmo que a conferência aconteça um pouco depois.
+            if (!run.ended && end != null && now >= end) run.copy(ended = true, endedAtMillis = end) else run
         }
         if (changed != _runs.value) publish(changed)
     }
@@ -201,7 +208,9 @@ class ExamRegistry(private val clock: () -> Long = System::currentTimeMillis) {
     }
 
     /**
-     * Grava a entrega do computador. Entrega depois do fim só entra se veio marcada como atrasada por rede.
+     * Grava a entrega do computador. Depois do fim, a entrega sem a marca de atraso por rede só entra até
+     * [END_GRACE_MILLIS] após o encerramento (é a entrega automática de quem recebeu o `ExamEnded`) e vale
+     * como no prazo; passada a janela é recusada. A entrega marcada como atrasada por rede entra a qualquer hora.
      * Reenvio com o mesmo conteúdo devolve o comprovante anterior, sem gravar de novo.
      */
     @Synchronized
@@ -211,7 +220,7 @@ class ExamRegistry(private val clock: () -> Long = System::currentTimeMillis) {
             ?: return SubmitResult.Refused("Nenhuma prova em andamento.")
         val owner = assigned[computer] ?: run.id.takeIf { matches(run.target, computer, semesterId = null) }
         if (owner != run.id) return SubmitResult.Refused("Entrega de outra prova.")
-        if (run.ended && !submission.lateByNetwork) return SubmitResult.Refused("A prova já terminou.")
+        if (run.ended && !submission.lateByNetwork && !withinEndGrace(run)) return SubmitResult.Refused("A prova já terminou.")
 
         val kept = AssignmentRules.sanitize(Assignment(run.title, submission.files)).files
         val dropped = submission.files.size - kept.size
@@ -234,6 +243,12 @@ class ExamRegistry(private val clock: () -> Long = System::currentTimeMillis) {
         return SubmitResult.Accepted(delivery, receiptOf(run.id, delivery), isDuplicate = false)
     }
 
+    /** A prova encerrou há no máximo [END_GRACE_MILLIS]. */
+    private fun withinEndGrace(run: ExamRun): Boolean {
+        val endedAt = run.endedAtMillis ?: return false
+        return clock() - endedAt <= END_GRACE_MILLIS
+    }
+
     private fun receiptOf(examId: String, delivery: Delivery) = TeacherMessage.ExamReceipt(
         examId = examId,
         receivedAtMillis = delivery.receivedAtMillis,
@@ -247,5 +262,13 @@ class ExamRegistry(private val clock: () -> Long = System::currentTimeMillis) {
         const val MIN_MINUTES = 5
         const val MAX_MINUTES = 360
         const val MAX_EXTENSION_MINUTES = 60
+
+        /**
+         * Tolerância depois do fim da prova para a entrega sem a marca de atraso por rede.
+         * O aluno só manda a entrega automática do fim depois de receber o `ExamEnded`, quando a prova já
+         * está encerrada aqui; essa entrega chega dentro desta janela e vale como no prazo. Passada a janela,
+         * só entra a entrega marcada como atrasada por rede.
+         */
+        const val END_GRACE_MILLIS = 60_000L
     }
 }

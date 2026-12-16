@@ -102,11 +102,65 @@ class ExamRegistryTest {
     }
 
     @Test
-    fun entregaDepoisDoFimSemMarcaDeRedeEhRecusada() {
+    fun entregaDepoisDaToleranciaDoFimSemMarcaDeRedeEhRecusada() {
         registry.start("Prova 1", questions, emptyMap(), durationMinutes = 5)
-        now += 300_000L
+        now += 300_000L + ExamRegistry.END_GRACE_MILLIS + 1L
         registry.expireIfDue()
-        assertIs<SubmitResult.Refused>(registry.recordSubmission("PC-01", submission(lateByNetwork = false)))
+        val refused = assertIs<SubmitResult.Refused>(registry.recordSubmission("PC-01", submission(lateByNetwork = false)))
+        assertEquals("A prova já terminou.", refused.reason)
+    }
+
+    @Test
+    fun professorEncerraEEntregaSemMarcaDentroDaToleranciaEhAceitaNoPrazo() {
+        registry.start("Prova livre", questions, emptyMap(), durationMinutes = null)
+        now += 120_000L
+        assertTrue(registry.end())
+        assertEquals(now, registry.current.value!!.endedAtMillis)
+
+        now += 10_000L
+        val accepted = assertIs<SubmitResult.Accepted>(registry.recordSubmission("PC-01", submission(lateByNetwork = false)))
+        assertFalse(accepted.delivery.lateByNetwork)
+        assertFalse(accepted.receipt.lateByNetwork)
+    }
+
+    @Test
+    fun professorEncerraEEntregaSemMarca61SegundosDepoisEhRecusada() {
+        registry.start("Prova livre", questions, emptyMap(), durationMinutes = null)
+        assertTrue(registry.end())
+        now += 61_000L
+        val refused = assertIs<SubmitResult.Refused>(registry.recordSubmission("PC-01", submission(lateByNetwork = false)))
+        assertEquals("A prova já terminou.", refused.reason)
+    }
+
+    @Test
+    fun tempoAcabaEEntregaSemMarcaDentroDaToleranciaEhAceitaNoPrazo() {
+        registry.start("Prova 1", questions, emptyMap(), durationMinutes = 5)
+        val endsAt = registry.current.value!!.endsAtMillis!!
+        // O relógio passa do fim antes de alguém conferir: o fim registrado é o horário marcado, não a conferência.
+        now = endsAt + 4_000L
+        registry.expireIfDue()
+        assertEquals(endsAt, registry.current.value!!.endedAtMillis)
+
+        now = endsAt + 10_000L
+        val accepted = assertIs<SubmitResult.Accepted>(registry.recordSubmission("PC-01", submission(lateByNetwork = false)))
+        assertFalse(accepted.delivery.lateByNetwork)
+    }
+
+    @Test
+    fun tempoAcabaEEntregaSemMarca61SegundosDepoisEhRecusada() {
+        registry.start("Prova 1", questions, emptyMap(), durationMinutes = 5)
+        val endsAt = registry.current.value!!.endsAtMillis!!
+        now = endsAt + 61_000L
+        val refused = assertIs<SubmitResult.Refused>(registry.recordSubmission("PC-01", submission(lateByNetwork = false)))
+        assertEquals("A prova já terminou.", refused.reason)
+    }
+
+    @Test
+    fun entregaComMarcaDeRedeMuitoDepoisDoFimContinuaAceita() {
+        registry.start("Prova 1", questions, emptyMap(), durationMinutes = 5)
+        now += 300_000L + 3_600_000L
+        val accepted = assertIs<SubmitResult.Accepted>(registry.recordSubmission("PC-01", submission(lateByNetwork = true)))
+        assertTrue(accepted.delivery.lateByNetwork)
     }
 
     @Test
