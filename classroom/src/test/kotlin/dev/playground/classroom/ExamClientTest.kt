@@ -152,6 +152,43 @@ class ExamClientTest {
         teacher.join(5_000)
     }
 
+    /** Achado 2b da revisão final: entrega grande demais sai do tamanho que cabe, chega inteira ao professor e avisa a questão. */
+    @Test
+    fun entregaGrandeDemaisSaiNoTamanhoQueCabeEAvisaAQuestao() = runBlocking {
+        val pendingDir = Files.createTempDirectory("pendentes-grande")
+        val server = ClassroomServer("Prof", parent, tcpPort = 0, discoveryPort = 0, keepAliveMillis = 50_000, readTimeoutMillis = 60_000)
+        val port = server.start()
+        val answers = mapOf("questao-1.md" to "Resposta.") + (1..60).associate { "questao-2/Arquivo$it.kt" to "fun a$it() {}" }
+        val client = ClassroomClient(
+            discovery = { listOf(TeacherEndpoint("127.0.0.1", port, "Prof")) },
+            parentScope = parent,
+            machine = { MachineInfo("PC-09", "aluno", "Linux") },
+            retryMillis = 10,
+            keepAliveMillis = 50_000,
+            examAnswers = { answers },
+            pendingDir = pendingDir,
+        )
+        client.start()
+        withTimeout(10_000) { while (client.state.value !is ConnectionState.Connected) delay(20) }
+        val questions = listOf(ExamQuestion.Essay("Explique."), ExamQuestion.Practical("Programe.", project = mapOf("Main.kt" to "fun main() {}")))
+        assertTrue(server.startExam("Prova G", questions, emptyMap(), durationMinutes = null))
+        withTimeout(10_000) { while (client.exam.value == null) delay(20) }
+        assertTrue(server.endExam())
+        withTimeout(10_000) { while (client.exam.value?.receipt == null) delay(20) }
+
+        val view = client.exam.value!!
+        assertEquals(listOf(2), view.oversized)
+        assertEquals(0, view.receipt!!.droppedFiles, "o professor recebe tudo que foi enviado, sem cortar nada")
+        val delivery = server.exam.runs.value.single().deliveries.getValue("PC-09")
+        assertEquals("Resposta.", delivery.files["questao-1.md"])
+        assertEquals(50, delivery.files.size)
+
+        client.stop()
+        server.stop()
+        pendingDir.toFile().deleteRecursively()
+        Unit
+    }
+
     private fun client(port: Int, clock: () -> Long = System::currentTimeMillis) = ClassroomClient(
         discovery = { listOf(TeacherEndpoint("127.0.0.1", port, "Prof")) },
         parentScope = parent,

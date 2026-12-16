@@ -2,6 +2,7 @@ package dev.playground.classroom.student
 
 import dev.playground.classroom.protocol.AssignmentRules
 import dev.playground.classroom.protocol.ExamClock
+import dev.playground.classroom.protocol.ExamDeliveryRules
 import dev.playground.classroom.protocol.ExamImageRules
 import dev.playground.classroom.protocol.ExamInfo
 import dev.playground.classroom.protocol.ExamQuestionInfo
@@ -50,6 +51,8 @@ data class ExamView(
     val refusal: String? = null,
     /** A conexão caiu durante a prova: uma entrega feita depois do fim vai marcada como atrasada por rede. */
     val disconnected: Boolean = false,
+    /** Questões (começam em 1) que não couberam inteiras na última entrega medida ([ExamDeliveryRules]); vazio se tudo coube. */
+    val oversized: List<Int> = emptyList(),
 )
 
 /** Estado da prova no aluno. Mensagens de outra prova são ignoradas. */
@@ -126,6 +129,9 @@ class ExamTracker(private val clock: () -> Long) {
     fun endedLocally(examId: String) = update(examId) { it.copy(ended = true) }
 
     fun receipt(receipt: TeacherMessage.ExamReceipt) = update(receipt.examId) { it.copy(receipt = receipt) }
+
+    /** A última entrega da prova [examId] foi medida: [questions] não couberam inteiras (vazio: tudo coube). */
+    fun measured(examId: String, questions: List<Int>) = update(examId) { it.copy(oversized = questions) }
 
     fun refused(examId: String, reason: String) = update(examId) { it.copy(refusal = reason) }
 

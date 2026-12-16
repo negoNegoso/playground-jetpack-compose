@@ -22,7 +22,8 @@ data class CheckItem(val ok: Boolean, val text: String)
 object ExamCheck {
     /**
      * Itens da conferência de [template], nesta ordem: composição; imagens que abrem (e uma linha por imagem que não
-     * abre); projeto de cada prática; tamanho da prova; e o aviso de cada questão sem imagem. [images] devolve os bytes
+     * abre); projeto de cada prática; tamanho da prova; entrega com arquivos demais (só se passar do limite); e o
+     * aviso de cada questão sem imagem. [images] devolve os bytes
      * de uma imagem pelo id, ou nulo se ela não existe mais.
      */
     fun of(template: ExamTemplate, images: (String) -> ByteArray?): List<CheckItem> {
@@ -34,6 +35,8 @@ object ExamCheck {
                 if (question is ExamQuestion.Practical) add(projectItem(index + 1, question.project))
             }
             add(sizeItem(questions))
+            ExamQuestionRules.problems(questions).filterIsInstance<QuestionProblem.TooManyDeliveryFiles>()
+                .forEach { add(CheckItem(false, it.message)) }
             questions.forEachIndexed { index, question ->
                 if (question.imageId == null) add(CheckItem(false, "Questão ${index + 1} não tem imagem (ok se for de propósito)"))
             }

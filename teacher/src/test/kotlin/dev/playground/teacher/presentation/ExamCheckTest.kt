@@ -154,4 +154,15 @@ class ExamCheckTest {
         val exam = template(listOf(ExamQuestion.Essay("Um."), ExamQuestion.Practical("Dois.", project = project)), minutes = null)
         assertEquals("Tempo de prova 00:00 · tempo parado", ExamPreviewUiState.of(exam) { null }.timeText)
     }
+
+    /** Achado 2a da revisão final: a conferência mostra a entrega que passaria do limite de arquivos. */
+    @Test
+    fun `entrega com arquivos demais aparece como problema`() {
+        val big = (1..50).associate { "Arquivo$it.kt" to "fun a() {}" }
+        val exam = template(listOf(ExamQuestion.Essay("Explique."), ExamQuestion.Practical("Programe.", project = big)))
+
+        val items = ExamCheck.of(exam, store::read)
+
+        assertTrue(CheckItem(false, "A entrega teria 51 arquivos; o limite é 50 (respostas e projetos somados).") in items)
+    }
 }

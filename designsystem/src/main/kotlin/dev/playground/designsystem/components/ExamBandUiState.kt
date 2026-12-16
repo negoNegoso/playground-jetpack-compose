@@ -12,4 +12,6 @@ data class ExamBandUiState(
     val refusal: String?,
     /** Mostra "Entregar agora". */
     val canSubmitNow: Boolean,
+    /** Aviso sobre a entrega (ex.: questão grande demais); nulo quando não há. */
+    val warning: String? = null,
 )
