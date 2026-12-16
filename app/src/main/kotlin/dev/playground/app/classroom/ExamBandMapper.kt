@@ -1,18 +1,10 @@
 package dev.playground.app.classroom
 
 import dev.playground.classroom.student.ExamView
+import dev.playground.designsystem.components.ExamBandUiState
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-
-/** Faixa da prova no playground do aluno. Texto pronto: a tela só desenha. */
-data class ExamBandUiState(
-    val title: String,
-    val timeText: String,
-    val receiptText: String?,
-    val refusal: String?,
-    val canSubmitNow: Boolean,
-)
 
 /** Converte o estado da prova em textos da faixa (tempo, entrega, comprovante). */
 object ExamBandMapper {

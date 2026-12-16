@@ -34,11 +34,13 @@ import dev.playground.designsystem.components.StudentCardActions
 import dev.playground.designsystem.components.StudentCardUiState
 import dev.playground.teacher.assignment.ExamFilePicker
 import dev.playground.teacher.presentation.ExamEditorState
+import dev.playground.teacher.presentation.ExamPreviewUiState
 import dev.playground.teacher.presentation.ExamTemplateRow
 import dev.playground.teacher.presentation.TeacherUiState
 import dev.playground.teacher.ui.components.AnnouncementDialog
 import dev.playground.teacher.ui.components.ApplyExamDialog
 import dev.playground.teacher.ui.components.ConnectionPanel
+import dev.playground.teacher.ui.components.ExamPreviewWindow
 import dev.playground.teacher.ui.components.ExamTemplateDialog
 import dev.playground.teacher.ui.components.ExamTemplatesPanel
 import dev.playground.teacher.ui.components.SemesterNameDialog
@@ -73,6 +75,13 @@ fun TeacherScreen(
     val openEditor: (String?) -> Unit = { id ->
         val session = ++editorSession
         actions.onOpenExamEditor(id) { loaded -> if (session == editorSession) examEditor = loaded }
+    }
+    // Prévia "como o aluno vê" aberta; cada abertura ganha um número, como o editor, e resposta antiga é ignorada.
+    var examPreview by remember { mutableStateOf<ExamPreviewUiState?>(null) }
+    var previewSession by remember { mutableStateOf(0) }
+    val openPreview: (String) -> Unit = { id ->
+        val session = ++previewSession
+        actions.onOpenExamPreview(id) { loaded -> if (session == previewSession) examPreview = loaded }
     }
     var semesterEditing by remember { mutableStateOf<SemesterEditing?>(null) }
     var semesterStudent by remember { mutableStateOf<String?>(null) }
@@ -144,6 +153,7 @@ fun TeacherScreen(
                         onEdit = { id -> openEditor(id) },
                         onDuplicate = actions::onDuplicateExamTemplate,
                         onNew = { openEditor(null) },
+                        onPreview = openPreview,
                         modifier = Modifier.padding(horizontal = spacing.stackMd, vertical = spacing.stackMd),
                     )
                     SemestersPanel(
@@ -210,22 +220,40 @@ fun TeacherScreen(
         ExamTemplateDialog(
             initial = initial,
             picker = examFilePicker,
-            // A prévia "como o aluno vê" depois de salvar chega na Task 12; por ora salvar só fecha o editor.
             saving = examSaving,
             onSave = { state ->
                 if (!examSaving) {
                     examSaving = true
                     val session = editorSession
-                    actions.onSaveExamTemplate(state, onFailed = { examSaving = false }) {
+                    actions.onSaveExamTemplate(state, onFailed = { examSaving = false }) { savedId ->
                         examSaving = false
                         // Só fecha o editor deste salvamento; um editor aberto depois (outro número) fica como está.
-                        if (session == editorSession) examEditor = null
+                        if (session == editorSession) {
+                            examEditor = null
+                            // Salvou: abre a prévia "como o aluno vê" da prova gravada.
+                            openPreview(savedId)
+                        }
                     }
                 }
             },
             onDismiss = {
                 editorSession++
                 examEditor = null
+            },
+        )
+    }
+
+    examPreview?.let { preview ->
+        ExamPreviewWindow(
+            state = preview,
+            onClose = {
+                previewSession++
+                examPreview = null
+            },
+            onEdit = {
+                previewSession++
+                examPreview = null
+                openEditor(preview.templateId)
             },
         )
     }

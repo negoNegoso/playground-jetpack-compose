@@ -1,14 +1,8 @@
 package dev.playground.app.ui.components.exam
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -24,11 +18,12 @@ import dev.playground.app.presentation.EssayUiState
 import dev.playground.app.presentation.ExamPanelUiState
 import dev.playground.designsystem.AcademicTheme
 import dev.playground.designsystem.components.EssayAnswerField
+import dev.playground.designsystem.components.EssayQuestionBody
 import dev.playground.designsystem.components.ExamQuestionTabs
 import dev.playground.designsystem.components.ImageViewerDialog
 import dev.playground.designsystem.components.PillTone
+import dev.playground.designsystem.components.PracticalQuestionBody
 import dev.playground.designsystem.components.PrimaryButton
-import dev.playground.designsystem.components.QuestionStatement
 import dev.playground.designsystem.components.StatusPill
 import dev.playground.designsystem.components.decodeStatementImage
 
@@ -60,7 +55,8 @@ interface ExamPanelActions {
  * que foi copiado dentro do playground.
  *
  * Na dissertativa o enunciado ocupa no máximo metade da altura (rola se passar) e a caixa estica no
- * resto, com "Salvo há…" e o contador sempre à vista no pé do painel.
+ * resto, com "Salvo há…" e o contador sempre à vista no pé do painel. O corpo de cada questão
+ * ([EssayQuestionBody], [PracticalQuestionBody]) vem do designsystem, o mesmo da prévia do professor.
  */
 @Composable
 fun ExamPanel(state: ExamPanelUiState, pasteGuard: PasteGuard, actions: ExamPanelActions, modifier: Modifier = Modifier) {
@@ -77,11 +73,7 @@ fun ExamPanel(state: ExamPanelUiState, pasteGuard: PasteGuard, actions: ExamPane
             if (essay != null) {
                 EssayQuestion(state, essay, pasteGuard, actions, Modifier.weight(1f))
             } else {
-                Column(
-                    Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(spacing.stackMd),
-                    verticalArrangement = Arrangement.spacedBy(spacing.stackMd),
-                ) {
-                    QuestionStatement(state.statement, state.image, onOpenImage = { actions.openImage(state.selected) })
+                PracticalQuestionBody(state.statement, state.image, onOpenImage = { actions.openImage(state.selected) }, Modifier.weight(1f)) {
                     state.project?.let { project ->
                         PrimaryButton(onClick = { actions.openProject(state.selected) }, enabled = project.entryFile != null) {
                             Text(project.openLabel, style = MaterialTheme.typography.labelLarge)
@@ -99,10 +91,10 @@ fun ExamPanel(state: ExamPanelUiState, pasteGuard: PasteGuard, actions: ExamPane
 }
 
 /**
- * Dissertativa: enunciado em cima (até [STATEMENT_MAX_SHARE] da altura, com rolagem própria) e a caixa
- * esticada no resto. O texto da caixa fica aqui, em estado local, e vai ao ViewModel a cada mudança:
- * se viesse de volta pelo `StateFlow` (assíncrono), a digitação rápida perderia letras ou o cursor pularia.
- * Volta a ler o texto do ViewModel quando a caixa liga ou desliga (pastas abriram, prova encerrou).
+ * Dissertativa: enunciado em cima e a caixa esticada no resto ([EssayQuestionBody]). O texto da caixa fica
+ * aqui, em estado local, e vai ao ViewModel a cada mudança: se viesse de volta pelo `StateFlow` (assíncrono),
+ * a digitação rápida perderia letras ou o cursor pularia. Volta a ler o texto do ViewModel quando a caixa liga
+ * ou desliga (pastas abriram, prova encerrou).
  */
 @Composable
 private fun EssayQuestion(
@@ -112,32 +104,22 @@ private fun EssayQuestion(
     actions: ExamPanelActions,
     modifier: Modifier = Modifier,
 ) {
-    val spacing = AcademicTheme.spacing
     var text by remember(essay.enabled) { mutableStateOf(essay.text) }
-    BoxWithConstraints(modifier.fillMaxWidth().padding(spacing.stackMd)) {
-        val statementMaxHeight = maxHeight * STATEMENT_MAX_SHARE
-        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(spacing.stackMd)) {
-            Column(Modifier.heightIn(max = statementMaxHeight).verticalScroll(rememberScrollState())) {
-                QuestionStatement(state.statement, state.image, onOpenImage = { actions.openImage(state.selected) })
-            }
-            ProvideGuardedClipboard(pasteGuard, actions::onPasteBlocked) {
-                EssayAnswerField(
-                    value = text,
-                    onValueChange = { typed ->
-                        text = typed.take(essay.maxLength)
-                        actions.typeAnswer(text)
-                    },
-                    savedText = essay.savedText,
-                    counterText = essay.counterText,
-                    enabled = essay.enabled,
-                    modifier = Modifier.weight(1f),
-                    fillHeight = true,
-                )
-            }
-            essay.saveError?.let { StatusPill(it, PillTone.Warning) }
+    EssayQuestionBody(state.statement, state.image, onOpenImage = { actions.openImage(state.selected) }, modifier) {
+        ProvideGuardedClipboard(pasteGuard, actions::onPasteBlocked) {
+            EssayAnswerField(
+                value = text,
+                onValueChange = { typed ->
+                    text = typed.take(essay.maxLength)
+                    actions.typeAnswer(text)
+                },
+                savedText = essay.savedText,
+                counterText = essay.counterText,
+                enabled = essay.enabled,
+                modifier = Modifier.weight(1f),
+                fillHeight = true,
+            )
         }
+        essay.saveError?.let { StatusPill(it, PillTone.Warning) }
     }
 }
-
-/** Fração da altura do painel que o enunciado da dissertativa pode ocupar; o resto é da caixa. */
-private const val STATEMENT_MAX_SHARE = 0.5f

@@ -306,6 +306,22 @@ class TeacherViewModel(
     }
 
     /**
+     * Prévia "como o aluno vê" da prova cadastrada [id], com a conferência e as imagens lidas do disco
+     * (no ioDispatcher, nunca na thread da tela). Nula se a prova não existe mais.
+     */
+    suspend fun previewFor(id: String): ExamPreviewUiState? = withContext(ioDispatcher) {
+        templates?.all()?.firstOrNull { it.id == id }?.let { template -> ExamPreviewUiState.of(template) { images?.read(it) } }
+    }
+
+    /** Abre a prévia da prova [id] sem travar a tela; [onLoaded] recebe o estado pronto. Prova que sumiu só avisa. */
+    fun openExamPreview(id: String, onLoaded: (ExamPreviewUiState) -> Unit) {
+        scope.launch {
+            val preview = previewFor(id)
+            if (preview == null) showNotice("Prova cadastrada não encontrada.") else onLoaded(preview)
+        }
+    }
+
+    /**
      * Salva a prova do editor: grava antes as imagens novas, depois cria (id nulo) ou atualiza a prova.
      * Deu certo: avisa e chama [onSaved] com o id da prova. Falhou: avisa o motivo, chama [onFailed] e não chama [onSaved]
      * (as imagens novas gravadas nessa tentativa são apagadas).

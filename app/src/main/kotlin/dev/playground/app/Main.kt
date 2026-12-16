@@ -27,7 +27,6 @@ import dev.playground.app.ui.PlaygroundScreen
 import dev.playground.app.ui.components.GraphicsLayerPreviewCapture
 import dev.playground.app.ui.components.classroom.ClassroomActions
 import dev.playground.app.ui.components.classroom.ClassroomStatus
-import dev.playground.app.ui.components.classroom.ExamBand
 import dev.playground.app.ui.components.classroom.SemesterChoiceDialog
 import dev.playground.app.ui.components.exam.ExamPanel
 import dev.playground.app.ui.components.exam.ExamPanelActions
@@ -38,6 +37,7 @@ import dev.playground.classroom.machine.MachineInfoProvider
 import dev.playground.designsystem.AcademicSizes
 import dev.playground.designsystem.AcademicTheme
 import dev.playground.designsystem.components.AnnouncementBanner
+import dev.playground.designsystem.components.ExamBand
 import dev.playground.designsystem.components.UpdateBadge
 import dev.playground.engine.EmbeddedKotlinCompiler
 import dev.playground.updater.AppId
