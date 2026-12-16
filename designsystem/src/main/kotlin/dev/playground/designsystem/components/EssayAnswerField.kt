@@ -22,9 +22,8 @@ import dev.playground.designsystem.AcademicTheme
  * em questao-1.md"; null esconde) e [counterText] (ex.: "412 de 20 000 caracteres").
  *
  * [enabled] false (prévia do professor, prova encerrada) não aceita digitação.
- * [pasteGuard] é aplicado ao campo de texto: é o gancho do app para o bloqueio de colar de
- * fora (modo prova). O componente não decide nada sobre colar; quem chama pode também
- * envolvê-lo no provedor de clipboard do app.
+ * O componente não decide nada sobre colar: o app bloqueia a cola de fora (modo prova) trocando o
+ * `LocalClipboard` em volta dele, como faz com o editor.
  */
 @Composable
 fun EssayAnswerField(
@@ -33,7 +32,6 @@ fun EssayAnswerField(
     savedText: String?,
     counterText: String,
     enabled: Boolean,
-    pasteGuard: Modifier,
     modifier: Modifier = Modifier,
 ) {
     val extra = AcademicTheme.colors
@@ -55,7 +53,7 @@ fun EssayAnswerField(
                 disabledTextColor = extra.textMuted,
                 cursorColor = extra.brand,
             ),
-            modifier = pasteGuard.fillMaxWidth().heightIn(min = AcademicSizes.essayAnswerMinHeight),
+            modifier = Modifier.fillMaxWidth().heightIn(min = AcademicSizes.essayAnswerMinHeight),
         )
         // Em janela estreita o contador desce para baixo do "Salvo há…".
         FlowRow(

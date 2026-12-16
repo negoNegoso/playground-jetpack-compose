@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asComposeImageBitmap
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -15,8 +14,6 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -197,7 +194,6 @@ class ExamQuestionComponentsTest {
                 savedText = "Salvo há 1 s em questao-1.md",
                 counterText = "412 de 20 000 caracteres",
                 enabled = true,
-                pasteGuard = Modifier,
             )
         }
         onNodeWithText("Sua resposta").assertIsDisplayed()
@@ -210,7 +206,7 @@ class ExamQuestionComponentsTest {
     @Test
     fun `em 360 sem salvamento ainda mostra so o contador`() = runComposeUiTest {
         inWidth(360.dp) {
-            EssayAnswerField("", {}, savedText = null, counterText = "0 de 20 000 caracteres", enabled = true, pasteGuard = Modifier)
+            EssayAnswerField("", {}, savedText = null, counterText = "0 de 20 000 caracteres", enabled = true)
         }
         onNodeWithText("Sua resposta").assertIsDisplayed()
         onNodeWithText("0 de 20 000 caracteres").assertIsDisplayed()
@@ -220,22 +216,12 @@ class ExamQuestionComponentsTest {
     fun `desabilitada nao aceita digitacao`() = runComposeUiTest {
         inWidth(360.dp) {
             EssayAnswerField(
-                "Olá", { events += "texto:$it" }, savedText = null, counterText = "3 de 20 000 caracteres", enabled = false, pasteGuard = Modifier,
+                "Olá", { events += "texto:$it" }, savedText = null, counterText = "3 de 20 000 caracteres", enabled = false,
             )
         }
         onNodeWithText("Olá").assertIsNotEnabled()
         assertFails { onNodeWithText("Olá").performTextInput("!") }
         assertEquals(emptyList(), events)
-    }
-
-    @Test
-    fun `guarda de colar vai no campo de texto`() = runComposeUiTest {
-        inWidth(1280.dp) {
-            EssayAnswerField(
-                "", {}, savedText = null, counterText = "0 de 20 000 caracteres", enabled = true, pasteGuard = Modifier.testTag("guarda"),
-            )
-        }
-        onNode(hasTestTag("guarda").and(hasSetTextAction())).assertIsDisplayed()
     }
 
     // ImageViewerDialog (conteúdo; a janela em si não abre em teste sem tela)
