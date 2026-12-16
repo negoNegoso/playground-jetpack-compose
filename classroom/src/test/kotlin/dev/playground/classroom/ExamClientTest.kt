@@ -12,6 +12,7 @@ import dev.playground.classroom.protocol.StudentMessage
 import dev.playground.classroom.protocol.TeacherMessage
 import dev.playground.classroom.student.ClassroomClient
 import dev.playground.classroom.student.ConnectionState
+import dev.playground.classroom.student.PendingDelivery
 import dev.playground.classroom.student.QuestionImage
 import dev.playground.classroom.teacher.ClassroomServer
 import dev.playground.classroom.teacher.ExamDeliveryStore
@@ -184,6 +185,82 @@ class ExamClientTest {
         assertEquals(50, delivery.files.size)
 
         client.stop()
+        server.stop()
+        pendingDir.toFile().deleteRecursively()
+        Unit
+    }
+
+    /** Aluno que recebeu a prova [title] e fechou o app (o cliente para) antes do fim. */
+    private suspend fun studentLeftDuringExam(server: ClassroomServer, port: Int, title: String): String {
+        val first = ClassroomClient(
+            discovery = { listOf(TeacherEndpoint("127.0.0.1", port, "Prof")) },
+            parentScope = parent,
+            machine = { MachineInfo("PC-10", "aluno", "Linux") },
+            retryMillis = 10,
+            keepAliveMillis = 50_000,
+        )
+        first.start()
+        withTimeout(10_000) { while (first.state.value !is ConnectionState.Connected) delay(20) }
+        assertTrue(server.startExam(title, pratica(mapOf("Main.kt" to "fun main() {}")), emptyMap(), durationMinutes = null))
+        withTimeout(10_000) { while (first.exam.value == null) delay(20) }
+        first.stop()
+        return first.exam.value!!.examId
+    }
+
+    /** Achado 3 da revisão final: o app reabre depois do fim, sem a prova na memória, e ainda entrega (atrasada por rede). */
+    @Test
+    fun appQueReabreDepoisDoFimEntregaAsPastasGuardadasComoAtrasada() = runBlocking {
+        val server = ClassroomServer("Prof", parent, tcpPort = 0, discoveryPort = 0, keepAliveMillis = 50_000, readTimeoutMillis = 60_000)
+        val port = server.start()
+        val examId = studentLeftDuringExam(server, port, "Prova R")
+        assertTrue(server.endExam())
+
+        val asked = mutableListOf<String>()
+        val reopened = ClassroomClient(
+            discovery = { listOf(TeacherEndpoint("127.0.0.1", port, "Prof")) },
+            parentScope = parent,
+            machine = { MachineInfo("PC-10", "aluno", "Linux") },
+            retryMillis = 10,
+            keepAliveMillis = 50_000,
+            endedExamAnswers = { id -> asked += id; mapOf("questao-1/Main.kt" to "fun main() { println(1) }") },
+        )
+        reopened.start()
+        withTimeout(10_000) { while (server.exam.runs.value.single().deliveries["PC-10"] == null) delay(20) }
+
+        val delivery = server.exam.runs.value.single().deliveries.getValue("PC-10")
+        assertTrue(delivery.lateByNetwork)
+        assertEquals(mapOf("questao-1/Main.kt" to "fun main() { println(1) }"), delivery.files)
+        assertEquals(listOf(examId), asked)
+        assertNull(reopened.exam.value, "sem a prova na memória, a tela não volta a mostrar a prova")
+        reopened.stop()
+        server.stop()
+    }
+
+    /** Achado 3 da revisão final: pendência reenviada no começo da sessão chegou atrasada pela rede, por definição. */
+    @Test
+    fun pendenciaReenviadaAoReconectarVaiMarcadaComoAtrasadaPorRede() = runBlocking {
+        val pendingDir = Files.createTempDirectory("pendentes-reenvio")
+        val server = ClassroomServer("Prof", parent, tcpPort = 0, discoveryPort = 0, keepAliveMillis = 50_000, readTimeoutMillis = 60_000)
+        val port = server.start()
+        val examId = studentLeftDuringExam(server, port, "Prova P")
+        // "Entregar agora" sem conexão: a pendência foi guardada sem a marca de atraso.
+        PendingDelivery(pendingDir).save(examId, mapOf("questao-1/Main.kt" to "fun main() {}"), submittedAtMillis = 1L, lateByNetwork = false)
+        assertTrue(server.endExam())
+
+        val reopened = ClassroomClient(
+            discovery = { listOf(TeacherEndpoint("127.0.0.1", port, "Prof")) },
+            parentScope = parent,
+            machine = { MachineInfo("PC-10", "aluno", "Linux") },
+            retryMillis = 10,
+            keepAliveMillis = 50_000,
+            pendingDir = pendingDir,
+        )
+        reopened.start()
+        withTimeout(10_000) { while (server.exam.runs.value.single().deliveries["PC-10"] == null) delay(20) }
+
+        assertTrue(server.exam.runs.value.single().deliveries.getValue("PC-10").lateByNetwork)
+        withTimeout(5_000) { while (!pendingDir.toFile().listFiles().isNullOrEmpty()) delay(20) }
+        reopened.stop()
         server.stop()
         pendingDir.toFile().deleteRecursively()
         Unit

@@ -108,6 +108,27 @@ class ExamWorkspaceTest {
         assertEquals(setOf("prova-1", "prova-1-questao-2", "prova-1-questao-3"), after.snapshot.value.folders)
     }
 
+    /** Achado 3 da revisão final: o app reabre depois do fim e acha as pastas da prova sem abri-la de novo. */
+    @Test
+    fun `app reabre depois do fim e a entrega sai das pastas guardadas`() = runTest {
+        val root = temp.resolve("workspace-fim")
+        val storeFile = temp.resolve("dados/pastas-fim.json")
+        val before = store(FileSystemWorkspaceRepository(root))
+        val first = ExamWorkspace(before, ExamFolderStore(storeFile))
+        val folders = first.open(view)
+        first.writeAnswer(folders, 1, "Resposta guardada.")
+        before.flushAll()
+        settle()
+
+        val after = store(FileSystemWorkspaceRepository(root))
+        val reopened = ExamWorkspace(after, ExamFolderStore(storeFile))
+        val saved = assertNotNull(reopened.saved("p1"))
+
+        assertEquals(folders, saved)
+        assertEquals("Resposta guardada.", reopened.delivery(saved)["questao-1.md"])
+        assertNull(reopened.saved("outra"))
+    }
+
     @Test
     fun `pasta guardada que sumiu do disco e criada de novo`() = runTest {
         val storeFile = temp.resolve("pastas.json")

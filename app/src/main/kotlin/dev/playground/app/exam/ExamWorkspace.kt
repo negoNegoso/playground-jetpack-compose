@@ -39,6 +39,9 @@ class ExamWorkspace(private val workspace: WorkspaceStore, private val store: Ex
         return ExamFolders(view.examId, answers, projects).also(store::put)
     }
 
+    /** Pastas guardadas da prova [examId] (o app fechou e reabriu), ou nulo se ela nunca abriu aqui. */
+    fun saved(examId: String): ExamFolders? = store.get(examId)
+
     /** Arquivo da resposta da questão dissertativa [number]: `<respostas>/questao-N.md`. */
     fun answerPath(folders: ExamFolders, number: Int): String = answerPath(folders.answers, number)
 

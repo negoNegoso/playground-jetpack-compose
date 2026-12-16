@@ -115,6 +115,8 @@ private fun runPlayground() = application {
                 },
                 // O painel soma à entrega o que foi digitado há menos de 500 ms e ainda não está no disco.
                 examDelivery = { folders -> examPanelRef.get()?.delivery(folders) ?: examWorkspace.delivery(folders) },
+                // O app reabriu depois do fim: as pastas guardadas ainda viram a entrega.
+                savedExamFolders = examWorkspace::saved,
             )
         }
         LaunchedEffect(classroom) { classroom?.attachPreviewCapture(previewCapture) }
