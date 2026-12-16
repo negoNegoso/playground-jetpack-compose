@@ -1,15 +1,18 @@
 package dev.playground.teacher.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
@@ -21,112 +24,265 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.unit.dp
+import dev.playground.classroom.protocol.ExamImageRules
+import dev.playground.designsystem.AcademicBreakpoints
 import dev.playground.designsystem.AcademicSizes
 import dev.playground.designsystem.AcademicTheme
+import dev.playground.designsystem.components.PanelCard
+import dev.playground.designsystem.components.PanelHeader
+import dev.playground.designsystem.components.PlaygroundDialog
 import dev.playground.designsystem.components.PrimaryButton
+import dev.playground.designsystem.components.QuestionEditorActions
+import dev.playground.designsystem.components.QuestionEditorCard
+import dev.playground.designsystem.components.QuestionEditorUiState
 import dev.playground.designsystem.components.SecondaryButton
-import dev.playground.teacher.presentation.ExamTemplateForm
-
-/** Dados que o formulário devolve ao salvar. [durationMinutes] nulo: sem horário. */
-data class ExamTemplateDraft(val title: String, val durationMinutes: Int?)
+import dev.playground.teacher.assignment.AssignmentLoader
+import dev.playground.teacher.assignment.ExamFilePicker
+import dev.playground.teacher.presentation.ExamEditorState
+import dev.playground.teacher.presentation.ProjectDraft
+import dev.playground.teacher.presentation.QuestionDraft
+import dev.playground.teacher.presentation.QuestionKind
+import java.io.ByteArrayInputStream
+import java.nio.file.Files
+import java.nio.file.Path
+import javax.imageio.ImageIO
 
 /**
- * Formulário de "Nova prova" (quando [isNew]) e "Editar prova".
- * [folderName]: nome da pasta do enunciado já escolhida, ou nulo.
- * [onPickFolder]: abre o seletor de pasta; o resultado volta pela tela.
- * Responsivo: o diálogo ocupa a largura disponível e rola se a janela for baixa.
+ * "Nova prova" (quando [initial] não tem id) e "Editar prova" numa janela própria e redimensionável.
+ * [onSave] recebe o estado pronto para salvar; quem chama fecha a janela quando a prova for salva.
  */
 @Composable
 fun ExamTemplateDialog(
-    isNew: Boolean,
-    initialTitle: String,
-    initialDurationMinutes: Int?,
-    folderName: String?,
-    onPickFolder: () -> Unit,
-    onSave: (ExamTemplateDraft) -> Unit,
+    initial: ExamEditorState,
+    picker: ExamFilePicker,
+    onSave: (ExamEditorState) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var title by remember { mutableStateOf(initialTitle) }
-    var timed by remember { mutableStateOf(initialDurationMinutes != null) }
-    var minutesText by remember { mutableStateOf((initialDurationMinutes ?: 60).toString()) }
-    val result = ExamTemplateForm.validate(title, timed, minutesText, hasFiles = isNew.not() || folderName != null)
+    PlaygroundDialog(
+        title = if (initial.id == null) "Nova prova" else "Editar prova",
+        onDismiss = onDismiss,
+        width = DIALOG_WIDTH,
+        height = DIALOG_HEIGHT,
+        resizable = true,
+    ) {
+        ExamTemplateEditor(initial, picker, onSave, onDismiss, Modifier.weight(1f))
+    }
+}
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-        modifier = Modifier.widthIn(max = AcademicSizes.dialogMaxWidth),
-        title = {
-            Text(
-                if (isNew) "Nova prova" else "Editar prova",
-                style = MaterialTheme.typography.headlineSmall,
-                color = AcademicTheme.colors.text,
-            )
-        },
-        text = {
+/**
+ * Conteúdo do editor de prova: coluna "Dados da prova" + "Composição" e, ao lado, um [QuestionEditorCard] por
+ * questão com "+ Dissertativa" / "+ Prática". Abaixo de [AcademicBreakpoints.CompactMax] tudo vira uma coluna.
+ * Embaixo, os problemas que impedem salvar e os botões "Cancelar" / "Salvar prova".
+ * Imagem e projeto vêm de [picker].
+ */
+@Composable
+fun ExamTemplateEditor(
+    initial: ExamEditorState,
+    picker: ExamFilePicker,
+    onSave: (ExamEditorState) -> Unit,
+    onCancel: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var state by remember(initial) { mutableStateOf(initial) }
+    var projectError by remember { mutableStateOf<String?>(null) }
+    val update: (ExamEditorState) -> Unit = { state = it }
+    val pickProject: (String) -> Unit = { key ->
+        picker.pickProjectFolder()?.let { folder ->
+            runCatching { ProjectDraft(folder.fileName.toString(), AssignmentLoader.load(folder).files) }
+                .onSuccess { project -> state = state.edit(key) { it.copy(project = project) }; projectError = null }
+                .onFailure { projectError = "Não foi possível ler o projeto: ${it.message}" }
+        }
+    }
+    val pickImage: (String) -> Unit = { key ->
+        picker.pickImage()?.let { path -> state = attachImageFile(state, key, path) }
+    }
+    val spacing = AcademicTheme.spacing
+
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(spacing.stackSm)) {
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            val questions: @Composable ColumnScope.() -> Unit = { QuestionList(state, update, pickImage, pickProject) }
+            if (maxWidth <= AcademicBreakpoints.CompactMax) {
+                Column(
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(spacing.stackMd),
+                ) {
+                    ExamDataCard(state, update)
+                    CompositionCard(state)
+                    questions()
+                }
+            } else {
+                Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(spacing.gutter)) {
+                    Column(
+                        Modifier.width(AcademicSizes.teacherSidePanelWidth).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(spacing.stackMd),
+                    ) {
+                        ExamDataCard(state, update)
+                        CompositionCard(state)
+                    }
+                    Column(
+                        Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(spacing.stackMd),
+                        content = questions,
+                    )
+                }
+            }
+        }
+        val problems = state.errors + listOfNotNull(projectError)
+        if (problems.isNotEmpty()) {
             Column(
-                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(max = AcademicSizes.dialogContentMaxHeight),
-                verticalArrangement = Arrangement.spacedBy(AcademicTheme.spacing.stackSm),
+                Modifier.fillMaxWidth().heightIn(max = AcademicSizes.problemsPanelHeight).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(spacing.stackXs),
             ) {
+                problems.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(spacing.stackSm, Alignment.End)) {
+            SecondaryButton(onClick = onCancel) { Text("Cancelar", style = MaterialTheme.typography.labelLarge) }
+            PrimaryButton(onClick = { onSave(state) }, enabled = state.canSave) {
+                Text("Salvar prova", style = MaterialTheme.typography.labelLarge)
+            }
+        }
+    }
+}
+
+/** Cartão "Dados da prova": nome e duração (com horário e minutos, ou sem horário). */
+@Composable
+private fun ExamDataCard(state: ExamEditorState, update: (ExamEditorState) -> Unit) {
+    PanelCard(Modifier.fillMaxWidth()) {
+        PanelHeader("Dados da prova")
+        Column(
+            Modifier.padding(AcademicTheme.spacing.stackMd),
+            verticalArrangement = Arrangement.spacedBy(AcademicTheme.spacing.stackSm),
+        ) {
+            TextField(
+                value = state.title,
+                onValueChange = { update(state.copy(title = it.take(TITLE_MAX_CHARS))) },
+                label = { Text("Nome da prova") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Text("Duração", style = MaterialTheme.typography.labelLarge, color = AcademicTheme.colors.text)
+            DurationOption("Com horário", selected = state.timed) {
+                update(state.copy(timed = true, minutesText = state.minutesText.ifBlank { DEFAULT_MINUTES }))
+            }
+            DurationOption("Sem horário", selected = !state.timed) { update(state.copy(timed = false)) }
+            if (state.timed) {
                 TextField(
-                    value = title,
-                    onValueChange = { title = it.take(120) },
-                    label = { Text("Nome da prova") },
-                    isError = result.titleError != null,
-                    supportingText = { result.titleError?.let { Text(it) } },
+                    value = state.minutesText,
+                    onValueChange = { text -> update(state.copy(minutesText = text.filter(Char::isDigit).take(3))) },
+                    label = { Text("Duração em minutos") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Text("Horário", style = MaterialTheme.typography.titleSmall, color = AcademicTheme.colors.text)
-                Row(
-                    Modifier.fillMaxWidth().selectable(selected = timed, role = Role.RadioButton, onClick = { timed = true }),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    RadioButton(selected = timed, onClick = null)
-                    Text("Com horário", style = MaterialTheme.typography.bodyLarge)
-                }
-                Row(
-                    Modifier.fillMaxWidth().selectable(selected = !timed, role = Role.RadioButton, onClick = { timed = false }),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    RadioButton(selected = !timed, onClick = null)
-                    Text("Sem horário", style = MaterialTheme.typography.bodyLarge)
-                }
-                if (timed) {
-                    TextField(
-                        value = minutesText,
-                        onValueChange = { minutesText = it.filter(Char::isDigit).take(3) },
-                        label = { Text("Duração em minutos") },
-                        isError = result.durationError != null,
-                        supportingText = { result.durationError?.let { Text(it) } },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                Text("Enunciado", style = MaterialTheme.typography.titleSmall, color = AcademicTheme.colors.text)
-                Text(
-                    folderName?.let { "Pasta: $it" } ?: if (isNew) "Nenhuma pasta escolhida" else "Mantém o enunciado atual",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = AcademicTheme.colors.textMuted,
-                )
-                SecondaryButton(onClick = onPickFolder) { Text("Escolher pasta", style = MaterialTheme.typography.labelLarge) }
-                result.filesError?.let {
-                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            }
+        }
+    }
+}
+
+@Composable
+private fun DurationOption(label: String, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = null)
+        Text(label, style = MaterialTheme.typography.bodyLarge, color = AcademicTheme.colors.text)
+    }
+}
+
+/** Cartão "Composição": contagem por tipo, a regra e o tamanho da prova. */
+@Composable
+private fun CompositionCard(state: ExamEditorState) {
+    PanelCard(Modifier.fillMaxWidth()) {
+        PanelHeader("Composição")
+        Column(
+            Modifier.padding(AcademicTheme.spacing.stackMd),
+            verticalArrangement = Arrangement.spacedBy(AcademicTheme.spacing.stackXs),
+        ) {
+            Text(state.compositionText, style = MaterialTheme.typography.bodyMedium, color = AcademicTheme.colors.text)
+            Text(
+                "Toda prova precisa de 1 ou 2 de cada tipo.",
+                style = MaterialTheme.typography.bodySmall,
+                color = AcademicTheme.colors.textMuted,
+            )
+            Text(state.sizeText, style = MaterialTheme.typography.bodySmall, color = AcademicTheme.colors.textMuted)
+        }
+    }
+}
+
+/** Um [QuestionEditorCard] por questão e os botões de acrescentar (somem quando o tipo chega ao limite). */
+@Composable
+private fun QuestionList(
+    state: ExamEditorState,
+    update: (ExamEditorState) -> Unit,
+    pickImage: (String) -> Unit,
+    pickProject: (String) -> Unit,
+) {
+    state.questions.forEachIndexed { index, question ->
+        val thumbnail = remember(question.image?.bytes) { question.image?.bytes?.let(::decode) }
+        QuestionEditorCard(
+            state = question.toUiState(index, state.questions.size, thumbnail),
+            actions = QuestionEditorActions(
+                onStatementChange = { text -> update(state.edit(question.key) { it.copy(statement = text) }) },
+                onPickImage = { pickImage(question.key) },
+                onRemoveImage = { update(state.edit(question.key) { it.copy(image = null, imageError = null) }) },
+                onPickProject = { pickProject(question.key) },
+                onRemoveProject = { update(state.edit(question.key) { it.copy(project = null) }) },
+                onMoveUp = { update(state.move(question.key, -1)) },
+                onMoveDown = { update(state.move(question.key, 1)) },
+                onRemove = { update(state.remove(question.key)) },
+            ),
+        )
+    }
+    if (state.canAddEssay || state.canAddPractical) {
+        Row(horizontalArrangement = Arrangement.spacedBy(AcademicTheme.spacing.stackSm)) {
+            if (state.canAddEssay) {
+                SecondaryButton(onClick = { update(state.addQuestion(QuestionKind.ESSAY)) }) {
+                    Text("+ Dissertativa", style = MaterialTheme.typography.labelLarge)
                 }
             }
-        },
-        confirmButton = {
-            PrimaryButton(
-                onClick = {
-                    onSave(ExamTemplateDraft(title.trim(), result.durationMinutes))
-                    onDismiss()
-                },
-                enabled = result.canSave,
-            ) { Text("Salvar", style = MaterialTheme.typography.labelLarge) }
-        },
-        dismissButton = {
-            SecondaryButton(onClick = onDismiss) { Text("Cancelar", style = MaterialTheme.typography.labelLarge) }
-        },
-    )
+            if (state.canAddPractical) {
+                SecondaryButton(onClick = { update(state.addQuestion(QuestionKind.PRACTICAL)) }) {
+                    Text("+ Prática", style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        }
+    }
 }
+
+private fun QuestionDraft.toUiState(index: Int, count: Int, thumbnail: ImageBitmap?) = QuestionEditorUiState(
+    number = index + 1,
+    kindLabel = if (kind == QuestionKind.PRACTICAL) "Prática" else "Dissertativa",
+    isPractical = kind == QuestionKind.PRACTICAL,
+    statement = statement,
+    image = thumbnail,
+    imageCaption = image?.let { "${it.name} · ${it.sizeText}" },
+    imageError = imageError,
+    projectSummary = project?.summary,
+    canMoveUp = index > 0,
+    canMoveDown = index < count - 1,
+)
+
+/**
+ * Lê a imagem de [path] (no máximo [IMAGE_READ_LIMIT] bytes, para não carregar arquivo enorme) e a anexa à
+ * questão [key]; as regras de [ExamImageRules] decidem se entra. Falha de leitura vira `imageError`.
+ */
+private fun attachImageFile(state: ExamEditorState, key: String, path: Path): ExamEditorState {
+    val bytes = runCatching { Files.newInputStream(path).use { it.readNBytes(IMAGE_READ_LIMIT) } }
+        .getOrElse { return state.edit(key) { q -> q.copy(imageError = "Não foi possível ler a imagem.") } }
+    return state.attachImage(key, path.fileName.toString(), bytes)
+}
+
+private fun decode(bytes: ByteArray): ImageBitmap? =
+    runCatching { ImageIO.read(ByteArrayInputStream(bytes))?.toComposeImageBitmap() }.getOrNull()
+
+private const val DIALOG_WIDTH = 1100
+private const val DIALOG_HEIGHT = 760
+private const val TITLE_MAX_CHARS = 120
+private const val DEFAULT_MINUTES = "60"
+
+/** Lê até 16 MiB: basta para a mensagem de imagem grande mostrar o tamanho real dos casos comuns. */
+private const val IMAGE_READ_LIMIT = 16 * 1024 * 1024

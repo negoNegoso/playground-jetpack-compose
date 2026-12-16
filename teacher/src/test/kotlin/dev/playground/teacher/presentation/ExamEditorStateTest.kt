@@ -128,6 +128,20 @@ class ExamEditorStateTest {
     }
 
     @Test
+    fun imagemQueNaoAbrePedeParaEscolherDeNovo() {
+        val t = ExamTemplate(
+            "1", "P",
+            listOf(ExamQuestion.Essay("e", imageId = "sumiu.png"), ExamQuestion.Practical("p", project = mapOf("A.kt" to "x"))),
+            null,
+        )
+        val s = ExamEditorState.from(t) { null }
+        assertNull(s.questions[0].image)
+        assertEquals("A imagem desta questão não foi encontrada. Escolha de novo.", s.questions[0].imageError)
+        assertNull(s.questions[1].imageError)
+        assertFalse(s.canSave)
+    }
+
+    @Test
     fun resumoDoProjetoNoSingular() {
         assertEquals("login-inicial · 1 arquivo", ProjectDraft("login-inicial", mapOf("A.kt" to "")).summary)
     }

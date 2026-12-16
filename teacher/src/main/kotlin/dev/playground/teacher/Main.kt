@@ -19,7 +19,9 @@ import dev.playground.classroom.teacher.SemesterStore
 import dev.playground.designsystem.AcademicSizes
 import dev.playground.designsystem.AcademicTheme
 import dev.playground.teacher.assignment.SwingAssignmentPicker
+import dev.playground.teacher.assignment.SwingExamFilePicker
 import dev.playground.teacher.network.LocalAddresses
+import dev.playground.teacher.presentation.ExamEditorState
 import dev.playground.teacher.presentation.TeacherViewModel
 import dev.playground.teacher.ui.TeacherActions
 import dev.playground.teacher.ui.TeacherScreen
@@ -45,8 +47,10 @@ fun main() = application {
         val viewModel = remember {
             val teacherName = MachineInfoProvider.current().let { "${it.userName} (${it.hostName})" }
             val server = ClassroomServer(teacherName, scope, deliveries = ExamDeliveryStore(dataDir.resolve("entregas-provas")))
+            val examImages = ExamImageStore(dataDir.resolve("imagens-das-provas"))
             TeacherViewModel(
-                templates = ExamTemplateStore(dataDir.resolve("provas-cadastradas.json"), ExamImageStore(dataDir.resolve("imagens-das-provas"))),
+                templates = ExamTemplateStore(dataDir.resolve("provas-cadastradas.json"), examImages),
+                images = examImages,
                 semesters = SemesterStore(dataDir.resolve("semestres.json")),
                 server = server,
                 scope = scope,
@@ -65,6 +69,7 @@ fun main() = application {
         val examFilter by viewModel.examFilterState.collectAsState()
 
         val assignmentPicker = remember { SwingAssignmentPicker(window) }
+        val examFilePicker = remember { SwingExamFilePicker(window) }
         val actions = remember(viewModel) {
             object : TeacherActions {
                 override fun onShowNoticeChange(show: Boolean) = viewModel.setShowMonitoringNotice(show)
@@ -90,13 +95,13 @@ fun main() = application {
                 override fun onEndExam(examId: String) = viewModel.endExam(examId)
                 override fun onApplyExamTemplate(id: String, target: ExamTarget) = viewModel.applyExamTemplate(id, target)
                 override fun onDuplicateExamTemplate(id: String) = viewModel.duplicateExamTemplate(id)
-                override fun onPickExamFolder(): Path? = assignmentPicker.pick()
+                override fun onOpenExamEditor(id: String?): ExamEditorState = viewModel.editorFor(id)
                 override fun onSaveSemester(id: String?, name: String) = viewModel.saveSemester(id, name)
                 override fun onSetExamFilter(examId: String?) = viewModel.setExamFilter(examId)
                 override fun onChangeSemester(studentId: String, semesterId: String?) = viewModel.changeSemester(studentId, semesterId)
                 override fun onRemoveSemester(id: String) = viewModel.removeSemester(id)
-                override fun onSaveExamTemplate(id: String?, title: String, durationMinutes: Int?, folder: Path?) =
-                    viewModel.saveExamTemplate(id, title, durationMinutes, folder)
+                override fun onSaveExamTemplate(state: ExamEditorState, onSaved: (templateId: String) -> Unit) =
+                    viewModel.saveExamTemplate(state, onSaved)
                 override fun onOpenStudent(studentId: String) = viewModel.openStudent(studentId)
                 override fun onCloseStudent() = viewModel.closeStudent()
             }
@@ -110,6 +115,7 @@ fun main() = application {
                 semesters = semesters,
                 examFilter = examFilter,
                 actions = actions,
+                examFilePicker = examFilePicker,
             )
         }
     }

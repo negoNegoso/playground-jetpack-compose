@@ -1,8 +1,8 @@
 package dev.playground.teacher.presentation
 
 import dev.playground.classroom.protocol.ClassroomSettings
-import dev.playground.classroom.protocol.ExamQuestion
 import dev.playground.classroom.teacher.ClassroomServer
+import dev.playground.classroom.teacher.ExamImageStore
 import dev.playground.classroom.teacher.ExamRun
 import dev.playground.classroom.teacher.ExamTarget
 import dev.playground.classroom.teacher.ExamTemplateStore
@@ -54,6 +54,8 @@ class TeacherViewModel(
     computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
     /** Provas cadastradas (etapa 4b). Nulo: sem cadastro (testes e instalações antigas). */
     private val templates: ExamTemplateStore? = null,
+    /** Imagens dos enunciados das provas cadastradas. Nulo: sem cadastro. */
+    private val images: ExamImageStore? = null,
     /** Semestres cadastrados (etapa 4b). Nulo: sem cadastro. */
     private val semesters: SemesterStore? = null,
 ) {
@@ -250,6 +252,10 @@ class TeacherViewModel(
                 showNotice("Prova cadastrada não encontrada.")
                 return@launch
             }
+            if (!template.isComplete) {
+                showNotice("A prova \"${template.title}\" está incompleta. Edite antes de aplicar.")
+                return@launch
+            }
             val started = server.startExam(template.title, template.flattenedFiles(), template.durationMinutes, target)
             showNotice(
                 when {
@@ -262,36 +268,49 @@ class TeacherViewModel(
     }
 
     /**
-     * Cria (com [id] nulo, e [folder] obrigatório) ou atualiza uma prova cadastrada.
-     * Na edição, [folder] nulo mantém o enunciado atual.
+     * Estado do editor para a prova cadastrada [id], com as imagens lidas do disco; [id] nulo ou de prova
+     * que não existe mais abre uma prova nova. Lê o disco na hora: chame ao abrir o editor.
      */
-    fun saveExamTemplate(id: String?, title: String, durationMinutes: Int?, folder: Path?) {
+    fun editorFor(id: String?): ExamEditorState {
+        val template = id?.let { templates?.all()?.firstOrNull { it.id == id } } ?: return ExamEditorState.empty()
+        return ExamEditorState.from(template) { imageId -> images?.read(imageId) }
+    }
+
+    /**
+     * Salva a prova do editor: grava antes as imagens novas, depois cria (id nulo) ou atualiza a prova.
+     * Deu certo: avisa e chama [onSaved] com o id da prova. Falhou: avisa o motivo e não chama [onSaved]
+     * (as imagens novas gravadas nessa tentativa são apagadas).
+     */
+    fun saveExamTemplate(state: ExamEditorState, onSaved: (templateId: String) -> Unit) {
         val store = templates
-        if (store == null) {
+        val imageStore = images
+        if (store == null || imageStore == null) {
             showNotice("Provas cadastradas indisponíveis.")
             return
         }
         scope.launch {
-            val result = runCatching {
-                withContext(ioDispatcher) {
-                    // Provisório até a Task 6: o diálogo antigo escolhe uma pasta, que vira uma prática.
-                    val questions = folder?.let {
-                        listOf(ExamQuestion.Practical(statement = "Veja os arquivos do projeto.", project = AssignmentLoader.load(it).files))
-                    }
+            val result = withContext(ioDispatcher) {
+                val written = mutableListOf<String>()
+                runCatching {
+                    val newIds = state.questions.mapNotNull { it.image }.filter { it.imageId == null }
+                        .associateWith { draft -> imageStore.put(draft.bytes).getOrThrow().also(written::add) }
+                    val questions = state.toQuestions { it.imageId ?: newIds[it] }
+                    val id = state.id
                     if (id == null) {
-                        store.add(title, requireNotNull(questions) { "escolha a pasta do enunciado" }, durationMinutes).getOrThrow()
+                        store.add(state.title, questions, state.durationMinutes).getOrThrow().id
                     } else {
-                        val current = store.all().firstOrNull { it.id == id } ?: error("prova não encontrada")
-                        store.update(id, title, questions ?: current.questions, durationMinutes).getOrThrow()
+                        store.update(id, state.title, questions, state.durationMinutes).getOrThrow()
+                        id
                     }
-                }
+                }.onFailure { written.forEach(imageStore::remove) }
             }
             reloadExamTemplates()
-            showNotice(
-                result.fold(
-                    onSuccess = { "Prova \"$title\" salva." },
-                    onFailure = { "Não foi possível salvar a prova: ${it.message}" },
-                ),
+            result.fold(
+                onSuccess = { id ->
+                    showNotice("Prova \"${state.title.trim()}\" salva.")
+                    onSaved(id)
+                },
+                onFailure = { showNotice("Não foi possível salvar a prova: ${it.message}") },
             )
         }
     }

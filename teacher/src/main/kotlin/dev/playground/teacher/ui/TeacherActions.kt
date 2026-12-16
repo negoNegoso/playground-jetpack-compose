@@ -1,7 +1,7 @@
 package dev.playground.teacher.ui
 
 import dev.playground.classroom.teacher.ExamTarget
-import java.nio.file.Path
+import dev.playground.teacher.presentation.ExamEditorState
 
 /** Eventos da tela do professor, agrupados para não passar uma dúzia de lambdas soltos. */
 interface TeacherActions {
@@ -28,9 +28,11 @@ interface TeacherActions {
     fun onApplyExamTemplate(id: String, target: ExamTarget)
     fun onDuplicateExamTemplate(id: String)
 
-    /** Abre o seletor de pasta do enunciado; nulo se o professor cancelar. */
-    fun onPickExamFolder(): Path?
-    fun onSaveExamTemplate(id: String?, title: String, durationMinutes: Int?, folder: Path?)
+    /** Estado do editor para a prova cadastrada [id]; nulo abre uma prova nova. */
+    fun onOpenExamEditor(id: String?): ExamEditorState
+
+    /** Salva a prova do editor; [onSaved] recebe o id quando der certo (aí o editor fecha). */
+    fun onSaveExamTemplate(state: ExamEditorState, onSaved: (templateId: String) -> Unit)
     fun onSaveSemester(id: String?, name: String)
     fun onSetExamFilter(examId: String?)
     fun onChangeSemester(studentId: String, semesterId: String?)

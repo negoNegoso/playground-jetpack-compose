@@ -15,13 +15,18 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
 import java.net.ServerSocket
 import java.nio.file.Files
 import java.nio.file.Path
+import javax.imageio.ImageIO
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.test.fail
@@ -38,7 +43,8 @@ class TeacherViewModelTest {
         scope.cancel()
     }
 
-    private val templateStore = ExamTemplateStore(dir.resolve("provas.json"), ExamImageStore(dir.resolve("imagens-das-provas")))
+    private val imageStore = ExamImageStore(dir.resolve("imagens-das-provas"))
+    private val templateStore = ExamTemplateStore(dir.resolve("provas.json"), imageStore)
 
     private fun viewModel(
         withStores: Boolean = true,
@@ -53,6 +59,7 @@ class TeacherViewModelTest {
         // Sem versão: não procura atualização na internet durante o teste.
         selfUpdate = UpdateManager(AppId.Teacher, null, null, dir.resolve("downloads"), Installer { ManualInstaller.plan(it) }, scope),
         templates = if (withStores) templateStore else null,
+        images = if (withStores) imageStore else null,
         semesters = if (withStores) SemesterStore(dir.resolve("semestres.json")) else null,
     )
 
@@ -122,16 +129,88 @@ class TeacherViewModelTest {
         val vm = viewModel(withStores = false)
         vm.saveSemester(null, "2026/2")
         vm.noticeIs("Semestres indisponíveis.")
-        vm.saveExamTemplate(null, "P1", 60, assignmentFolder())
+        vm.saveExamTemplate(validEditor()) { fail("não deveria salvar") }
         vm.noticeIs("Provas cadastradas indisponíveis.")
     }
 
+    private fun png(): ByteArray = ByteArrayOutputStream().also {
+        ImageIO.write(BufferedImage(10, 10, BufferedImage.TYPE_INT_RGB), "png", it)
+    }.toByteArray()
+
+    /** Prova nova pronta para salvar: uma dissertativa com imagem nova e uma prática com projeto. */
+    private fun validEditor(): ExamEditorState {
+        val empty = ExamEditorState.empty().copy(title = "P1", timed = true, minutesText = "60")
+        val (essay, practical) = empty.questions
+        return empty
+            .edit(essay.key) { it.copy(statement = "Explique.") }
+            .attachImage(essay.key, "diagrama.png", png())
+            .edit(practical.key) { it.copy(statement = "Programe.", project = ProjectDraft("p", mapOf("Main.kt" to "fun main() {}"))) }
+    }
+
     @Test
-    fun `salvar pelo dialogo antigo avisa que falta dissertativa`() {
+    fun `salvar prova nova grava a imagem e chama onSaved com o id`() {
         val vm = viewModel()
-        vm.saveExamTemplate(null, "P1", 60, assignmentFolder())
+        var savedId: String? = null
+        vm.saveExamTemplate(validEditor()) { savedId = it }
+        vm.noticeIs("Prova \"P1\" salva.")
+        eventually("onSaved") { savedId != null }
+        val saved = templateStore.all().single()
+        assertEquals(saved.id, savedId)
+        assertEquals(60, saved.durationMinutes)
+        val imageId = assertNotNull(saved.questions[0].imageId)
+        assertNotNull(imageStore.read(imageId))
+        eventually("lista relida") { vm.examTemplates.value.map { it.id } == listOf(saved.id) }
+    }
+
+    @Test
+    fun `editar prova mantem a imagem ja gravada e troca o titulo`() {
+        val vm = viewModel()
+        var savedId: String? = null
+        vm.saveExamTemplate(validEditor()) { savedId = it }
+        eventually("salva") { savedId != null }
+        val original = templateStore.all().single()
+
+        val editor = vm.editorFor(original.id)
+        assertEquals("P1", editor.title)
+        assertEquals(original.questions[0].imageId, editor.questions[0].image?.imageId)
+
+        var editedId: String? = null
+        vm.saveExamTemplate(editor.copy(title = "P1 revisada")) { editedId = it }
+        eventually("editada") { editedId == original.id }
+        val edited = templateStore.all().single()
+        assertEquals("P1 revisada", edited.title)
+        assertEquals(original.questions[0].imageId, edited.questions[0].imageId)
+    }
+
+    @Test
+    fun `editorFor sem id ou com id desconhecido abre prova nova`() {
+        val vm = viewModel()
+        assertNull(vm.editorFor(null).id)
+        assertEquals(2, vm.editorFor("nao-existe").questions.size)
+        assertNull(vm.editorFor("nao-existe").id)
+    }
+
+    @Test
+    fun `falha ao salvar avisa e nao chama onSaved`() {
+        val vm = viewModel()
+        val semDissertativa = validEditor().let { s -> s.remove(s.questions[0].key) }
+        var called = false
+        vm.saveExamTemplate(semDissertativa) { called = true }
         vm.noticeIs("Não foi possível salvar a prova: Falta pelo menos uma questão dissertativa.")
-        eventually("lista relida") { vm.examTemplates.value.isEmpty() }
+        assertFalse(called)
+        assertTrue(templateStore.all().isEmpty())
+    }
+
+    @Test
+    fun `aplicar prova incompleta pede para editar`() {
+        Files.writeString(
+            dir.resolve("provas.json"),
+            """[{"id":"velha","title":"Antiga","durationMinutes":null,"files":{"Main.kt":"fun main() {}"}}]""",
+        )
+        val vm = viewModel()
+        vm.applyExamTemplate("velha")
+        vm.noticeIs("A prova \"Antiga\" está incompleta. Edite antes de aplicar.")
+        assertTrue(server.exam.runs.value.isEmpty())
     }
 
     @Test
@@ -148,14 +227,6 @@ class TeacherViewModelTest {
         vm.applyExamTemplate(template.id)
         vm.noticeIs("Prova \"P1\" começou.")
         eventually("faixa da prova") { vm.exams.value.size == 1 }
-    }
-
-    @Test
-    fun `prova nova sem pasta do enunciado nao e salva`() {
-        val vm = viewModel()
-        vm.saveExamTemplate(null, "P1", 60, folder = null)
-        vm.noticeIs("Não foi possível salvar a prova: escolha a pasta do enunciado")
-        eventually("lista relida") { vm.examTemplates.value.isEmpty() }
     }
 
     @Test

@@ -125,7 +125,7 @@ data class ExamEditorState(
         edit(key) {
             when (val check = ExamImageRules.check(bytes)) {
                 is ImageCheck.Refused -> it.copy(imageError = check.message)
-                is ImageCheck.Ok -> it.copy(image = ImageDraft(null, bytes, "${(bytes.size + 1023) / 1024} KB", name), imageError = null)
+                is ImageCheck.Ok -> it.copy(image = ImageDraft(null, bytes, kbText(bytes), name), imageError = null)
             }
         }
 
@@ -150,6 +150,12 @@ data class ExamEditorState(
         /** Mensagem de duração fora de 5 minutos a 6 horas. */
         const val BAD_DURATION = "Entre 5 minutos e 6 horas."
 
+        /** Mensagem da imagem cadastrada que não abre mais (apagada ou corrompida no disco). */
+        const val MISSING_IMAGE = "A imagem desta questão não foi encontrada. Escolha de novo."
+
+        /** Tamanho para a interface, arredondado para cima em KB, como "38 KB". */
+        private fun kbText(bytes: ByteArray): String = "${(bytes.size + 1023) / 1024} KB"
+
         private fun blank(kind: QuestionKind) =
             QuestionDraft(UUID.randomUUID().toString(), kind, statement = "", image = null, project = null, imageError = null)
 
@@ -170,7 +176,7 @@ data class ExamEditorState(
             minutesText = template.durationMinutes?.toString().orEmpty(),
             questions = template.questions.mapIndexed { index, q ->
                 val image = q.imageId?.let { imageId ->
-                    images(imageId)?.let { ImageDraft(imageId, it, "${(it.size + 1023) / 1024} KB", "Imagem ${index + 1}") }
+                    images(imageId)?.let { ImageDraft(imageId, it, kbText(it), "Imagem ${index + 1}") }
                 }
                 QuestionDraft(
                     key = UUID.randomUUID().toString(),
@@ -178,7 +184,7 @@ data class ExamEditorState(
                     statement = q.statement,
                     image = image,
                     project = q.project.takeIf { it.isNotEmpty() }?.let { ProjectDraft("Projeto", it) },
-                    imageError = null,
+                    imageError = MISSING_IMAGE.takeIf { q.imageId != null && image == null },
                 )
             },
         )

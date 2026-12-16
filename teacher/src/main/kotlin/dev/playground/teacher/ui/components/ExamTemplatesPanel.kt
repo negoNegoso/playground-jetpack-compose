@@ -26,7 +26,8 @@ import dev.playground.teacher.presentation.ExamTemplateRow
 
 /**
  * Lista das provas cadastradas (Professor-0-provas no canvas). Janela larga: tabela; janela estreita:
- * um cartão por prova, com as ações rolando na horizontal. Só desenha o que recebe.
+ * um cartão por prova, com as ações rolando na horizontal. Só desenha o que recebe. Prova incompleta mostra o
+ * aviso e troca "Aplicar…" por "Editar": não dá para aplicar antes de corrigir.
  */
 @Composable
 fun ExamTemplatesPanel(
@@ -79,12 +80,15 @@ private fun WideRow(
     ) {
         Text(row.title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(3f))
         Text(row.timeText, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1.2f))
-        Text(row.filesText, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(0.6f))
+        Column(Modifier.weight(2f)) {
+            Text(row.compositionText, style = MaterialTheme.typography.bodyMedium)
+            row.incompleteText?.let { IncompleteText(it) }
+        }
         Row(
             Modifier.horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(AcademicTheme.spacing.stackSm),
         ) {
-            Actions(row.id, onApply, onEdit, onDuplicate)
+            Actions(row, onApply, onEdit, onDuplicate)
         }
     }
 }
@@ -99,27 +103,38 @@ private fun NarrowRow(
     Column(Modifier.fillMaxWidth()) {
         Text(row.title, style = MaterialTheme.typography.titleSmall)
         Text(
-            "${row.timeText} · ${row.filesText} questões",
+            "${row.timeText} · ${row.compositionText}",
             style = MaterialTheme.typography.bodySmall,
             color = AcademicTheme.colors.textMuted,
         )
+        row.incompleteText?.let { IncompleteText(it) }
         Row(
             Modifier.padding(top = AcademicTheme.spacing.stackSm).horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(AcademicTheme.spacing.stackSm),
         ) {
-            Actions(row.id, onApply, onEdit, onDuplicate)
+            Actions(row, onApply, onEdit, onDuplicate)
         }
     }
 }
 
 @Composable
+private fun IncompleteText(text: String) {
+    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+}
+
+/** Prova pronta: Aplicar…, Editar e Duplicar. Incompleta: Editar (principal) e Duplicar. */
+@Composable
 private fun Actions(
-    id: String,
+    row: ExamTemplateRow,
     onApply: (String) -> Unit,
     onEdit: (String) -> Unit,
     onDuplicate: (String) -> Unit,
 ) {
-    PrimaryButton(onClick = { onApply(id) }, size = ButtonSize.Small) { Text("Aplicar") }
-    SecondaryButton(onClick = { onEdit(id) }, size = ButtonSize.Small) { Text("Editar") }
-    SecondaryButton(onClick = { onDuplicate(id) }, size = ButtonSize.Small) { Text("Duplicar") }
+    if (row.incompleteText == null) {
+        PrimaryButton(onClick = { onApply(row.id) }, size = ButtonSize.Small) { Text("Aplicar…") }
+        SecondaryButton(onClick = { onEdit(row.id) }, size = ButtonSize.Small) { Text("Editar") }
+    } else {
+        PrimaryButton(onClick = { onEdit(row.id) }, size = ButtonSize.Small) { Text("Editar") }
+    }
+    SecondaryButton(onClick = { onDuplicate(row.id) }, size = ButtonSize.Small) { Text("Duplicar") }
 }
