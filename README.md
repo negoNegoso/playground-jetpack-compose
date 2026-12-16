@@ -73,12 +73,46 @@ Requer JDK 17 ou mais novo para rodar o Gradle; o JDK 21 do projeto é baixado a
 
 ## Modo prova (sempre ligado)
 
-- O editor só aceita colar o que foi copiado **dentro** do playground.
-  Conteúdo de fora (navegador, outros apps) é bloqueado e o aluno vê um aviso.
-  Copiar e colar entre arquivos do playground funciona normalmente.
+- O editor e a caixa de resposta da prova só aceitam colar o que foi copiado
+  **dentro** do playground. Conteúdo de fora (navegador, outros apps) é
+  bloqueado e o aluno vê um aviso. Copiar e colar entre arquivos do
+  playground funciona normalmente.
 - A regra fica em `ExamModeController` (hoje `AlwaysOnExamMode`); trocar a
   política não exige mudar o resto do app.
 - "Exportar" salva o arquivo aberto, o projeto atual (.zip) ou tudo (.zip).
+- "Salvar como imagem", na barra do **Preview**, grava o preview atual como
+  PNG em tamanho real (nome sugerido: `<arquivo aberto>.png`). Serve para
+  montar o wireframe de uma questão e funciona em aula e em prova. Fica
+  desativado até o código ter um preview.
+
+## Prova com questões
+
+A prova cadastrada no Playground Professor é feita de questões, não mais de
+uma pasta solta.
+
+- **Editor do professor** (*Nova prova* / *Editar*): 1 ou 2 questões
+  **dissertativas** e 1 ou 2 **práticas**, na ordem escolhida. Cada questão
+  tem enunciado (até 10 000 caracteres) e pode ter uma **imagem** (PNG ou
+  JPEG, até 500 KB e 4096 px de lado) e um **projeto** (pasta com `.kt`; na
+  prática é opcional). A prova inteira (enunciados + projetos) vai até 300 mil
+  caracteres e a entrega do aluno até 50 arquivos; o editor bloqueia o que
+  passar disso.
+- **Prévia:** ao salvar, abre "Ver como o aluno" (também na lista de provas
+  cadastradas): a prova como o aluno vai ver, em 360, 720 ou 1280 dp, com a
+  conferência ao lado.
+- **Provas antigas** (de antes da v2.0.0) viram uma questão prática e
+  aparecem como **incompletas**: edite e acrescente a dissertativa antes de
+  aplicar. Nada é apagado.
+- **Aluno:** o painel **Prova** mostra uma aba por questão, com enunciado,
+  imagem (clique para ampliar) e, conforme o tipo, a caixa "Sua resposta"
+  (dissertativa, salva sozinha enquanto digita) ou o botão que abre o projeto
+  (prática).
+- **Pastas do aluno:** `<prova>/` guarda as respostas (`questao-N.md`, só
+  leitura no editor) e `<prova>-questao-N/` é o projeto de cada prática. Se o
+  app fechar e abrir de novo durante a prova, as mesmas pastas voltam.
+- **Entrega:** o professor recebe `questao-N.md` (dissertativas) e
+  `questao-N/<arquivo>` (práticas). A prova rápida por pasta chega como uma
+  prática só, em `questao-1/`.
 
 ## Instaladores
 
@@ -178,6 +212,10 @@ instalador). Os apps só instalam um arquivo cujo hash confere.
   reiniciar* instala na hora, ou a instalação acontece ao fechar o app.
   Windows (MSI por usuário) e macOS (troca do `.app`) são automáticos; no
   Linux o `.deb` pede administrador, então o app mostra o comando.
+- **v2.0.0 (protocolo 6):** alunos com a v1.x são recusados, e a atualização
+  deles vem do professor (porta 47812). Atualize o Playground Professor para
+  a v2 e carregue nele os instaladores da v2 (*Baixar da internet* ou
+  *Importar pasta…*) antes da aula.
 - Rodando pelo Gradle (sem `-PappVersion`) a atualização fica desligada.
 
 ## Documentação
