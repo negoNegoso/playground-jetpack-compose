@@ -94,6 +94,7 @@ data class ExamTemplate(id, title, questions: List<ExamQuestion>, durationMinute
 
 - Diálogo "Nova prova / Editar prova" vira editor de questões: título, horário, lista de questões com "+ Dissertativa" e "+ Prática" (somem ao chegar a 2 do tipo), e por questão: enunciado (texto multilinha), imagem (escolher arquivo, miniatura, remover), projeto (escolher pasta, mostra quantos arquivos, remover), mover para cima/baixo, excluir.
 - Erros em texto junto do campo (imagem grande demais: "A imagem tem X KB; o limite é 500 KB. Reduza e tente de novo.").
+- **Prévia "Como o aluno vê"**: ao lado do editor (janela ≥ 1000 dp, alternância "Só edição / Edição + prévia"), mostra a questão em edição com os mesmos componentes da tela do aluno (`ExamQuestionTabs`, `QuestionStatement`), atualizando enquanto o professor digita. Abaixo de 1000 dp vira o botão "Ver como o aluno", que abre a prévia numa janela própria com largura 360, 720 ou 1280. Isso obriga os componentes da questão a viverem no `designsystem`, compartilhados pelos dois apps. *(pedido do Yuri, 16/12)*
 - Lista de provas cadastradas mostra "2 dissertativas · 1 prática" e o aviso de incompleta.
 - Janela pequena: questões empilhadas, uma embaixo da outra; campos em coluna única.
 
