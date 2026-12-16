@@ -22,6 +22,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -77,6 +78,8 @@ class ExamWorkspaceTest {
         val folders = exam.open(view)
 
         assertEquals("prova-1-2", folders.answers)
+        // As práticas seguem o nome da pasta de respostas: tudo da prova fica junto na árvore.
+        assertEquals(mapOf(2 to "prova-1-2-questao-2", 3 to "prova-1-2-questao-3"), folders.projects)
         assertEquals("do aluno", workspace.snapshot.value.files["Prova-1/Main.kt"])
     }
 
@@ -143,9 +146,34 @@ class ExamWorkspaceTest {
         val exam = ExamWorkspace(workspace, ExamFolderStore(temp.resolve("pastas.json")))
         val folders = exam.open(view)
 
-        exam.writeAnswer(folders, 1, "a".repeat(25_000))
+        assertNull(exam.writeAnswer(folders, 1, "a".repeat(25_000)))
 
         assertEquals(20_000, exam.readAnswer(folders, 1).length)
+    }
+
+    @Test
+    fun `writeAnswer avisa quando nao consegue gravar`() = runTest {
+        val workspace = store()
+        val exam = ExamWorkspace(workspace, ExamFolderStore(temp.resolve("pastas.json")))
+        val folders = exam.open(view)
+        // O aluno apagou o .md pela árvore e criou uma pasta com o mesmo nome: o arquivo não pode ser recriado.
+        workspace.delete("prova-1/questao-1.md")
+        workspace.createFolder("prova-1/questao-1.md")
+
+        val error = exam.writeAnswer(folders, 1, "resposta")
+
+        assertEquals("Já existe um item com esse nome.", error)
+    }
+
+    @Test
+    fun `writeAnswer em prova travada avisa e nao grava`() = runTest {
+        val workspace = store()
+        val exam = ExamWorkspace(workspace, ExamFolderStore(temp.resolve("pastas.json")))
+        val folders = exam.open(view)
+        exam.lock(folders)
+
+        assertNotNull(exam.writeAnswer(folders, 1, "depois do fim"))
+        assertEquals("", exam.readAnswer(folders, 1))
     }
 
     @Test
@@ -166,6 +194,7 @@ class ExamWorkspaceTest {
         val exam = ExamWorkspace(workspace, ExamFolderStore(temp.resolve("pastas.json")))
         val folders = exam.open(view)
         exam.writeAnswer(folders, 1, "antes")
+        val main = workspace.snapshot.value.files.getValue("prova-1-questao-2/Main.kt")
 
         exam.lock(folders)
         exam.writeAnswer(folders, 1, "depois")
@@ -174,7 +203,8 @@ class ExamWorkspaceTest {
 
         assertEquals("antes", exam.readAnswer(folders, 1))
         assertEquals("fun Login() {}", workspace.snapshot.value.files["prova-1-questao-3/Login.kt"])
-        assertFalse(workspace.snapshot.value.files["prova-1-questao-2/Main.kt"] == "mudou")
+        assertEquals(main, workspace.snapshot.value.files["prova-1-questao-2/Main.kt"])
+        assertTrue("Questao2" in main, main)
     }
 
     @Test
@@ -195,7 +225,10 @@ class ExamWorkspaceTest {
         // Um arquivo no lugar da pasta: gravar falha, mas não lança.
         val blocker = temp.resolve("bloqueio").also { Files.writeString(it, "x") }
         val unwritable = ExamFolderStore(blocker.resolve("pastas.json"))
-        unwritable.put(ExamFolders("p1", "prova-1", emptyMap()))
+        val folders = ExamFolders("p1", "prova-1", mapOf(2 to "prova-1-questao-2"))
+        unwritable.put(folders)
         assertNull(unwritable.get("p2"))
+        // O disco recusou, mas a memória guarda: a prova segue com as mesmas pastas até o app fechar.
+        assertEquals(folders, unwritable.get("p1"))
     }
 }

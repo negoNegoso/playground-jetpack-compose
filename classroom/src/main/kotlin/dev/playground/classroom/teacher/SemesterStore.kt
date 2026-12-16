@@ -1,5 +1,6 @@
 package dev.playground.classroom.teacher
 
+import dev.playground.classroom.storage.JsonListFile
 import kotlinx.serialization.Serializable
 import java.nio.file.Path
 import java.util.UUID

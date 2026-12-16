@@ -1,5 +1,6 @@
 package dev.playground.app.exam
 
+import dev.playground.app.workspace.LOCKED_MESSAGE
 import dev.playground.app.workspace.WorkspacePaths
 import dev.playground.app.workspace.WorkspaceStore
 import dev.playground.classroom.protocol.ExamQuestionInfo
@@ -9,7 +10,8 @@ import dev.playground.classroom.student.ExamView
 /**
  * Pastas da prova no workspace do aluno. Cada pasta de 1º nível é um projeto que compila sozinho, então:
  * - `<prova>/` guarda as respostas dissertativas (`questao-N.md`), que o editor mostra só para leitura;
- * - `<prova>-questao-N/` é o projeto de cada questão prática N.
+ * - `<prova>-questao-N/` é o projeto de cada questão prática N, com o mesmo nome da pasta de respostas
+ *   (se as respostas ficaram em `prova-1-2/`, as práticas ficam em `prova-1-2-questao-N/`).
  *
  * As pastas ficam guardadas em [store]: o app que fecha e reabre no meio da prova volta às mesmas pastas,
  * sem criar `-2`, e o que o aluno já fez vale mais que o projeto original do professor.
@@ -29,7 +31,7 @@ class ExamWorkspace(private val workspace: WorkspaceStore, private val store: Ex
                         val path = answerPath(answers, number)
                         if (path !in workspace.snapshot.value.files) workspace.createFile(path, "")
                     }
-                    ExamQuestionInfo.PRACTICAL -> put(number, projectFolder(saved, base, number, question))
+                    ExamQuestionInfo.PRACTICAL -> put(number, projectFolder(saved, answers, number, question))
                 }
             }
         }
@@ -43,11 +45,18 @@ class ExamWorkspace(private val workspace: WorkspaceStore, private val store: Ex
     /** Resposta gravada da questão [number]; vazia se ainda não há. */
     fun readAnswer(folders: ExamFolders, number: Int): String = workspace.snapshot.value.files[answerPath(folders, number)].orEmpty()
 
-    /** Grava a resposta da questão [number], cortada em [ExamQuestionRules.MAX_ESSAY_ANSWER_CHARS]. Prova travada: nada muda. */
-    fun writeAnswer(folders: ExamFolders, number: Int, text: String) {
+    /**
+     * Grava a resposta da questão [number], cortada em [ExamQuestionRules.MAX_ESSAY_ANSWER_CHARS].
+     * Devolve null se gravou na memória (o disco vem logo depois, pelo [WorkspaceStore]) ou a mensagem do
+     * motivo de não ter gravado (ex.: prova travada, um item com o mesmo nome no lugar do arquivo).
+     */
+    fun writeAnswer(folders: ExamFolders, number: Int, text: String): String? {
         val path = answerPath(folders, number)
         val answer = text.take(ExamQuestionRules.MAX_ESSAY_ANSWER_CHARS)
-        if (path in workspace.snapshot.value.files) workspace.updateFile(path, answer) else workspace.createFile(path, answer)
+        if (path !in workspace.snapshot.value.files) return workspace.createFile(path, answer)
+        workspace.updateFile(path, answer)
+        // updateFile não diz nada quando recusa (pasta travada): confere na memória.
+        return if (workspace.snapshot.value.files[path] == answer) null else LOCKED_MESSAGE
     }
 
     /**
@@ -72,9 +81,9 @@ class ExamWorkspace(private val workspace: WorkspaceStore, private val store: Ex
     /** Prova terminou: todas as pastas dela ficam só para leitura. */
     fun lock(folders: ExamFolders) = workspace.lockFolders(listOf(folders.answers) + folders.projects.values)
 
-    private fun projectFolder(saved: ExamFolders?, base: String, number: Int, question: ExamQuestionInfo): String {
+    private fun projectFolder(saved: ExamFolders?, answers: String, number: Int, question: ExamQuestionInfo): String {
         saved?.projects?.get(number)?.takeIf(::folderExists)?.let { return it }
-        val folder = newFolder("$base-questao-$number")
+        val folder = newFolder("$answers-questao-$number")
         val files = question.project.ifEmpty { mapOf(DEFAULT_FILE to defaultMain(number)) }
         files.forEach { (path, content) -> workspace.createFile(WorkspacePaths.join(folder, path), content) }
         return folder

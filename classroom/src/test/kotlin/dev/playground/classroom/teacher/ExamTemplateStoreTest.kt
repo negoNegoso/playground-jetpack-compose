@@ -1,6 +1,7 @@
 package dev.playground.classroom.teacher
 
 import dev.playground.classroom.protocol.ExamQuestion
+import dev.playground.classroom.storage.JsonListFile
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
 import java.nio.file.Files

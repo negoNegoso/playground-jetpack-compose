@@ -1,4 +1,4 @@
-package dev.playground.classroom.teacher
+package dev.playground.classroom.storage
 
 import dev.playground.classroom.protocol.ClassroomProtocol
 import kotlinx.serialization.KSerializer
@@ -8,13 +8,12 @@ import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 
 /**
- * Uma lista guardada em um arquivo JSON, usada pelos cadastros do professor (semestres, provas).
+ * Uma lista guardada em um arquivo JSON. Usada pelos cadastros do professor (semestres, provas) e
+ * pelo app do aluno (pastas de cada prova).
  *
  * - Grava em um arquivo temporário e troca de uma vez: uma queda no meio não deixa o arquivo pela metade.
- * Também usada pelo app do aluno (pastas de cada prova).
- *
  * - Arquivo corrompido não some: é guardado como `<nome>.corrompido` e a leitura volta vazia,
- *   para o app abrir normalmente sem apagar os dados do professor.
+ *   para o app abrir normalmente sem apagar os dados guardados.
  */
 open class JsonListFile<T>(private val file: Path, itemSerializer: KSerializer<T>) {
     private val serializer = ListSerializer(itemSerializer)

@@ -1,6 +1,6 @@
 package dev.playground.app.exam
 
-import dev.playground.classroom.teacher.JsonListFile
+import dev.playground.classroom.storage.JsonListFile
 import kotlinx.serialization.Serializable
 import java.nio.file.Path
 

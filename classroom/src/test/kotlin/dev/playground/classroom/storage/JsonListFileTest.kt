@@ -1,4 +1,4 @@
-package dev.playground.classroom.teacher
+package dev.playground.classroom.storage
 
 import kotlinx.serialization.builtins.serializer
 import java.nio.file.Files
