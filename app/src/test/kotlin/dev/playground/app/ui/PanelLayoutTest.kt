@@ -10,7 +10,7 @@ class PanelLayoutTest {
     @Test
     fun `janela grande abre todos os painéis`() {
         val layout = PanelLayout.forWidth(WindowWidthClass.Expanded)
-        StudioPanel.entries.forEach { assertTrue(layout.isOpen(it), "$it deveria começar aberto") }
+        (StudioPanel.entries - StudioPanel.EXAM).forEach { assertTrue(layout.isOpen(it), "$it deveria começar aberto") }
     }
 
     @Test
@@ -58,5 +58,42 @@ class PanelLayoutTest {
         val onlyEditor = PanelLayout(files = false, preview = false, problems = false)
         val attempt = onlyEditor.toggle(StudioPanel.EDITOR)
         assertEquals(onlyEditor, attempt, "último painel aberto não pode ser recolhido")
+    }
+
+    @Test
+    fun `prova em janela grande abre a prova junto com tudo`() {
+        val layout = PanelLayout.forWidth(WindowWidthClass.Expanded, exam = true)
+        StudioPanel.entries.forEach { assertTrue(layout.isOpen(it), "$it deveria começar aberto") }
+    }
+
+    @Test
+    fun `prova em janela media abre a prova e recolhe editor e preview`() {
+        val layout = PanelLayout.forWidth(WindowWidthClass.Medium, exam = true)
+        assertTrue(layout.isOpen(StudioPanel.EXAM))
+        assertFalse(layout.isOpen(StudioPanel.EDITOR))
+        assertFalse(layout.isOpen(StudioPanel.PREVIEW))
+        assertFalse(layout.isOpen(StudioPanel.FILES))
+    }
+
+    @Test
+    fun `prova em janela estreita mostra so a aba Prova`() {
+        val layout = PanelLayout.forWidth(WindowWidthClass.Compact, exam = true)
+        assertEquals(StudioPanel.EXAM, layout.compactTab)
+        assertFalse(layout.isOpen(StudioPanel.EDITOR))
+        assertFalse(layout.isOpen(StudioPanel.PREVIEW))
+    }
+
+    @Test
+    fun `showOnly deixa uma aba so e recolhe os arquivos`() {
+        val layout = PanelLayout.forWidth(WindowWidthClass.Compact, exam = true).toggle(StudioPanel.FILES).showOnly(StudioPanel.PREVIEW)
+        assertEquals(StudioPanel.PREVIEW, layout.compactTab)
+        assertFalse(layout.isOpen(StudioPanel.EXAM))
+        assertFalse(layout.isOpen(StudioPanel.EDITOR))
+        assertFalse(layout.isOpen(StudioPanel.FILES))
+    }
+
+    @Test
+    fun `sem prova o painel Prova nunca aparece`() {
+        WindowWidthClass.entries.forEach { assertFalse(PanelLayout.forWidth(it).isOpen(StudioPanel.EXAM)) }
     }
 }

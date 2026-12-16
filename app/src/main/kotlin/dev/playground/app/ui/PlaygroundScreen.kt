@@ -42,12 +42,15 @@ import dev.playground.app.ui.components.TopBar
 import dev.playground.designsystem.AcademicBreakpoints
 import dev.playground.designsystem.AcademicSizes
 import dev.playground.designsystem.AcademicTheme
+import dev.playground.designsystem.WindowWidthClass
 import dev.playground.designsystem.components.CodeEditor
 import dev.playground.designsystem.components.CollapseEdge
 import dev.playground.designsystem.components.CollapsiblePanel
 import dev.playground.designsystem.components.EditorNavigation
 import dev.playground.designsystem.components.FileTreeActions
 import dev.playground.designsystem.components.FileTreePanel
+import dev.playground.designsystem.components.PanelCard
+import dev.playground.designsystem.components.PanelTabs
 
 /** Eventos da tela, agrupados para não passar uma dúzia de lambdas soltos. */
 interface PlaygroundActions : FileTreeActions {
@@ -81,13 +84,19 @@ fun PlaygroundScreen(
     banner: @Composable () -> Unit = {},
     /** Foto do preview para o professor (só usada com "Professor acompanhando"). */
     previewCapture: GraphicsLayerPreviewCapture? = null,
+    /**
+     * Painel "Prova", só com prova em andamento (null sem prova). Recebe a ação que mostra o editor,
+     * para "Abrir Login.kt" levar o aluno ao código em qualquer largura.
+     */
+    examPanel: (@Composable (showEditor: () -> Unit) -> Unit)? = null,
 ) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         BoxWithConstraints {
             val widthClass = AcademicBreakpoints.widthClassOf(maxWidth)
             val panels = remember { StudioPanelsState(widthClass, alreadyAppliedNavigationId = state.navigation?.id) }
+            val examActive = examPanel != null
             // Na própria composição (idempotente): o layout novo já sai no primeiro quadro da nova largura.
-            remember(widthClass) { panels.adaptTo(widthClass) }
+            remember(widthClass, examActive) { panels.adaptTo(widthClass, examActive) }
             // Ir ao código (erro, arquivo, arquivo novo, exemplo) mostra o editor no mesmo clique.
             // Pasta x arquivo vem da árvore (fonte da verdade), não da extensão do nome.
             val tree by rememberUpdatedState(state.tree)
@@ -111,9 +120,11 @@ fun PlaygroundScreen(
                 WorkArea(
                     state = state,
                     panels = panels,
+                    compact = widthClass == WindowWidthClass.Compact,
                     pasteGuard = pasteGuard,
                     actions = screenActions,
                     previewCapture = previewCapture,
+                    examPanel = examPanel,
                     modifier = Modifier.weight(1f),
                 )
                 StatusBar(
@@ -138,22 +149,42 @@ fun PlaygroundScreen(
 /**
  * Área de trabalho: três painéis lado a lado (arquivos, editor, preview) e Problemas embaixo.
  * Cada um recolhe para uma faixa. O estado inicial depende da largura da janela.
+ *
+ * Com prova ([examPanel]), o painel Prova entra à esquerda do editor; em janela estreita ([compact]),
+ * Prova, Editor e Preview viram abas e só um aparece por vez.
  */
 @Composable
 private fun WorkArea(
     state: PlaygroundUiState,
     panels: StudioPanelsState,
+    compact: Boolean,
     pasteGuard: PasteGuard,
     actions: PlaygroundActions,
     previewCapture: GraphicsLayerPreviewCapture?,
+    examPanel: (@Composable (showEditor: () -> Unit) -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val spacing = AcademicTheme.spacing
     val layout = panels.layout
     fun toggle(panel: StudioPanel) = panels.toggle(panel)
     val navigation = panels.pendingNavigation(state.navigation, state.activeTab)
+    val showEditor = { panels.reveal(StudioPanel.EDITOR) }
+    val examTabs = examPanel != null && compact
     // Só Arquivos aberto em cima: ele ocupa a largura, em vez de deixar um vazio ao lado.
-    val filesFillRow = layout.files && !layout.editor && !layout.preview
+    val filesFillRow = layout.files && (examTabs || (!layout.editor && !layout.preview && !(examPanel != null && layout.exam)))
+    val editor = @Composable {
+        ProvideGuardedClipboard(pasteGuard, actions::onPasteBlocked) {
+            EditorColumn(state, navigation, panels::markApplied, actions)
+        }
+    }
+    val preview = @Composable {
+        PreviewPane(
+            preview = state.compilation.preview,
+            isCompiling = state.compilation.isCompiling,
+            onPreviewCrashed = actions::onPreviewCrashed,
+            capture = previewCapture,
+        )
+    }
 
     Column(modifier.fillMaxSize().padding(spacing.gutter), verticalArrangement = Arrangement.spacedBy(spacing.gutter)) {
         Row(
@@ -172,30 +203,45 @@ private fun WorkArea(
             ) {
                 FileTreePanel(state.tree, state.selectedPath, actions)
             }
-            CollapsiblePanel(
-                title = "Editor",
-                expanded = layout.editor,
-                onToggle = { toggle(StudioPanel.EDITOR) },
-                modifier = if (layout.editor) Modifier.weight(1f).fillMaxHeight() else Modifier.width(RAIL_WIDTH).fillMaxHeight(),
-            ) {
-                ProvideGuardedClipboard(pasteGuard, actions::onPasteBlocked) {
-                    EditorColumn(state, navigation, panels::markApplied, actions)
+            if (examTabs) {
+                if (!layout.files) {
+                    TabbedPanels(layout.compactTab, panels::showTab, Modifier.weight(1f).fillMaxHeight()) { tab ->
+                        when (tab) {
+                            StudioPanel.EXAM -> examPanel?.invoke(showEditor)
+                            StudioPanel.PREVIEW -> preview()
+                            else -> editor()
+                        }
+                    }
                 }
-            }
-            CollapsiblePanel(
-                title = "Preview",
-                expanded = layout.preview,
-                onToggle = { toggle(StudioPanel.PREVIEW) },
-                edge = CollapseEdge.End,
-                modifier = if (layout.preview) Modifier.weight(1f).fillMaxHeight() else Modifier.width(RAIL_WIDTH).fillMaxHeight(),
-                trailing = { PreviewStatusPill(state.compilation.preview, state.compilation.isCompiling) },
-            ) {
-                PreviewPane(
-                    preview = state.compilation.preview,
-                    isCompiling = state.compilation.isCompiling,
-                    onPreviewCrashed = actions::onPreviewCrashed,
-                    capture = previewCapture,
-                )
+            } else {
+                if (examPanel != null) {
+                    CollapsiblePanel(
+                        title = "Prova",
+                        expanded = layout.exam,
+                        onToggle = { toggle(StudioPanel.EXAM) },
+                        modifier = if (layout.exam) Modifier.weight(1f).fillMaxHeight() else Modifier.width(RAIL_WIDTH).fillMaxHeight(),
+                    ) {
+                        examPanel(showEditor)
+                    }
+                }
+                CollapsiblePanel(
+                    title = "Editor",
+                    expanded = layout.editor,
+                    onToggle = { toggle(StudioPanel.EDITOR) },
+                    modifier = if (layout.editor) Modifier.weight(1f).fillMaxHeight() else Modifier.width(RAIL_WIDTH).fillMaxHeight(),
+                ) {
+                    editor()
+                }
+                CollapsiblePanel(
+                    title = "Preview",
+                    expanded = layout.preview,
+                    onToggle = { toggle(StudioPanel.PREVIEW) },
+                    edge = CollapseEdge.End,
+                    modifier = if (layout.preview) Modifier.weight(1f).fillMaxHeight() else Modifier.width(RAIL_WIDTH).fillMaxHeight(),
+                    trailing = { PreviewStatusPill(state.compilation.preview, state.compilation.isCompiling) },
+                ) {
+                    preview()
+                }
             }
         }
         CollapsiblePanel(
@@ -213,6 +259,27 @@ private fun WorkArea(
             )
         }
     }
+}
+
+/** Janela estreita com prova: um card com as abas Prova, Editor e Preview e o painel da aba escolhida. */
+@Composable
+private fun TabbedPanels(
+    selected: StudioPanel,
+    onSelect: (StudioPanel) -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable (StudioPanel) -> Unit,
+) {
+    PanelCard(modifier) {
+        val tabs = PanelLayout.COMPACT_TABS
+        PanelTabs(tabs.map(::tabLabel), selected = tabs.indexOf(selected), onSelect = { onSelect(tabs[it]) })
+        Box(Modifier.weight(1f).fillMaxWidth()) { content(selected) }
+    }
+}
+
+private fun tabLabel(panel: StudioPanel): String = when (panel) {
+    StudioPanel.EXAM -> "Prova"
+    StudioPanel.PREVIEW -> "Preview"
+    else -> "Editor"
 }
 
 private val FILES_WIDTH = AcademicSizes.filesPanelWidth

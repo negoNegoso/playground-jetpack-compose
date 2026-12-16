@@ -1,0 +1,224 @@
+package dev.playground.app.presentation
+
+import dev.playground.app.exam.ExamFolders
+import dev.playground.app.exam.ExamWorkspace
+import dev.playground.app.workspace.WorkspacePaths
+import dev.playground.app.workspace.WorkspaceSnapshot
+import dev.playground.classroom.protocol.ExamQuestionInfo
+import dev.playground.classroom.protocol.ExamQuestionRules
+import dev.playground.classroom.student.ExamView
+import dev.playground.classroom.student.QuestionImage
+import dev.playground.designsystem.components.QuestionTabUiState
+import dev.playground.designsystem.components.StatementImageUiState
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+/**
+ * Painel "Prova" do aluno: abas das questões, enunciado e imagem, caixa da dissertativa e botão do
+ * projeto da prática. A resposta é gravada em `questao-N.md` [saveDelayMillis] depois da última mudança.
+ *
+ * Nunca lança: o que vem do professor ([exam]) pode estar incompleto, e uma gravação recusada vira só
+ * um aviso na caixa.
+ */
+class ExamPanelViewModel(
+    private val exam: StateFlow<ExamView?>,
+    /** Pastas da prova em andamento no workspace; nulas até a prova abrir (ou se não abriu). */
+    private val folders: StateFlow<ExamFolders?>,
+    private val examWorkspace: ExamWorkspace,
+    /** Arquivos do workspace: a aba da prática vira "respondida" quando o código muda. */
+    workspace: StateFlow<WorkspaceSnapshot>,
+    private val scope: CoroutineScope,
+    /** Abre um arquivo no editor (o projeto da prática). */
+    private val onOpenFile: (String) -> Unit,
+    private val clock: () -> Long = System::currentTimeMillis,
+    private val saveDelayMillis: Long = DEFAULT_SAVE_DELAY_MILLIS,
+) {
+    /** O que é só do painel: questão aberta, texto digitado e resultado das gravações. Zera a cada prova. */
+    private data class Session(
+        val examId: String? = null,
+        val selected: Int = 0,
+        /** Texto da caixa por número da questão (começa em 1); sem entrada, vale o que está no disco. */
+        val drafts: Map<Int, String> = emptyMap(),
+        /** Quando cada resposta foi gravada por último (relógio de [clock]). */
+        val savedAt: Map<Int, Long> = emptyMap(),
+        val errors: Map<Int, String> = emptyMap(),
+        /** Questão (índice) com a imagem ampliada aberta. */
+        val viewer: Int? = null,
+    )
+
+    private val session = MutableStateFlow(Session())
+    private val pendingSaves = mutableMapOf<Int, Job>()
+
+    /** Estado do painel; nulo sem prova ou depois que a entrega chegou ao professor. */
+    val state: StateFlow<ExamPanelUiState?> =
+        combine(exam, folders, workspace, session, ticker()) { view, examFolders, _, session, now ->
+            // Sessão de outra prova (a nova acabou de começar) não vale: o painel começa do zero.
+            val own = session.takeIf { view != null && it.examId == view.examId } ?: Session(examId = view?.examId)
+            runCatching { toUiState(view, examFolders?.takeIf { it.examId == view?.examId }, own, now) }.getOrNull()
+        }.stateIn(scope, SharingStarted.Eagerly, null)
+
+    init {
+        scope.launch {
+            exam.map { it?.examId }.distinctUntilChanged().collect { examId ->
+                pendingSaves.values.forEach(Job::cancel)
+                pendingSaves.clear()
+                session.value = Session(examId = examId)
+            }
+        }
+    }
+
+    /** Prova e pastas atuais, só se as pastas são desta prova. */
+    private fun current(): Pair<ExamView, ExamFolders?>? {
+        val view = exam.value ?: return null
+        return view to folders.value?.takeIf { it.examId == view.examId }
+    }
+
+    /** Abre a aba da questão [index]. */
+    fun select(index: Int) = session.update { it.copy(selected = index) }
+
+    /** O aluno digitou na caixa da dissertativa aberta: mostra já e grava depois de uma pausa. */
+    fun typeAnswer(text: String) {
+        val (view, folders) = current() ?: return
+        folders ?: return
+        if (view.ended || session.value.examId != view.examId) return
+        val number = session.value.selected + 1
+        if (view.questions.getOrNull(number - 1)?.kind != ExamQuestionInfo.ESSAY) return
+        val answer = text.take(ExamQuestionRules.MAX_ESSAY_ANSWER_CHARS)
+        session.update { it.copy(drafts = it.drafts + (number to answer)) }
+        pendingSaves.remove(number)?.cancel()
+        pendingSaves[number] = scope.launch {
+            delay(saveDelayMillis)
+            pendingSaves.remove(number)
+            save(folders, number, answer)
+        }
+    }
+
+    /** Grava agora as respostas que ainda esperavam a pausa (fim da prova, app fechando). */
+    fun flushPendingAnswers() {
+        val folders = current()?.second ?: return
+        pendingSaves.keys.toList().forEach { number ->
+            pendingSaves.remove(number)?.cancel()
+            session.value.drafts[number]?.let { save(folders, number, it) }
+        }
+    }
+
+    /** Abre no editor o projeto da prática [index]. */
+    fun openProject(index: Int) {
+        val folders = current()?.second ?: return
+        examWorkspace.entryFile(folders, index + 1)?.let(onOpenFile)
+    }
+
+    /** Amplia a imagem da questão [index], se ela chegou. */
+    fun openImage(index: Int) {
+        val view = current()?.first ?: return
+        if (imageOf(view, index) is StatementImageUiState.Ready) session.update { it.copy(viewer = index) }
+    }
+
+    /** Fecha a imagem ampliada. */
+    fun closeImage() = session.update { it.copy(viewer = null) }
+
+    private fun save(folders: ExamFolders, number: Int, answer: String) {
+        val error = runCatching { examWorkspace.writeAnswer(folders, number, answer) }.getOrElse { it.message ?: "erro desconhecido" }
+        session.update {
+            if (error == null) it.copy(savedAt = it.savedAt + (number to clock()), errors = it.errors - number)
+            else it.copy(errors = it.errors + (number to error))
+        }
+    }
+
+    private fun toUiState(view: ExamView?, folders: ExamFolders?, session: Session, now: Long): ExamPanelUiState? {
+        // Entregue: o painel some. Encerrada sem comprovante: fica só para leitura até a entrega chegar.
+        if (view == null || view.questions.isEmpty() || (view.ended && view.receipt != null)) return null
+        val selected = session.selected.coerceIn(view.questions.indices)
+        val question = view.questions[selected]
+        val number = selected + 1
+        return ExamPanelUiState(
+            tabs = view.questions.mapIndexed { index, it -> tabOf(it, index + 1, folders, session) },
+            selected = selected,
+            statement = question.statement,
+            image = imageOf(view, selected),
+            essay = if (question.kind == ExamQuestionInfo.ESSAY) essayOf(view, folders, number, session, now) else null,
+            project = if (question.kind == ExamQuestionInfo.PRACTICAL) folders?.let { projectOf(it, number) } else null,
+            imageViewer = session.viewer?.let { index ->
+                (imageOf(view, index) as? StatementImageUiState.Ready)?.let { ImageViewerUiState("Questão ${index + 1} · imagem", it.bytes) }
+            },
+        )
+    }
+
+    private fun tabOf(question: ExamQuestionInfo, number: Int, folders: ExamFolders?, session: Session): QuestionTabUiState {
+        val answered = when (question.kind) {
+            ExamQuestionInfo.ESSAY -> answerOf(folders, number, session).isNotBlank()
+            else -> folders != null && examWorkspace.practicalChanged(folders, number, question)
+        }
+        val kind = if (question.kind == ExamQuestionInfo.ESSAY) "Dissertativa" else "Prática"
+        return QuestionTabUiState("Questão $number", kind, answered)
+    }
+
+    private fun essayOf(view: ExamView, folders: ExamFolders?, number: Int, session: Session, now: Long): EssayUiState {
+        val text = answerOf(folders, number, session)
+        val file = "questao-$number.md"
+        val savedText = session.savedAt[number]?.let { "Salvo há ${ago(now - it)} em $file" }
+            ?: file.takeIf { number !in session.drafts && text.isNotEmpty() }?.let { "Salvo em $it" }
+        return EssayUiState(
+            text = text,
+            savedText = savedText,
+            counterText = "${grouped(text.length)} de ${grouped(ExamQuestionRules.MAX_ESSAY_ANSWER_CHARS)} caracteres",
+            enabled = folders != null && !view.ended,
+            saveError = session.errors[number]?.let { "A resposta não foi salva ($it). Avise o professor." },
+        )
+    }
+
+    private fun projectOf(folders: ExamFolders, number: Int): ProjectUiState? {
+        val folder = folders.projects[number] ?: return null
+        val entry = examWorkspace.entryFile(folders, number)
+        val label = entry?.let { "Abrir ${WorkspacePaths.nameOf(it)}" } ?: "Abrir projeto da questão"
+        return ProjectUiState(folder, entry, label)
+    }
+
+    private fun answerOf(folders: ExamFolders?, number: Int, session: Session): String =
+        session.drafts[number] ?: folders?.let { examWorkspace.readAnswer(it, number) }.orEmpty()
+
+    private fun imageOf(view: ExamView, index: Int): StatementImageUiState {
+        val ref = view.questions.getOrNull(index)?.image ?: return StatementImageUiState.None
+        return when (val image = view.images[ref.id]) {
+            is QuestionImage.Ready -> StatementImageUiState.Ready(image.bytes)
+            QuestionImage.Failed -> StatementImageUiState.Failed
+            QuestionImage.Loading, null -> StatementImageUiState.Loading
+        }
+    }
+
+    /** Relógio do "Salvo há…": um tique por segundo. */
+    private fun ticker(): Flow<Long> = flow {
+        while (true) {
+            emit(clock())
+            delay(TICK_MILLIS)
+        }
+    }
+
+    companion object {
+        /** Espera depois da última tecla antes de gravar a resposta. */
+        const val DEFAULT_SAVE_DELAY_MILLIS = 500L
+
+        private const val TICK_MILLIS = 1_000L
+
+        /** "1 s", "42 s", "3 min": nunca "0 s", que parece que não salvou. */
+        internal fun ago(millis: Long): String {
+            val seconds = (millis / 1_000).coerceAtLeast(1)
+            return if (seconds < 60) "$seconds s" else "${seconds / 60} min"
+        }
+
+        /** 20000 → "20 000", como no canvas. */
+        internal fun grouped(value: Int): String = value.toString().reversed().chunked(3).joinToString(" ").reversed()
+    }
+}

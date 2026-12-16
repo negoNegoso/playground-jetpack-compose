@@ -60,6 +60,30 @@ class ExamWorkspace(private val workspace: WorkspaceStore, private val store: Ex
     }
 
     /**
+     * Arquivo que o painel da prova abre para a prática [number]: o primeiro `.kt` da pasta (em ordem
+     * alfabética), ou o primeiro arquivo se não houver `.kt`. Nulo se a pasta está vazia ou não é prática.
+     */
+    fun entryFile(folders: ExamFolders, number: Int): String? {
+        val files = projectFiles(folders, number)?.keys?.sorted() ?: return null
+        val relative = files.firstOrNull(WorkspacePaths::isKotlinFile) ?: files.firstOrNull() ?: return null
+        return WorkspacePaths.join(folders.projects.getValue(number), relative)
+    }
+
+    /** Se o aluno mexeu no projeto da prática [number] ([question]): os arquivos não são mais os do início. */
+    fun practicalChanged(folders: ExamFolders, number: Int, question: ExamQuestionInfo): Boolean {
+        val current = projectFiles(folders, number) ?: return false
+        return current != initialProject(number, question)
+    }
+
+    /** Arquivos do projeto da prática [number], com caminhos relativos à pasta; nulo se não é prática. */
+    private fun projectFiles(folders: ExamFolders, number: Int): Map<String, String>? {
+        val folder = folders.projects[number] ?: return null
+        return workspace.snapshot.value.files
+            .filterKeys { WorkspacePaths.isSameOrInside(it, folder) && it != folder }
+            .mapKeys { (path, _) -> path.removePrefix(folder + WorkspacePaths.SEPARATOR) }
+    }
+
+    /**
      * Arquivos que vão para o professor: `questao-N.md` de cada resposta e `questao-N/<arquivo>` de cada
      * projeto. Outros arquivos da pasta de respostas ficam de fora.
      */
@@ -71,9 +95,8 @@ class ExamWorkspace(private val workspace: WorkspaceStore, private val store: Ex
             if (number in folders.projects) return@mapNotNull null
             name to content.take(ExamQuestionRules.MAX_ESSAY_ANSWER_CHARS)
         }
-        val projects = folders.projects.flatMap { (number, folder) ->
-            files.filterKeys { WorkspacePaths.isSameOrInside(it, folder) && it != folder }
-                .map { (path, content) -> "questao-$number/" + path.removePrefix(folder + WorkspacePaths.SEPARATOR) to content }
+        val projects = folders.projects.keys.flatMap { number ->
+            projectFiles(folders, number).orEmpty().map { (path, content) -> "questao-$number/$path" to content }
         }
         return (answers + projects).toMap().toSortedMap()
     }
@@ -84,10 +107,14 @@ class ExamWorkspace(private val workspace: WorkspaceStore, private val store: Ex
     private fun projectFolder(saved: ExamFolders?, answers: String, number: Int, question: ExamQuestionInfo): String {
         saved?.projects?.get(number)?.takeIf(::folderExists)?.let { return it }
         val folder = newFolder("$answers-questao-$number")
-        val files = question.project.ifEmpty { mapOf(DEFAULT_FILE to defaultMain(number)) }
+        val files = initialProject(number, question)
         files.forEach { (path, content) -> workspace.createFile(WorkspacePaths.join(folder, path), content) }
         return folder
     }
+
+    /** Projeto com que a prática começa: o do professor, ou um `Main.kt` mínimo. */
+    private fun initialProject(number: Int, question: ExamQuestionInfo): Map<String, String> =
+        question.project.ifEmpty { mapOf(DEFAULT_FILE to defaultMain(number)) }
 
     private fun folderExists(folder: String): Boolean = workspace.snapshot.value.isFolder(folder)
 

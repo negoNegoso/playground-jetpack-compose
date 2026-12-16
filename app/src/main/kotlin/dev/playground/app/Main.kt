@@ -17,6 +17,7 @@ import dev.playground.app.exam.ExamWorkspace
 import dev.playground.app.exam.PasteGuard
 import dev.playground.app.examples.ExampleCatalog
 import dev.playground.app.export.AwtSaveLocationPicker
+import dev.playground.app.presentation.ExamPanelViewModel
 import dev.playground.app.presentation.PlaygroundViewModel
 import dev.playground.app.presentation.PreviewPipeline
 import dev.playground.app.presentation.ViewModelActions
@@ -27,6 +28,8 @@ import dev.playground.app.ui.components.classroom.ClassroomActions
 import dev.playground.app.ui.components.classroom.ClassroomStatus
 import dev.playground.app.ui.components.classroom.ExamBand
 import dev.playground.app.ui.components.classroom.SemesterChoiceDialog
+import dev.playground.app.ui.components.exam.ExamPanel
+import dev.playground.app.ui.components.exam.ExamPanelActions
 import dev.playground.app.workspace.FileSystemWorkspaceRepository
 import dev.playground.app.workspace.WorkspaceStore
 import dev.playground.classroom.discovery.TeacherEndpoint
@@ -42,8 +45,10 @@ import dev.playground.updater.Platform
 import dev.playground.updater.UpdateManagers
 import dev.playground.updater.UpdateNotice
 import dev.playground.updater.source.UpdateSource
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import java.nio.file.Path
+import java.util.concurrent.atomic.AtomicReference
 
 /** Pasta dos arquivos do aluno. Pode ser trocada com -Dplayground.workspace=/outro/caminho. */
 private fun workspaceRoot(): Path =
@@ -72,6 +77,8 @@ private fun runPlayground() = application {
         val pasteGuard = remember { PasteGuard(AlwaysOnExamMode) }
         val workspace = remember { WorkspaceStore(FileSystemWorkspaceRepository(workspaceRoot()), scope) }
         val examWorkspace = remember { ExamWorkspace(workspace, ExamFolderStore(examFoldersFile())) }
+        // O painel nasce depois do controller (lê a prova dele), mas o fim da prova precisa gravá-lo antes de travar.
+        val examPanelRef = remember { AtomicReference<ExamPanelViewModel?>() }
         val viewModel = remember {
             PlaygroundViewModel(
                 workspace = workspace,
@@ -96,12 +103,22 @@ private fun runPlayground() = application {
                 onAssignment = { viewModel.importAssignment(it.title, it.files) },
                 onExamStarted = { view -> examWorkspace.open(view).also { viewModel.importExam(view.title, it) } },
                 pendingDir = examPendingDirectory(),
-                onExamEnded = examWorkspace::lock,
+                onExamEnded = { folders ->
+                    examPanelRef.get()?.flushPendingAnswers()
+                    examWorkspace.lock(folders)
+                },
                 examDelivery = examWorkspace::delivery,
             )
         }
         LaunchedEffect(classroom) { classroom?.attachPreviewCapture(previewCapture) }
+        val examPanel = remember(classroom) {
+            classroom?.let {
+                ExamPanelViewModel(it.examView, it.examFolders, examWorkspace, workspace.snapshot, scope, onOpenFile = viewModel::openFile)
+            }.also(examPanelRef::set)
+        }
+        val examState by remember(examPanel) { examPanel?.state ?: MutableStateFlow(null) }.collectAsState()
         val installUpdate: () -> Boolean = {
+            examPanel?.flushPendingAnswers()
             viewModel.flushPendingSaves()
             updates.install()
         }
@@ -122,9 +139,31 @@ private fun runPlayground() = application {
                 },
                 banner = { classroom?.let { AnnouncementSection(it) } },
                 previewCapture = previewCapture,
+                examPanel = examPanel?.let { panel ->
+                    examState?.let { state ->
+                        { showEditor -> ExamPanel(state, pasteGuard, ExamPanelAdapter(panel, viewModel, showEditor)) }
+                    }
+                },
             )
         }
     }
+}
+
+/** Liga o painel "Prova" ao ViewModel dele; abrir o projeto também mostra o editor (padrão Adapter). */
+private class ExamPanelAdapter(
+    private val panel: ExamPanelViewModel,
+    private val playground: PlaygroundViewModel,
+    private val showEditor: () -> Unit,
+) : ExamPanelActions {
+    override fun select(index: Int) = panel.select(index)
+    override fun typeAnswer(text: String) = panel.typeAnswer(text)
+    override fun openProject(index: Int) {
+        panel.openProject(index)
+        showEditor()
+    }
+    override fun openImage(index: Int) = panel.openImage(index)
+    override fun closeImage() = panel.closeImage()
+    override fun onPasteBlocked() = playground.onPasteBlocked()
 }
 
 @Composable

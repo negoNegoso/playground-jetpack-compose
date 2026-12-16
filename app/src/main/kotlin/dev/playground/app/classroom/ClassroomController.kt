@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -62,7 +63,15 @@ class ClassroomController private constructor(
     private val examDelivery: (ExamFolders) -> Map<String, String>,
 ) {
     /** Pastas de cada prova no playground, para montar a entrega no fim. */
-    private val examFolders = ConcurrentHashMap<String, ExamFolders>()
+    private val foldersByExam = ConcurrentHashMap<String, ExamFolders>()
+
+    private val _examFolders = MutableStateFlow<ExamFolders?>(null)
+
+    /** Pastas da prova que abriu por último no workspace (para o painel "Prova"); nulas sem prova aberta. */
+    val examFolders: StateFlow<ExamFolders?> = _examFolders.asStateFlow()
+
+    /** A prova em andamento como o aluno a recebeu (questões e imagens); nula sem prova. */
+    val examView: StateFlow<ExamView?> get() = client.exam
 
     private var frameJob: kotlinx.coroutines.Job? = null
 
@@ -128,7 +137,7 @@ class ClassroomController private constructor(
         scope.launch {
             runCatching {
                 client.exam.filterNotNull().filter { it.ended }.distinctUntilChangedBy { it.examId }.collect { view ->
-                    runCatching { examFolders[view.examId]?.let(onExamEnded) }
+                    runCatching { foldersByExam[view.examId]?.let(onExamEnded) }
                 }
             }
         }
@@ -136,7 +145,8 @@ class ClassroomController private constructor(
             runCatching {
                 client.exam.filterNotNull().distinctUntilChangedBy { it.examId }.collect { view ->
                     runCatching {
-                        if (!examFolders.containsKey(view.examId)) onExamStarted(view)?.let { examFolders[view.examId] = it }
+                        val folders = foldersByExam[view.examId] ?: onExamStarted(view)?.also { foldersByExam[view.examId] = it }
+                        _examFolders.value = folders
                     }
                 }
             }
@@ -146,7 +156,7 @@ class ClassroomController private constructor(
 
     /** Entrega da prova, montada no fim. Vazia se a prova não tem pastas aqui ou se a montagem falhar. */
     private fun answersOf(examId: String): Map<String, String> {
-        val folders = examFolders[examId] ?: return emptyMap()
+        val folders = foldersByExam[examId] ?: return emptyMap()
         return runCatching { examDelivery(folders) }.getOrDefault(emptyMap())
     }
 
