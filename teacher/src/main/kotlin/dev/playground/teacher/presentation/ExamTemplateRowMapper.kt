@@ -7,7 +7,9 @@ import dev.playground.classroom.teacher.ExamTemplate
 
 /** Uma linha da tabela "Provas cadastradas". Só texto: a tela não calcula nada. */
 data class ExamTemplateRow(
+    /** Id da prova cadastrada. */
     val id: String,
+    /** Título da prova. */
     val title: String,
     /** Horário da prova, como "1 h 30 min" ou "Sem horário". */
     val timeText: String,

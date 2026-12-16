@@ -37,17 +37,26 @@ data class ProjectDraft(val name: String, val files: Map<String, String>) {
     val summary: String get() = "$name · " + if (files.size == 1) "1 arquivo" else "${files.size} arquivos"
 }
 
-/** Rascunho de uma questão. [key] identifica a questão na tela; [imageError] é o motivo de a última imagem ter sido recusada. */
+/** Rascunho de uma questão do editor de prova. */
 data class QuestionDraft(
+    /** Identifica a questão na tela e nas gravações; não muda ao mover a questão. */
     val key: String,
+    /** Dissertativa ou prática. */
     val kind: QuestionKind,
+    /** Enunciado digitado. */
     val statement: String,
+    /** Imagem atual da questão; nulo quando não há. */
     val image: ImageDraft?,
+    /** Projeto atual da questão prática; nulo quando não há. */
     val project: ProjectDraft?,
+    /** Motivo de a última imagem ter sido recusada (ou de a cadastrada não abrir mais); nulo quando está tudo certo. */
     val imageError: String?,
 )
 
-/** Estado imutável do editor de prova do professor: só texto e números, sem dependência de tela. */
+/**
+ * Estado imutável do editor de prova do professor: só texto e números, sem dependência de tela.
+ * [id] é o da prova cadastrada (nulo: prova nova); [minutesText] é a duração digitada, usada só com [timed].
+ */
 data class ExamEditorState(
     val id: String?,
     val title: String,
@@ -87,8 +96,11 @@ data class ExamEditorState(
             ExamQuestionRules.problems(toQuestions { null }).forEach { add(it.message) }
         }
 
-    /** Pode salvar: sem erros e sem imagem recusada. */
-    val canSave: Boolean get() = errors.isEmpty() && questions.none { it.imageError != null }
+    /**
+     * Pode salvar: sem erros e sem questão que ficou sem imagem por causa de um erro (imagem recusada sem imagem
+     * anterior, ou cadastrada que sumiu). Imagem recusada que manteve a anterior só mostra o erro.
+     */
+    val canSave: Boolean get() = errors.isEmpty() && questions.none { it.imageError != null && it.image == null }
 
     /** Minutos da prova com horário; nulo quando sem horário ou inválido. */
     val durationMinutes: Int?
@@ -119,7 +131,8 @@ data class ExamEditorState(
 
     /**
      * Anexa a imagem [bytes] à questão [key] se passar em [ExamImageRules.check]; senão grava o motivo em
-     * `imageError` e mantém a imagem anterior. [fileSize] é o tamanho real do arquivo (quando [bytes] é só o começo
+     * `imageError` e mantém a imagem anterior; imagem de corpo quebrado (que não decodifica) também é recusada.
+     * Decodifica em miniatura, então chame fora da thread da tela. [fileSize] é o tamanho real do arquivo (quando [bytes] é só o começo
      * dele): acima do limite a imagem é recusada com esse tamanho na mensagem.
      */
     fun attachImage(key: String, name: String, bytes: ByteArray, fileSize: Long = bytes.size.toLong()): ExamEditorState =
@@ -127,7 +140,12 @@ data class ExamEditorState(
             val check = if (fileSize > ExamImageRules.MAX_BYTES) ExamImageRules.tooLarge(fileSize) else ExamImageRules.check(bytes)
             when (check) {
                 is ImageCheck.Refused -> it.copy(imageError = check.message)
-                is ImageCheck.Ok -> it.copy(image = ImageDraft(null, bytes, kbText(bytes), name), imageError = null)
+                is ImageCheck.Ok ->
+                    if (ImageThumbnails.decode(bytes) == null) {
+                        it.copy(imageError = UNREADABLE_IMAGE)
+                    } else {
+                        it.copy(image = ImageDraft(null, bytes, kbText(bytes), name), imageError = null)
+                    }
             }
         }
 
@@ -135,11 +153,11 @@ data class ExamEditorState(
     fun removeImage(key: String): ExamEditorState = edit(key) { it.copy(image = null, imageError = null) }
 
     /**
-     * Converte o rascunho em questões. [imageIdFor] devolve o id da imagem de cada rascunho (a imagem nova recebe
-     * o id ao ser gravada); nulo deixa a questão sem imagem.
+     * Converte o rascunho em questões. [imageIdFor] devolve o id da imagem de cada questão que tem imagem (a imagem
+     * nova recebe o id ao ser gravada, por questão e não por conteúdo); nulo deixa a questão sem imagem.
      */
-    fun toQuestions(imageIdFor: (ImageDraft) -> String?): List<ExamQuestion> = questions.map {
-        val imageId = it.image?.let(imageIdFor)
+    fun toQuestions(imageIdFor: (QuestionDraft) -> String?): List<ExamQuestion> = questions.map {
+        val imageId = if (it.image != null) imageIdFor(it) else null
         val project = it.project?.files.orEmpty()
         when (it.kind) {
             QuestionKind.ESSAY -> ExamQuestion.Essay(it.statement, imageId, project)
@@ -157,6 +175,9 @@ data class ExamEditorState(
 
         /** Mensagem da imagem cadastrada que não abre mais (apagada ou corrompida no disco). */
         const val MISSING_IMAGE = "A imagem desta questão não foi encontrada. Escolha de novo."
+
+        /** Mensagem da imagem escolhida cujo conteúdo não decodifica (corpo quebrado). */
+        const val UNREADABLE_IMAGE = "Não foi possível abrir esta imagem."
 
         /** Tamanho para a interface, arredondado para cima em KB, como "38 KB". */
         private fun kbText(bytes: ByteArray): String = "${(bytes.size + 1023) / 1024} KB"

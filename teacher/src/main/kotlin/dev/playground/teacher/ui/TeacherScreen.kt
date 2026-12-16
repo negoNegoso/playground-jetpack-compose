@@ -68,6 +68,12 @@ fun TeacherScreen(
     var announcementTarget by remember { mutableStateOf<AnnouncementTarget?>(null) }
     var examEditor by remember { mutableStateOf<ExamEditorState?>(null) }
     var examSaving by remember { mutableStateOf(false) }
+    // Cada abertura do editor ganha um número; resposta de abertura ou de salvamento antigo (de outro número) é ignorada.
+    var editorSession by remember { mutableStateOf(0) }
+    val openEditor: (String?) -> Unit = { id ->
+        val session = ++editorSession
+        actions.onOpenExamEditor(id) { loaded -> if (session == editorSession) examEditor = loaded }
+    }
     var semesterEditing by remember { mutableStateOf<SemesterEditing?>(null) }
     var semesterStudent by remember { mutableStateOf<String?>(null) }
     var applyingId by remember { mutableStateOf<String?>(null) }
@@ -135,9 +141,9 @@ fun TeacherScreen(
                                 applyingId = id
                             }
                         },
-                        onEdit = { id -> examEditor = actions.onOpenExamEditor(id) },
+                        onEdit = { id -> openEditor(id) },
                         onDuplicate = actions::onDuplicateExamTemplate,
-                        onNew = { examEditor = actions.onOpenExamEditor(null) },
+                        onNew = { openEditor(null) },
                         modifier = Modifier.padding(horizontal = spacing.stackMd, vertical = spacing.stackMd),
                     )
                     SemestersPanel(
@@ -209,13 +215,18 @@ fun TeacherScreen(
             onSave = { state ->
                 if (!examSaving) {
                     examSaving = true
+                    val session = editorSession
                     actions.onSaveExamTemplate(state, onFailed = { examSaving = false }) {
                         examSaving = false
-                        examEditor = null
+                        // Só fecha o editor deste salvamento; um editor aberto depois (outro número) fica como está.
+                        if (session == editorSession) examEditor = null
                     }
                 }
             },
-            onDismiss = { examEditor = null },
+            onDismiss = {
+                editorSession++
+                examEditor = null
+            },
         )
     }
 

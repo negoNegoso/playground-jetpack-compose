@@ -51,6 +51,10 @@ class ExamTemplateDialogTest {
         Files.write(it, bytes)
     }
 
+    /** Espera uma leitura de disco (feita fora da thread da tela) terminar e aparecer o texto [text]. */
+    private fun ComposeUiTest.awaitText(text: String, substring: Boolean = false) =
+        waitUntil(timeoutMillis = 5_000) { onAllNodesWithText(text, substring = substring).fetchSemanticsNodes().isNotEmpty() }
+
     private fun projectFolder(): Path = Files.createDirectory(dir.resolve("login-inicial")).also {
         Files.writeString(it.resolve("Main.kt"), "fun main() {}")
     }
@@ -76,6 +80,7 @@ class ExamTemplateDialogTest {
         statement(1).performTextInput("Programe a tela.")
         picker.project = projectFolder()
         onAllNodesWithText("Escolher pasta do projeto…")[1].performScrollTo().performClick()
+        awaitText("login-inicial · 1 arquivo")
     }
 
     /** Campo do enunciado da questão [index]: os campos de texto, na ordem, são o nome da prova e os enunciados. */
@@ -111,6 +116,7 @@ class ExamTemplateDialogTest {
         editor(360, picker)
         onAllNodesWithText("Escolher imagem…")[0].performScrollTo().performClick()
         assertEquals(1, picker.imageCalls)
+        awaitText("diagrama.png · 1 KB")
         onNodeWithText("diagrama.png · 1 KB").performScrollTo().assertIsDisplayed()
         onAllNodesWithText("Escolher imagem…").assertCountEquals(1)
     }
@@ -120,6 +126,7 @@ class ExamTemplateDialogTest {
         val notImage = dir.resolve("foto.png").also { Files.writeString(it, "não é imagem") }
         editor(1280, FakePicker(image = notImage))
         onAllNodesWithText("Escolher imagem…")[0].performScrollTo().performClick()
+        awaitText("Use uma imagem PNG ou JPEG.")
         onAllNodesWithText("Escolher imagem…").assertCountEquals(2)
         onNodeWithText("Use uma imagem PNG ou JPEG.").performScrollTo().assertIsDisplayed()
         onNodeWithText("Salvar prova").assertIsNotEnabled()
@@ -196,10 +203,11 @@ class ExamTemplateDialogTest {
         val picker = FakePicker(project = dir.resolve("nao-existe"))
         editor(1280, picker)
         onAllNodesWithText("Escolher pasta do projeto…")[1].performScrollTo().performClick()
-        onNodeWithText("Questão 2: Não foi possível ler o projeto", substring = true).assertExists()
+        awaitText("Questão 2: Não foi possível ler o projeto", substring = true)
         // Escolher com sucesso na mesma questão limpa o erro.
         picker.project = projectFolder()
         onAllNodesWithText("Escolher pasta do projeto…")[1].performScrollTo().performClick()
+        awaitText("login-inicial · 1 arquivo")
         onAllNodesWithText("Não foi possível ler o projeto", substring = true).assertCountEquals(0)
     }
 
@@ -208,7 +216,7 @@ class ExamTemplateDialogTest {
         val picker = FakePicker(project = dir.resolve("nao-existe"))
         editor(1280, picker)
         onAllNodesWithText("Escolher pasta do projeto…")[0].performScrollTo().performClick()
-        onNodeWithText("Questão 1: Não foi possível ler o projeto", substring = true).assertExists()
+        awaitText("Questão 1: Não foi possível ler o projeto", substring = true)
         onAllNodesWithText("Excluir")[0].performScrollTo().performClick()
         onAllNodesWithText("Não foi possível ler o projeto", substring = true).assertCountEquals(0)
     }
@@ -218,11 +226,14 @@ class ExamTemplateDialogTest {
         val picker = FakePicker(project = dir.resolve("nao-existe"))
         editor(1280, picker)
         onAllNodesWithText("Escolher pasta do projeto…")[0].performScrollTo().performClick()
+        awaitText("Questão 1: Não foi possível ler o projeto", substring = true)
         picker.project = projectFolder()
         onAllNodesWithText("Escolher pasta do projeto…")[0].performScrollTo().performClick()
+        awaitText("login-inicial · 1 arquivo")
         onAllNodesWithText("Não foi possível ler o projeto", substring = true).assertCountEquals(0)
         picker.project = dir.resolve("nao-existe")
         onNodeWithText("Escolher pasta do projeto…").performScrollTo().performClick()
+        awaitText("Questão 2: Não foi possível ler o projeto", substring = true)
         onAllNodesWithText("Não foi possível ler o projeto", substring = true).assertCountEquals(1)
         onNodeWithText("Questão 2: Não foi possível ler o projeto", substring = true).assertExists()
     }
@@ -233,6 +244,32 @@ class ExamTemplateDialogTest {
         java.io.RandomAccessFile(big.toFile(), "rw").use { it.setLength(17L * 1024 * 1024) }
         editor(1280, FakePicker(image = big))
         onAllNodesWithText("Escolher imagem…")[0].performScrollTo().performClick()
+        awaitText("A imagem tem 17408 KB", substring = true)
         onNodeWithText("A imagem tem 17408 KB", substring = true).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun erroDeLeituraDoProjetoSoBloqueiaSalvarSeAQuestaoFicouSemProjeto() = runComposeUiTest {
+        val picker = FakePicker()
+        editor(1280, picker)
+        fillValidExam(picker)
+        onNodeWithText("Salvar prova").assertIsEnabled()
+        // Falha ao trocar: o projeto anterior fica, o erro aparece e salvar continua liberado.
+        picker.project = dir.resolve("nao-existe")
+        onNodeWithText("Trocar").performScrollTo().performClick()
+        awaitText("Questão 2: Não foi possível ler o projeto", substring = true)
+        onNodeWithText("login-inicial · 1 arquivo").assertExists()
+        onNodeWithText("Salvar prova").assertIsEnabled()
+    }
+
+    @Test
+    fun erroDeLeituraDoProjetoSemProjetoAnteriorDesligaSalvar() = runComposeUiTest {
+        val picker = FakePicker()
+        editor(1280, picker)
+        fillValidExam(picker)
+        picker.project = dir.resolve("nao-existe")
+        onAllNodesWithText("Escolher pasta do projeto…")[0].performScrollTo().performClick()
+        awaitText("Questão 1: Não foi possível ler o projeto", substring = true)
+        onNodeWithText("Salvar prova").assertIsNotEnabled()
     }
 }

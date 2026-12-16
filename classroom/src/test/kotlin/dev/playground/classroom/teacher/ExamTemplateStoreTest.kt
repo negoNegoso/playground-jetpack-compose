@@ -157,4 +157,34 @@ class ExamTemplateStoreTest {
         assertNull(images.read(old))
         assertNotNull(images.read(new))
     }
+
+    @Test
+    fun updateNaoReleOArquivoDepoisDeGravarParaNaoApagarImagensEmUso() {
+        val kept = images.put(png()).getOrThrow()
+        val old = images.put(png(5)).getOrThrow()
+        val other = images.put(png(6)).getOrThrow()
+        store.add("A", listOf(essay(kept), practical()), null).getOrThrow()
+        val b = store.add("B", listOf(essay(other), practical(old)), null).getOrThrow()
+        // Só a primeira leitura funciona: qualquer releitura devolve vazio (como num erro de disco).
+        val reads = java.util.concurrent.atomic.AtomicInteger()
+        val flaky = object : JsonListFile<ExamTemplate>(file, ExamTemplate.serializer()) {
+            override fun read(): List<ExamTemplate> = if (reads.incrementAndGet() > 1) emptyList() else super.read()
+        }
+        ExamTemplateStore(flaky, images).update(b.id, "B", listOf(essay(other), practical()), null).getOrThrow()
+        assertEquals(1, reads.get())
+        assertNotNull(images.read(kept))
+        assertNotNull(images.read(other))
+        assertNull(images.read(old))
+    }
+
+    @Test
+    fun duplicarComImagemSumidaDoDiscoCopiaSemAquelaImagem() {
+        val ok = images.put(png()).getOrThrow()
+        val t = store.add("A", listOf(essay(ok), practical("sumiu.png")), null).getOrThrow()
+        val copy = store.duplicate(t.id).getOrThrow()
+        assertNotNull(copy.questions[0].imageId)
+        assertNotEquals(ok, copy.questions[0].imageId)
+        assertNull(copy.questions[1].imageId)
+        assertEquals(2, store.all().size)
+    }
 }

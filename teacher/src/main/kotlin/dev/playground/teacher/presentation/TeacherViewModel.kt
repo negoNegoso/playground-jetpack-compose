@@ -270,11 +270,16 @@ class TeacherViewModel(
 
     /**
      * Estado do editor para a prova cadastrada [id], com as imagens lidas do disco; [id] nulo ou de prova
-     * que não existe mais abre uma prova nova. Lê o disco na hora: chame ao abrir o editor.
+     * que não existe mais abre uma prova nova. Lê o disco no ioDispatcher, nunca na thread da tela.
      */
-    fun editorFor(id: String?): ExamEditorState {
-        val template = id?.let { templates?.all()?.firstOrNull { it.id == id } } ?: return ExamEditorState.empty()
-        return ExamEditorState.from(template) { imageId -> images?.read(imageId) }
+    suspend fun editorFor(id: String?): ExamEditorState = withContext(ioDispatcher) {
+        val template = id?.let { templates?.all()?.firstOrNull { it.id == id } }
+        if (template == null) ExamEditorState.empty() else ExamEditorState.from(template) { imageId -> images?.read(imageId) }
+    }
+
+    /** Abre o editor da prova [id] (nulo: prova nova) sem travar a tela; [onLoaded] recebe o estado pronto. */
+    fun openExamEditor(id: String?, onLoaded: (ExamEditorState) -> Unit) {
+        scope.launch { onLoaded(editorFor(id)) }
     }
 
     /**
@@ -293,33 +298,37 @@ class TeacherViewModel(
         // Clique duplo: enquanto uma gravação roda, as outras são ignoradas.
         if (!savingExam.compareAndSet(false, true)) return
         scope.launch {
-            val result = withContext(ioDispatcher) {
-                val written = mutableListOf<String>()
-                runCatching {
-                    val newIds = state.questions.mapNotNull { it.image }.filter { it.imageId == null }
-                        .associateWith { draft -> imageStore.put(draft.bytes).getOrThrow().also(written::add) }
-                    val questions = state.toQuestions { it.imageId ?: newIds[it] }
-                    val id = state.id
-                    if (id == null) {
-                        store.add(state.title, questions, state.durationMinutes).getOrThrow().id
-                    } else {
-                        store.update(id, state.title, questions, state.durationMinutes).getOrThrow()
-                        id
-                    }
-                }.onFailure { written.forEach(imageStore::remove) }
+            try {
+                val result = withContext(ioDispatcher) {
+                    val written = mutableListOf<String>()
+                    runCatching {
+                        // Por questão (key), não por igualdade do rascunho: duas questões com a mesma imagem não deixam cópia órfã.
+                        val newIds = state.questions.filter { it.image != null && it.image.imageId == null }
+                            .associate { q -> q.key to imageStore.put(q.image!!.bytes).getOrThrow().also(written::add) }
+                        val questions = state.toQuestions { it.image?.imageId ?: newIds[it.key] }
+                        val id = state.id
+                        if (id == null) {
+                            store.add(state.title, questions, state.durationMinutes).getOrThrow().id
+                        } else {
+                            store.update(id, state.title, questions, state.durationMinutes).getOrThrow()
+                            id
+                        }
+                    }.onFailure { written.forEach(imageStore::remove) }
+                }
+                reloadExamTemplates()
+                result.fold(
+                    onSuccess = { id ->
+                        showNotice("Prova \"${state.title.trim()}\" salva.")
+                        onSaved(id)
+                    },
+                    onFailure = {
+                        showNotice("Não foi possível salvar a prova: ${it.message}")
+                        onFailed()
+                    },
+                )
+            } finally {
+                savingExam.value = false
             }
-            reloadExamTemplates()
-            savingExam.value = false
-            result.fold(
-                onSuccess = { id ->
-                    showNotice("Prova \"${state.title.trim()}\" salva.")
-                    onSaved(id)
-                },
-                onFailure = {
-                    showNotice("Não foi possível salvar a prova: ${it.message}")
-                    onFailed()
-                },
-            )
         }
     }
 

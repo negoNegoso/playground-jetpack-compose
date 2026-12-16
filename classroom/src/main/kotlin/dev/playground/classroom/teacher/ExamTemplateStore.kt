@@ -48,9 +48,14 @@ data class ExamTemplate(
  * Falha de disco nunca lança para fora. Só provas completas são gravadas; o formato antigo (só arquivos)
  * é convertido ao ler e fica incompleto até o professor revisar.
  */
-class ExamTemplateStore(file: Path, private val images: ExamImageStore) {
+class ExamTemplateStore internal constructor(
+    private val storage: JsonListFile<ExamTemplate>,
+    private val images: ExamImageStore,
+) {
     private val lock = Any()
-    private val storage = JsonListFile(file, ExamTemplate.serializer())
+
+    /** Guarda as provas em [file], com as imagens em [images]. */
+    constructor(file: Path, images: ExamImageStore) : this(JsonListFile(file, ExamTemplate.serializer()), images)
 
     /** Todas as provas cadastradas, já com o formato antigo convertido. */
     fun all(): List<ExamTemplate> = synchronized(lock) { load() }
@@ -71,12 +76,14 @@ class ExamTemplateStore(file: Path, private val images: ExamImageStore) {
             val newQuestions = checked(questions)
             val current = load()
             val old = current.firstOrNull { it.id == id }
-            save(current.map { if (it.id == id) it.copy(title = clean, questions = newQuestions, durationMinutes = durationMinutes) else it })
-            if (old != null) removeUnusedImages(old.imageIds(), load())
+            // As imagens em uso saem da lista que acabou de ser gravada: reler o disco poderia voltar vazio e apagar imagens em uso.
+            val updated = current.map { if (it.id == id) it.copy(title = clean, questions = newQuestions, durationMinutes = durationMinutes) else it }
+            save(updated)
+            if (old != null) removeUnusedImages(old.imageIds(), updated)
         }
     }
 
-    /** Copia a prova [id] com id novo e cópias das imagens. */
+    /** Copia a prova [id] com id novo e cópias das imagens; imagem que sumiu do disco não impede: a cópia fica sem ela. */
     fun duplicate(id: String): Result<ExamTemplate> = synchronized(lock) {
         runCatching {
             val current = load()
@@ -84,7 +91,8 @@ class ExamTemplateStore(file: Path, private val images: ExamImageStore) {
             val copied = mutableListOf<String>()
             val questions = try {
                 original.questions.map { question ->
-                    val imageId = question.imageId?.let { images.copy(it).getOrThrow().also(copied::add) }
+                    val imageId = question.imageId?.takeIf { images.read(it) != null }
+                        ?.let { images.copy(it).getOrThrow().also(copied::add) }
                     when (question) {
                         is ExamQuestion.Essay -> question.copy(imageId = imageId)
                         is ExamQuestion.Practical -> question.copy(imageId = imageId)

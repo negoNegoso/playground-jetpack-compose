@@ -20,7 +20,9 @@ import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,13 +44,15 @@ import dev.playground.designsystem.components.SecondaryButton
 import dev.playground.teacher.assignment.AssignmentLoader
 import dev.playground.teacher.assignment.ExamFilePicker
 import dev.playground.teacher.presentation.ExamEditorState
+import dev.playground.teacher.presentation.ImageThumbnails
 import dev.playground.teacher.presentation.ProjectDraft
 import dev.playground.teacher.presentation.QuestionDraft
 import dev.playground.teacher.presentation.QuestionKind
-import java.io.ByteArrayInputStream
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.nio.file.Files
 import java.nio.file.Path
-import javax.imageio.ImageIO
 
 /**
  * "Nova prova" (quando [initial] não tem id) e "Editar prova" numa janela própria e redimensionável.
@@ -102,18 +106,28 @@ fun ExamTemplateEditor(
         update(state.edit(key) { it.copy(project = null) })
         projectErrors = projectErrors - key
     }
+    val scope = rememberCoroutineScope()
+    // A escolha da pasta/arquivo é na thread da tela; a leitura do disco roda fora dela.
     val pickProject: (String) -> Unit = { key ->
         picker.pickProjectFolder()?.let { folder ->
-            runCatching { ProjectDraft(folder.fileName.toString(), AssignmentLoader.load(folder).files) }
-                .onSuccess { project ->
-                    state = state.edit(key) { it.copy(project = project) }
-                    projectErrors = projectErrors - key
-                }
-                .onFailure { projectErrors = projectErrors + (key to "Não foi possível ler o projeto: ${it.message}") }
+            scope.launch {
+                withContext(Dispatchers.IO) { runCatching { ProjectDraft(folder.fileName.toString(), AssignmentLoader.load(folder).files) } }
+                    .onSuccess { project ->
+                        state = state.edit(key) { it.copy(project = project) }
+                        projectErrors = projectErrors - key
+                    }
+                    .onFailure { projectErrors = projectErrors + (key to "Não foi possível ler o projeto: ${it.message}") }
+            }
         }
     }
     val pickImage: (String) -> Unit = { key ->
-        picker.pickImage()?.let { path -> state = attachImageFile(state, key, path) }
+        picker.pickImage()?.let { path ->
+            scope.launch {
+                val attached = withContext(Dispatchers.IO) { attachImageFile(state, key, path) }.questions.firstOrNull { it.key == key }
+                // Aplica só o resultado da imagem sobre o estado de agora, para não perder o que foi digitado nesse meio-tempo.
+                if (attached != null) state = state.edit(key) { it.copy(image = attached.image, imageError = attached.imageError) }
+            }
+        }
     }
     val spacing = AcademicTheme.spacing
 
@@ -150,6 +164,8 @@ fun ExamTemplateEditor(
             projectErrors[q.key]?.let { "Questão ${index + 1}: $it" }
         }
         val problems = state.errors + projectProblems
+        // Erro de leitura só bloqueia salvar quando a questão ficou sem projeto; se manteve o anterior, só avisa.
+        val projectBlocked = state.questions.any { it.project == null && it.key in projectErrors }
         if (problems.isNotEmpty()) {
             Column(
                 Modifier.fillMaxWidth().heightIn(max = AcademicSizes.problemsPanelHeight).verticalScroll(rememberScrollState()),
@@ -160,7 +176,7 @@ fun ExamTemplateEditor(
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(spacing.stackSm, Alignment.End)) {
             SecondaryButton(onClick = onCancel) { Text("Cancelar", style = MaterialTheme.typography.labelLarge) }
-            PrimaryButton(onClick = { if (!saving) onSave(state) }, enabled = state.canSave && !saving) {
+            PrimaryButton(onClick = { if (!saving) onSave(state) }, enabled = state.canSave && !projectBlocked && !saving) {
                 Text("Salvar prova", style = MaterialTheme.typography.labelLarge)
             }
         }
@@ -242,7 +258,10 @@ private fun QuestionList(
     removeProject: (String) -> Unit,
 ) {
     state.questions.forEachIndexed { index, question ->
-        val thumbnail = remember(question.image?.bytes) { question.image?.bytes?.let(::decode) }
+        val thumbnail by produceState<ImageBitmap?>(null, question.image?.bytes) {
+            val bytes = question.image?.bytes
+            value = if (bytes == null) null else withContext(Dispatchers.IO) { decode(bytes) }
+        }
         QuestionEditorCard(
             state = question.toUiState(index, state.questions.size, thumbnail),
             actions = QuestionEditorActions(
@@ -298,8 +317,8 @@ private fun attachImageFile(state: ExamEditorState, key: String, path: Path): Ex
     return state.attachImage(key, path.fileName.toString(), read.second, read.first)
 }
 
-private fun decode(bytes: ByteArray): ImageBitmap? =
-    runCatching { ImageIO.read(ByteArrayInputStream(bytes))?.toComposeImageBitmap() }.getOrNull()
+/** Miniatura subamostrada (~128 px); chame fora da thread da tela. */
+private fun decode(bytes: ByteArray): ImageBitmap? = ImageThumbnails.decode(bytes)?.toComposeImageBitmap()
 
 private const val DIALOG_WIDTH = 1100
 private const val DIALOG_HEIGHT = 760

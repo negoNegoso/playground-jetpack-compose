@@ -47,6 +47,9 @@ object AcademicSizes {
     /** Altura mínima de campos de texto com várias linhas (ex.: aviso para a turma). */
     val textAreaMinHeight: Dp = 120.dp
 
+    /** Altura mínima da faixa de um anexo já escolhido (resumo do projeto com Trocar e Remover). */
+    val attachmentRowMinHeight: Dp = 36.dp
+
     /** Janela inicial do playground do aluno. */
     val studentWindow: DpSize = DpSize(1440.dp, 860.dp)
 

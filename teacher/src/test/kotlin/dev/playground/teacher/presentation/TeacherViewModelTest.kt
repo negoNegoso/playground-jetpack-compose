@@ -14,6 +14,7 @@ import dev.playground.updater.install.ManualInstaller
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
@@ -172,7 +173,7 @@ class TeacherViewModelTest {
         eventually("salva") { savedId != null }
         val original = templateStore.all().single()
 
-        val editor = vm.editorFor(original.id)
+        val editor = kotlinx.coroutines.runBlocking { vm.editorFor(original.id) }
         assertEquals("P1", editor.title)
         assertEquals(original.questions[0].imageId, editor.questions[0].image?.imageId)
 
@@ -187,9 +188,53 @@ class TeacherViewModelTest {
     @Test
     fun `editorFor sem id ou com id desconhecido abre prova nova`() {
         val vm = viewModel()
-        assertNull(vm.editorFor(null).id)
-        assertEquals(2, vm.editorFor("nao-existe").questions.size)
-        assertNull(vm.editorFor("nao-existe").id)
+        kotlinx.coroutines.runBlocking {
+            assertNull(vm.editorFor(null).id)
+            assertEquals(2, vm.editorFor("nao-existe").questions.size)
+            assertNull(vm.editorFor("nao-existe").id)
+        }
+    }
+
+    @Test
+    fun `editorFor le o disco no ioDispatcher e nao na thread de quem chama`() {
+        val readerThreads = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val io = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+            Thread(r, "io-teste").also { readerThreads += it.name }
+        }.asCoroutineDispatcher()
+        val vm = viewModel(io = io)
+        val caller = Thread.currentThread().name
+        val editor = kotlinx.coroutines.runBlocking { vm.editorFor(null) }
+        assertEquals(2, editor.questions.size)
+        assertTrue("io-teste" in readerThreads && caller != "io-teste")
+    }
+
+    @Test
+    fun `duas questoes com a mesma imagem nao deixam copia orfa`() {
+        val vm = viewModel()
+        val base = validEditor().addQuestion(QuestionKind.ESSAY)
+        val novo = base.questions.last()
+        val state = base.edit(novo.key) { it.copy(statement = "Outra.") }.attachImage(novo.key, "diagrama.png", png())
+        assertEquals(state.questions[0].image, state.questions.last().image)
+        var done = false
+        vm.saveExamTemplate(state) { done = true }
+        eventually("salva") { done }
+        val ids = templateStore.all().single().questions.mapNotNull { it.imageId }
+        assertEquals(2, ids.toSet().size)
+        val files = Files.list(dir.resolve("imagens-das-provas")).use { it.count() }
+        assertEquals(ids.size.toLong(), files)
+    }
+
+    @Test
+    fun `salvar libera o botao mesmo quando onSaved lanca`() {
+        val vm = viewModel()
+        var first = false
+        vm.saveExamTemplate(validEditor()) { first = true; error("falha na tela") }
+        eventually("primeiro onSaved") { first }
+        var second = false
+        eventually("segundo salvar aceito") {
+            vm.saveExamTemplate(validEditor()) { second = true }
+            second
+        }
     }
 
     @Test

@@ -28,8 +28,8 @@ interface TeacherActions {
     fun onApplyExamTemplate(id: String, target: ExamTarget)
     fun onDuplicateExamTemplate(id: String)
 
-    /** Estado do editor para a prova cadastrada [id]; nulo abre uma prova nova. */
-    fun onOpenExamEditor(id: String?): ExamEditorState
+    /** Carrega, fora da thread da tela, o estado do editor da prova cadastrada [id] (nulo: prova nova) e o entrega em [onLoaded]. */
+    fun onOpenExamEditor(id: String?, onLoaded: (ExamEditorState) -> Unit)
 
     /** Salva a prova do editor; [onSaved] recebe o id quando der certo (aí o editor fecha); [onFailed] roda se não salvou. */
     fun onSaveExamTemplate(state: ExamEditorState, onFailed: () -> Unit, onSaved: (templateId: String) -> Unit)

@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.playground.designsystem.AcademicBreakpoints
+import dev.playground.designsystem.AcademicSizes
 import dev.playground.designsystem.AcademicTheme
 import dev.playground.designsystem.WindowWidthClass
 
@@ -40,6 +41,7 @@ data class QuestionEditorUiState(
     val kindLabel: String,
     /** Questão prática (chip azulado); false é dissertativa (chip rosado). */
     val isPractical: Boolean,
+    /** Enunciado digitado, mostrado no campo de texto. */
     val statement: String,
     /** Imagem já decodificada para a miniatura; null quando não há imagem. */
     val image: ImageBitmap?,
@@ -49,19 +51,29 @@ data class QuestionEditorUiState(
     val imageError: String?,
     /** Resumo do projeto anexado (ex.: "4 arquivos · 12 KB"); null quando não há projeto. */
     val projectSummary: String?,
+    /** A questão pode subir (não é a primeira). */
     val canMoveUp: Boolean,
+    /** A questão pode descer (não é a última). */
     val canMoveDown: Boolean,
 )
 
 /** Ações do [QuestionEditorCard]. "Trocar" imagem/projeto chama [onPickImage]/[onPickProject]. */
 class QuestionEditorActions(
+    /** Chamada com o novo texto do enunciado a cada edição. */
     val onStatementChange: (String) -> Unit,
+    /** Escolher ou trocar a imagem da questão. */
     val onPickImage: () -> Unit,
+    /** Tirar a imagem da questão (ou limpar o erro dela). */
     val onRemoveImage: () -> Unit,
+    /** Escolher ou trocar a pasta do projeto. */
     val onPickProject: () -> Unit,
+    /** Tirar o projeto da questão. */
     val onRemoveProject: () -> Unit,
+    /** Subir a questão uma posição. */
     val onMoveUp: () -> Unit,
+    /** Descer a questão uma posição. */
     val onMoveDown: () -> Unit,
+    /** Excluir a questão. */
     val onRemove: () -> Unit,
 )
 
@@ -148,7 +160,7 @@ private fun KindChip(state: QuestionEditorUiState) {
             style = MaterialTheme.typography.labelMedium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+            modifier = Modifier.padding(horizontal = AcademicTheme.spacing.listRowComfortable, vertical = AcademicTheme.spacing.stackXs),
         )
     }
 }
@@ -226,7 +238,7 @@ private fun ProjectAttachmentField(summary: String?, actions: QuestionEditorActi
         if (summary != null) {
             Surface(color = AcademicTheme.colors.inputBackground, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
                 Row(
-                    Modifier.padding(AcademicTheme.spacing.stackSm).heightIn(min = 36.dp),
+                    Modifier.padding(AcademicTheme.spacing.stackSm).heightIn(min = AcademicSizes.attachmentRowMinHeight),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(AcademicTheme.spacing.stackSm),
                 ) {

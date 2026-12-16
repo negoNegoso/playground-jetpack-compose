@@ -62,6 +62,46 @@ class ExamEditorStateTest {
     }
 
     @Test
+    fun imagemRecusadaQueMantemAAnteriorNaoBloqueiaSalvar() {
+        val ok = valid()
+        val key = ok.questions[0].key
+        val comImagem = ok.attachImage(key, "a.png", png())
+        assertTrue(comImagem.canSave)
+        val recusada = comImagem.attachImage(key, "grande.png", ByteArray(600_000))
+        assertNotNull(recusada.questions[0].imageError)
+        assertEquals("a.png", recusada.questions[0].image!!.name)
+        assertTrue(recusada.canSave)
+    }
+
+    @Test
+    fun imagemRecusadaSemImagemAnteriorBloqueiaSalvar() {
+        val ok = valid()
+        assertFalse(ok.attachImage(ok.questions[0].key, "x.png", ByteArray(600_000)).canSave)
+    }
+
+    @Test
+    fun imagemComCorpoQuebradoNaoEAceita() {
+        val big = ByteArrayOutputStream().also {
+            val img = BufferedImage(64, 64, BufferedImage.TYPE_INT_RGB)
+            val random = java.util.Random(1)
+            for (x in 0 until 64) for (y in 0 until 64) img.setRGB(x, y, random.nextInt())
+            ImageIO.write(img, "png", it)
+        }.toByteArray()
+        val broken = big.copyOf(big.size / 2)
+        val base = valid()
+        val key = base.questions[0].key
+        val s = base.attachImage(key, "quebrada.png", broken)
+        assertEquals("Não foi possível abrir esta imagem.", s.questions[0].imageError)
+        assertNull(s.questions[0].image)
+        assertFalse(s.canSave)
+        // Com uma imagem boa antes, ela fica e salvar continua liberado.
+        val kept = base.attachImage(key, "a.png", png()).attachImage(key, "quebrada.png", broken)
+        assertEquals("a.png", kept.questions[0].image!!.name)
+        assertEquals("Não foi possível abrir esta imagem.", kept.questions[0].imageError)
+        assertTrue(kept.canSave)
+    }
+
+    @Test
     fun imagemGrandeMostraOTamanhoRealDoArquivo() {
         val base = ExamEditorState.empty()
         val key = base.questions[0].key

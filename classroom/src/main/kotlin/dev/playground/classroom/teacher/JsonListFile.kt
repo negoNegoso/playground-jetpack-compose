@@ -14,10 +14,10 @@ import java.nio.file.StandardCopyOption
  * - Arquivo corrompido não some: é guardado como `<nome>.corrompido` e a leitura volta vazia,
  *   para o app abrir normalmente sem apagar os dados do professor.
  */
-internal class JsonListFile<T>(private val file: Path, itemSerializer: KSerializer<T>) {
+internal open class JsonListFile<T>(private val file: Path, itemSerializer: KSerializer<T>) {
     private val serializer = ListSerializer(itemSerializer)
 
-    fun read(): List<T> {
+    open fun read(): List<T> {
         if (!Files.exists(file)) return emptyList()
         return runCatching { ClassroomProtocol.json.decodeFromString(serializer, Files.readString(file)) }
             .getOrElse {
