@@ -26,6 +26,19 @@ object AcademicSizes {
     /** Painel de arquivos do playground do aluno. */
     val filesPanelWidth: Dp = 260.dp
 
+    /**
+     * Largura de painel a partir da qual a ação do cabeçalho mostra o rótulo inteiro
+     * (ex.: "Salvar como imagem" no Preview); abaixo, o [dev.playground.designsystem.components.PanelActionButton]
+     * fica compacto, só com o ícone.
+     */
+    val panelActionLabelMinWidth: Dp = 420.dp
+
+    /**
+     * Largura de painel a partir da qual o cabeçalho ainda mostra a pílula de status ao lado das ações.
+     * Abaixo, a pílula sai para o botão de recolher continuar visível (ex.: Preview em 360 dp).
+     */
+    val panelStatusMinWidth: Dp = 220.dp
+
     /** Painel de problemas do playground do aluno, aberto. */
     val problemsPanelHeight: Dp = 160.dp
 

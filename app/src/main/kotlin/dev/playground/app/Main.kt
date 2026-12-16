@@ -23,6 +23,7 @@ import dev.playground.app.presentation.PlaygroundViewModel
 import dev.playground.app.presentation.PreviewPipeline
 import dev.playground.app.presentation.ViewModelActions
 import dev.playground.app.preview.ClassLoaderPreviewLoader
+import dev.playground.app.preview.PreviewImageExporter
 import dev.playground.app.ui.PlaygroundScreen
 import dev.playground.app.ui.components.GraphicsLayerPreviewCapture
 import dev.playground.app.ui.components.classroom.ClassroomActions
@@ -89,9 +90,12 @@ private fun runPlayground() = application {
                 defaultExample = ExampleCatalog.default,
             )
         }
-        val actions = remember(viewModel) { ViewModelActions(viewModel, AwtSaveLocationPicker(window)) }
-        val state by viewModel.state.collectAsState()
         val previewCapture = remember { GraphicsLayerPreviewCapture() }
+        val actions = remember(viewModel) {
+            val picker = AwtSaveLocationPicker(window)
+            ViewModelActions(viewModel, picker, PreviewImageExporter(previewCapture, picker))
+        }
+        val state by viewModel.state.collectAsState()
         val updates = remember { UpdateManagers.forThisMachine(AppId.Student, updatesDir(), scope) }
         // Null se a parte de rede falhar: o playground segue normal, com o modo prova ligado.
         val classroom = remember(viewModel) {
