@@ -7,6 +7,8 @@ import dev.playground.app.exam.ExamFolders
 import dev.playground.app.examples.Example
 import dev.playground.app.export.ExportTarget
 import dev.playground.app.export.WorkspaceExporter
+import dev.playground.app.preview.ExportResult
+import dev.playground.app.preview.PreviewImageExporter
 import dev.playground.app.workspace.FileTree
 import dev.playground.app.workspace.WorkspacePaths
 import dev.playground.app.workspace.WorkspaceSnapshot
@@ -68,6 +70,7 @@ class PlaygroundViewModel(
     private val session = MutableStateFlow(SessionState())
     private var navigationCounter = 0L
     private var noticeJob: Job? = null
+    private var imageExportJob: Job? = null
 
     /** Estado da tela, recalculado a cada mudança no workspace ou na sessão. */
     val state: StateFlow<PlaygroundUiState> =
@@ -254,6 +257,23 @@ class PlaygroundViewModel(
             onFailure = { "Não foi possível exportar: ${it.message}" },
         )
         showNotice(message)
+    }
+
+    /**
+     * "Salvar como imagem" do Preview: [export] recebe o nome sugerido (`<arquivo aberto>.png`) e
+     * faz o trabalho (escolher o destino, gravar). Salvo, avisa nome e tamanho; erro vira aviso e o
+     * app segue; cancelar não mostra nada. Um clique a mais durante o salvamento é ignorado.
+     */
+    fun savePreviewImage(export: suspend (suggestedName: String) -> ExportResult) {
+        if (imageExportJob?.isActive == true) return
+        val name = PreviewImageExporter.suggestedName(session.value.tabs.active)
+        imageExportJob = scope.launch {
+            when (val result = runCatching { export(name) }.getOrElse { ExportResult.Failed(it.message ?: it.javaClass.simpleName) }) {
+                is ExportResult.Saved -> showNotice("Imagem salva: ${result.path.fileName} (${result.width}×${result.height})")
+                is ExportResult.Failed -> showNotice("Não foi possível salvar a imagem: ${result.message}")
+                ExportResult.Cancelled -> Unit
+            }
+        }
     }
 
     private fun showNotice(message: String) {

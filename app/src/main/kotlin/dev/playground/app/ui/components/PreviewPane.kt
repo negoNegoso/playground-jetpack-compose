@@ -13,7 +13,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.playground.app.presentation.PreviewState
+import dev.playground.app.preview.PreviewImageExporter
 import dev.playground.designsystem.AcademicTheme
+import dev.playground.designsystem.components.PanelActionButton
 import dev.playground.designsystem.components.PillTone
 import dev.playground.designsystem.components.StatusPill
 
@@ -42,6 +44,35 @@ fun PreviewPane(
         }
     }
 }
+
+/**
+ * Ações da barra do Preview: a pílula de status e "Salvar como imagem". O botão só fica ativo com
+ * preview na tela; sem ele, a dica diz para rodar o código. [compact] (painel estreito) deixa só o ícone;
+ * [showStatus] = false (painel estreitíssimo) tira a pílula, que o rodapé já repete como "Compilando…".
+ */
+@Composable
+fun PreviewHeaderActions(
+    preview: PreviewState,
+    isCompiling: Boolean,
+    compact: Boolean,
+    showStatus: Boolean = true,
+    onSaveImage: () -> Unit,
+) {
+    if (showStatus) PreviewStatusPill(preview, isCompiling)
+    PanelActionButton(
+        label = SAVE_IMAGE_LABEL,
+        glyph = SAVE_IMAGE_GLYPH,
+        onClick = onSaveImage,
+        enabled = preview is PreviewState.Ready,
+        hint = PreviewImageExporter.NO_PREVIEW,
+        compact = compact,
+    )
+}
+
+private const val SAVE_IMAGE_LABEL = "Salvar como imagem"
+
+/** Seta para baixo com traço: "baixar/salvar", no mesmo estilo de glifo dos outros botões utilitários. */
+private const val SAVE_IMAGE_GLYPH = "⤓"
 
 /** Pílula de status do preview, mostrada no cabeçalho do painel. */
 @Composable

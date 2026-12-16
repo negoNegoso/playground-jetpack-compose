@@ -35,8 +35,8 @@ import dev.playground.app.ui.components.DiagnosticsStatusPill
 import dev.playground.app.ui.components.EditorTabsBar
 import dev.playground.app.ui.components.GraphicsLayerPreviewCapture
 import dev.playground.app.ui.components.LibrariesDialog
+import dev.playground.app.ui.components.PreviewHeaderActions
 import dev.playground.app.ui.components.PreviewPane
-import dev.playground.app.ui.components.PreviewStatusPill
 import dev.playground.app.ui.components.StatusBar
 import dev.playground.app.ui.components.TopBar
 import dev.playground.designsystem.AcademicBreakpoints
@@ -66,6 +66,9 @@ interface PlaygroundActions : FileTreeActions {
     fun onCloseLibraries()
     fun onAddLibrary(id: String)
     fun onRemoveLibrary(id: String)
+
+    /** "Salvar como imagem" na barra do Preview. */
+    fun onSavePreviewImage()
 }
 
 /**
@@ -186,6 +189,10 @@ private fun WorkArea(
         )
     }
 
+    val previewActions = @Composable { compact: Boolean, showStatus: Boolean ->
+        PreviewHeaderActions(state.compilation.preview, state.compilation.isCompiling, compact, showStatus, actions::onSavePreviewImage)
+    }
+
     Column(modifier.fillMaxSize().padding(spacing.gutter), verticalArrangement = Arrangement.spacedBy(spacing.gutter)) {
         Row(
             Modifier.weight(1f),
@@ -208,7 +215,17 @@ private fun WorkArea(
                     TabbedPanels(layout.compactTab, panels::showTab, Modifier.weight(1f).fillMaxHeight()) { tab ->
                         when (tab) {
                             StudioPanel.EXAM -> examPanel?.invoke(showEditor)
-                            StudioPanel.PREVIEW -> preview()
+                            StudioPanel.PREVIEW -> Column {
+                                // Sem cabeçalho nas abas: as ações do Preview ficam numa faixa acima dele.
+                                Row(
+                                    Modifier.fillMaxWidth().padding(horizontal = spacing.stackMd, vertical = spacing.stackSm),
+                                    horizontalArrangement = Arrangement.spacedBy(spacing.stackSm, Alignment.End),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    previewActions(true, true)
+                                }
+                                preview()
+                            }
                             else -> editor()
                         }
                     }
@@ -236,15 +253,22 @@ private fun WorkArea(
                 ) {
                     editor()
                 }
-                CollapsiblePanel(
-                    title = "Preview",
-                    expanded = layout.preview,
-                    onToggle = { toggle(StudioPanel.PREVIEW) },
-                    edge = CollapseEdge.End,
-                    modifier = if (layout.preview) Modifier.weight(1f).fillMaxHeight() else Modifier.width(RAIL_WIDTH).fillMaxHeight(),
-                    trailing = { PreviewStatusPill(state.compilation.preview, state.compilation.isCompiling) },
+                // A largura do próprio painel decide se "Salvar como imagem" cabe com o rótulo.
+                BoxWithConstraints(
+                    if (layout.preview) Modifier.weight(1f).fillMaxHeight() else Modifier.width(RAIL_WIDTH).fillMaxHeight(),
                 ) {
-                    preview()
+                    val compactActions = maxWidth < AcademicSizes.panelActionLabelMinWidth
+                    val showStatus = maxWidth >= AcademicSizes.panelStatusMinWidth
+                    CollapsiblePanel(
+                        title = "Preview",
+                        expanded = layout.preview,
+                        onToggle = { toggle(StudioPanel.PREVIEW) },
+                        edge = CollapseEdge.End,
+                        modifier = Modifier.fillMaxSize(),
+                        trailing = { previewActions(compactActions, showStatus) },
+                    ) {
+                        preview()
+                    }
                 }
             }
         }

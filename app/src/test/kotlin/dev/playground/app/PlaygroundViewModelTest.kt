@@ -8,6 +8,7 @@ import dev.playground.app.presentation.DiagnosticItem
 import dev.playground.app.presentation.PlaygroundViewModel
 import dev.playground.app.presentation.PreviewPipeline
 import dev.playground.app.presentation.PreviewState
+import dev.playground.app.preview.ExportResult
 import dev.playground.app.workspace.InMemoryWorkspaceRepository
 import dev.playground.app.workspace.WorkspaceSnapshot
 import dev.playground.app.workspace.WorkspaceStore
@@ -392,5 +393,45 @@ class PlaygroundViewModelTest {
 
         assertEquals(listOf("contador/Main.kt"), vm.state.value.tabs)
         assertEquals("do disco", disk.snapshot.files["contador/Nova.kt"])
+    }
+
+    @Test
+    fun `salvar imagem do preview sugere o nome do arquivo aberto e avisa nome e tamanho`() = runTest {
+        val (vm, _) = viewModel(WorkspaceSnapshot(mapOf("tela/Login.kt" to "fun App() {}"), setOf("tela")))
+        vm.openFile("tela/Login.kt")
+        settle()
+        var suggested: String? = null
+        vm.savePreviewImage { name ->
+            suggested = name
+            ExportResult.Saved(Path.of("/tmp/wire/Login.png"), 412, 732)
+        }
+        runCurrent()
+
+        assertEquals("Login.png", suggested)
+        assertEquals("Imagem salva: Login.png (412×732)", vm.state.value.notice)
+    }
+
+    @Test
+    fun `erro ao salvar imagem avisa e o app segue`() = runTest {
+        val (vm, _) = viewModel()
+        settle()
+        vm.savePreviewImage { ExportResult.Failed("disco cheio") }
+        runCurrent()
+
+        assertEquals("Não foi possível salvar a imagem: disco cheio", vm.state.value.notice)
+        // O app segue: a próxima tentativa funciona normalmente.
+        vm.savePreviewImage { ExportResult.Saved(Path.of("/tmp/wire/Main.png"), 10, 20) }
+        runCurrent()
+        assertEquals("Imagem salva: Main.png (10×20)", vm.state.value.notice)
+    }
+
+    @Test
+    fun `cancelar o salvar imagem nao mostra aviso`() = runTest {
+        val (vm, _) = viewModel()
+        settle()
+        vm.savePreviewImage { ExportResult.Cancelled }
+        runCurrent()
+
+        assertNull(vm.state.value.notice)
     }
 }

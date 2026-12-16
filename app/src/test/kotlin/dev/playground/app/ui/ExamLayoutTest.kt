@@ -51,6 +51,7 @@ class ExamLayoutTest {
         override fun onCloseLibraries() {}
         override fun onAddLibrary(id: String) {}
         override fun onRemoveLibrary(id: String) {}
+        override fun onSavePreviewImage() {}
     }
 
     private val examContent = "Enunciado da prova"

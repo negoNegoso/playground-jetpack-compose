@@ -31,6 +31,7 @@ class EditorRevealingActionsTest {
         override fun onCloseLibraries() {}
         override fun onAddLibrary(id: String) {}
         override fun onRemoveLibrary(id: String) {}
+        override fun onSavePreviewImage() {}
     }
 
     private val actions = EditorRevealingActions(delegate, isFile = { it.endsWith(".kt") }, revealEditor = { reveals++ })
