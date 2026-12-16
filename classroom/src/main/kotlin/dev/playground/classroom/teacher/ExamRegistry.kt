@@ -220,15 +220,16 @@ class ExamRegistry(private val clock: () -> Long = System::currentTimeMillis) {
             ?: return SubmitResult.Refused("Nenhuma prova em andamento.")
         val owner = assigned[computer] ?: run.id.takeIf { matches(run.target, computer, semesterId = null) }
         if (owner != run.id) return SubmitResult.Refused("Entrega de outra prova.")
-        if (run.ended && !submission.lateByNetwork && !withinEndGrace(run)) return SubmitResult.Refused("A prova já terminou.")
 
         val kept = AssignmentRules.sanitize(Assignment(run.title, submission.files)).files
         val dropped = submission.files.size - kept.size
         val code = ReceiptCode.of(kept)
         val existing = run.deliveries[computer]
+        // Reenvio da mesma entrega (comprovante perdido) recebe o comprovante de novo, mesmo depois da tolerância.
         if (existing != null && existing.code == code) {
             return SubmitResult.Accepted(existing, receiptOf(run.id, existing), isDuplicate = true)
         }
+        if (run.ended && !submission.lateByNetwork && !withinEndGrace(run)) return SubmitResult.Refused("A prova já terminou.")
 
         val now = clock()
         val delivery = Delivery(

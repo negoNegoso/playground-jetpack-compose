@@ -102,6 +102,26 @@ class ExamRegistryTest {
     }
 
     @Test
+    fun reenvioDaMesmaEntregaDepoisDaToleranciaDevolveOComprovante() {
+        registry.start("Prova 1", questions, emptyMap(), durationMinutes = 5)
+        val first = assertIs<SubmitResult.Accepted>(registry.recordSubmission("PC-01", submission()))
+        now += 300_000L + ExamRegistry.END_GRACE_MILLIS + 1L
+        registry.expireIfDue()
+        // O aluno perdeu o comprovante e reenvia a mesma entrega: recebe o comprovante de novo.
+        val again = assertIs<SubmitResult.Accepted>(registry.recordSubmission("PC-01", submission()))
+        assertTrue(again.isDuplicate)
+        assertEquals(first.receipt.code, again.receipt.code)
+    }
+
+    @Test
+    fun entregaNoLimiteDaToleranciaEhAceita() {
+        registry.start("Prova 1", questions, emptyMap(), durationMinutes = 5)
+        now += 300_000L + ExamRegistry.END_GRACE_MILLIS
+        registry.expireIfDue()
+        assertIs<SubmitResult.Accepted>(registry.recordSubmission("PC-01", submission()))
+    }
+
+    @Test
     fun entregaDepoisDaToleranciaDoFimSemMarcaDeRedeEhRecusada() {
         registry.start("Prova 1", questions, emptyMap(), durationMinutes = 5)
         now += 300_000L + ExamRegistry.END_GRACE_MILLIS + 1L
