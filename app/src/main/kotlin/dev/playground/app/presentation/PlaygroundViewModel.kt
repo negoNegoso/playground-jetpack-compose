@@ -55,8 +55,14 @@ class PlaygroundViewModel(
         val navigation: EditorNavigation? = null,
         val compilation: CompilationUiState = CompilationUiState(),
         val notice: String? = null,
-        val librariesOpen: Boolean = false,
+        /** Tela Bibliotecas aberta e o projeto a que ela pertence (fica preso a ele, mesmo se a aba mudar). */
+        val libraries: LibrariesTarget? = null,
     )
+
+    /** Projeto da tela Bibliotecas; [project] null é a raiz do workspace. */
+    private data class LibrariesTarget(val project: String?) {
+        val buildScriptPath: String get() = WorkspacePaths.join(project, BuildScriptParser.FILE_NAME)
+    }
 
     private val session = MutableStateFlow(SessionState())
     private var navigationCounter = 0L
@@ -269,23 +275,32 @@ class PlaygroundViewModel(
     // region Bibliotecas
 
     /** Abre a tela Bibliotecas do projeto ativo (sem arquivo aberto não há projeto: não abre). */
-    fun openLibraries() = session.update { it.copy(librariesOpen = it.tabs.active != null) }
+    fun openLibraries() = session.update { state ->
+        state.copy(libraries = state.tabs.active?.let { LibrariesTarget(WorkspacePaths.projectOf(it)) })
+    }
 
     /** Fecha a tela Bibliotecas. */
-    fun closeLibraries() = session.update { it.copy(librariesOpen = false) }
+    fun closeLibraries() = session.update { it.copy(libraries = null) }
 
-    /** Declara a biblioteca [id] no `build.gradle.kts` do projeto ativo (cria o arquivo se faltar). */
-    fun addLibrary(id: String) = editBuildScript(id) { text, library -> BuildScriptEditor.add(text, library) }
+    /** Declara a biblioteca [id] no `build.gradle.kts` do projeto da tela Bibliotecas (cria o arquivo se faltar). */
+    fun addLibrary(id: String) = editBuildScript(id, BuildScriptEditor::add)
 
-    /** Tira a biblioteca [id] do `build.gradle.kts` do projeto ativo. */
+    /** Tira a biblioteca [id] do `build.gradle.kts` do projeto da tela Bibliotecas. */
     fun removeLibrary(id: String) = editBuildScript(id) { text, library -> text?.let { BuildScriptEditor.remove(it, library) } }
 
     private fun editBuildScript(id: String, edit: (String?, Library) -> String?) {
-        val active = session.value.tabs.active ?: return
+        val target = session.value.libraries ?: return
+        // A pasta do projeto foi apagada ou renomeada com a tela aberta: não recria a pasta só para o build.
+        val snapshot = workspace.snapshot.value
+        val project = target.project
+        if (project != null && !snapshot.isFolder(project) && snapshot.files.keys.none { WorkspacePaths.projectOf(it) == project }) return
+        val path = target.buildScriptPath
         val library = LibraryCatalog.all.firstOrNull { it.id == id } ?: return
-        val path = WorkspacePaths.join(WorkspacePaths.projectOf(active), BuildScriptParser.FILE_NAME)
         val current = workspace.snapshot.value.files[path]
-        val updated = edit(current, library) ?: return
+        val updated = edit(current, library)
+        // Igual ao atual (inclusive sem arquivo para tirar): nada a fazer. Null com arquivo: o editor não conseguiu.
+        if (updated == current) return
+        if (updated == null) return showNotice(BUILD_SCRIPT_NOT_EDITABLE)
         if (current == null) {
             workspace.createFile(path, updated)?.let(::showNotice)
         } else {
@@ -336,8 +351,8 @@ class PlaygroundViewModel(
             compilation = state.compilation,
             notice = state.notice,
             // Só lê o build.gradle.kts com a tela aberta: nada a mais a cada tecla digitada.
-            libraries = active?.takeIf { state.librariesOpen }?.let {
-                LibrariesUiState(WorkspacePaths.projectOf(it), ProjectLibraries.rows(snapshot.buildScript(it)))
+            libraries = state.libraries?.let {
+                LibrariesUiState(it.project, ProjectLibraries.rows(snapshot.files[it.buildScriptPath]))
             },
         )
     }
@@ -356,6 +371,10 @@ class PlaygroundViewModel(
     companion object {
         const val DEFAULT_DEBOUNCE_MILLIS = 700L
         const val DEFAULT_NOTICE_MILLIS = 6_000L
+
+        /** Aviso quando a tela Bibliotecas não consegue mudar o `build.gradle.kts` sem estragar o que o aluno escreveu. */
+        const val BUILD_SCRIPT_NOT_EDITABLE =
+            "Não deu para mudar o build.gradle.kts sozinho. Confira se há comentário ou texto sem fechar e edite à mão."
 
         val NEW_FILE_TEMPLATE = """
             import androidx.compose.material3.*

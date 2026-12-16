@@ -2,6 +2,7 @@ package dev.playground.engine.dependencies
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class BuildScriptEditorTest {
@@ -15,7 +16,7 @@ class BuildScriptEditorTest {
     fun `sem arquivo cria um build gradle kts minimo`() {
         val text = BuildScriptEditor.add(null, icons)
 
-        assertTrue(declared(text))
+        assertTrue(declared(text!!))
         assertTrue(text.startsWith("//"), text)
         assertTrue("dependencies {\n    $line\n}" in text, text)
     }
@@ -63,7 +64,7 @@ class BuildScriptEditorTest {
         val text = BuildScriptEditor.remove("dependencies { $line }", icons)
 
         assertEquals("dependencies { }", text)
-        assertTrue(!declared(text))
+        assertTrue(!declared(text!!))
     }
 
     @Test
@@ -71,5 +72,24 @@ class BuildScriptEditorTest {
         val original = "dependencies {\n    implementation(\"a:b:1\")\n}"
 
         assertEquals(original, BuildScriptEditor.remove(original, icons))
+    }
+
+    @Test
+    fun `remove declaracao com espacos em volta dos dois pontos`() {
+        val original = "dependencies {\n    implementation(\"org.jetbrains.compose.material : material-icons-extended : 1.7.3\")\n}"
+
+        assertEquals("dependencies {\n}", BuildScriptEditor.remove(original, icons))
+    }
+
+    @Test
+    fun `comentario aberto no fim impede adicionar em vez de duplicar linha`() {
+        val original = "dependencies {\n    implementation(\"a:b:1\")\n/* TODO"
+
+        assertNull(BuildScriptEditor.add(original, icons))
+    }
+
+    @Test
+    fun `texto triplo aberto no fim impede adicionar`() {
+        assertNull(BuildScriptEditor.add("val x = \"\"\"\nabc", icons))
     }
 }

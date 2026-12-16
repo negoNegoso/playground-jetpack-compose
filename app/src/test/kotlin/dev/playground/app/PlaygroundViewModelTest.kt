@@ -131,6 +131,30 @@ class PlaygroundViewModelTest {
     }
 
     @Test
+    fun `tela bibliotecas fica presa ao projeto em que abriu`() = runTest {
+        val icons = LibraryCatalog.materialIconsExtended
+        val (vm, repository) = viewModel(WorkspaceSnapshot(mapOf("a/Main.kt" to "1", "b/Main.kt" to "2")))
+        settle()
+        vm.openFile("a/Main.kt")
+        vm.openLibraries()
+        vm.openFile("b/Main.kt")
+        vm.closeTab("a/Main.kt")
+        runCurrent()
+        assertEquals("a", vm.state.value.libraries!!.project)
+
+        vm.addLibrary(icons.id)
+        settle()
+        assertTrue("a/build.gradle.kts" in repository.snapshot.files)
+        assertTrue("b/build.gradle.kts" !in repository.snapshot.files)
+
+        vm.closeLibraries()
+        vm.closeTab("b/Main.kt")
+        vm.openFile("a/Main.kt")
+        runCurrent()
+        assertNull(vm.state.value.libraries, "fechada não reabre sozinha")
+    }
+
+    @Test
     fun `sem arquivo aberto a tela bibliotecas nao abre`() = runTest {
         val (vm, _) = viewModel()
         settle()
