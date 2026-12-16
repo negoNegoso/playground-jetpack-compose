@@ -12,6 +12,7 @@ import androidx.compose.ui.window.rememberWindowState
 import dev.playground.classroom.machine.MachineInfoProvider
 import dev.playground.classroom.teacher.ClassroomServer
 import dev.playground.classroom.teacher.ExamDeliveryStore
+import dev.playground.classroom.teacher.ExamImageStore
 import dev.playground.classroom.teacher.ExamTarget
 import dev.playground.classroom.teacher.ExamTemplateStore
 import dev.playground.classroom.teacher.SemesterStore
@@ -45,7 +46,7 @@ fun main() = application {
             val teacherName = MachineInfoProvider.current().let { "${it.userName} (${it.hostName})" }
             val server = ClassroomServer(teacherName, scope, deliveries = ExamDeliveryStore(dataDir.resolve("entregas-provas")))
             TeacherViewModel(
-                templates = ExamTemplateStore(dataDir.resolve("provas-cadastradas.json")),
+                templates = ExamTemplateStore(dataDir.resolve("provas-cadastradas.json"), ExamImageStore(dataDir.resolve("imagens-das-provas"))),
                 semesters = SemesterStore(dataDir.resolve("semestres.json")),
                 server = server,
                 scope = scope,

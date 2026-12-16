@@ -99,7 +99,7 @@ private fun NarrowRow(
     Column(Modifier.fillMaxWidth()) {
         Text(row.title, style = MaterialTheme.typography.titleSmall)
         Text(
-            "${row.timeText} · ${row.filesText} arquivos",
+            "${row.timeText} · ${row.filesText} questões",
             style = MaterialTheme.typography.bodySmall,
             color = AcademicTheme.colors.textMuted,
         )

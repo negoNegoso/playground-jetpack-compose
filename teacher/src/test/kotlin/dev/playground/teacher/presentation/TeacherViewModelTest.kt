@@ -1,6 +1,8 @@
 package dev.playground.teacher.presentation
 
+import dev.playground.classroom.protocol.ExamQuestion
 import dev.playground.classroom.teacher.ClassroomServer
+import dev.playground.classroom.teacher.ExamImageStore
 import dev.playground.classroom.teacher.ExamTemplateStore
 import dev.playground.classroom.teacher.SemesterStore
 import dev.playground.teacher.update.StudentUpdateLibrary
@@ -36,6 +38,8 @@ class TeacherViewModelTest {
         scope.cancel()
     }
 
+    private val templateStore = ExamTemplateStore(dir.resolve("provas.json"), ExamImageStore(dir.resolve("imagens-das-provas")))
+
     private fun viewModel(
         withStores: Boolean = true,
         server: ClassroomServer = this.server,
@@ -48,7 +52,7 @@ class TeacherViewModelTest {
         studentUpdates = StudentUpdatesController(StudentUpdateLibrary(dir.resolve("biblioteca")), server, scope) { error("sem porta") },
         // Sem versão: não procura atualização na internet durante o teste.
         selfUpdate = UpdateManager(AppId.Teacher, null, null, dir.resolve("downloads"), Installer { ManualInstaller.plan(it) }, scope),
-        templates = if (withStores) ExamTemplateStore(dir.resolve("provas.json")) else null,
+        templates = if (withStores) templateStore else null,
         semesters = if (withStores) SemesterStore(dir.resolve("semestres.json")) else null,
     )
 
@@ -123,16 +127,25 @@ class TeacherViewModelTest {
     }
 
     @Test
-    fun `cadastra duplica e aplica prova`() {
+    fun `salvar pelo dialogo antigo avisa que falta dissertativa`() {
         val vm = viewModel()
         vm.saveExamTemplate(null, "P1", 60, assignmentFolder())
-        vm.noticeIs("Prova \"P1\" salva.")
-        eventually("prova cadastrada") { vm.examTemplates.value.size == 1 }
+        vm.noticeIs("Não foi possível salvar a prova: Falta pelo menos uma questão dissertativa.")
+        eventually("lista relida") { vm.examTemplates.value.isEmpty() }
+    }
 
-        vm.duplicateExamTemplate(vm.examTemplates.value.single().id)
+    @Test
+    fun `duplica e aplica prova cadastrada`() {
+        val vm = viewModel()
+        val questions = listOf(
+            ExamQuestion.Essay("Explique."),
+            ExamQuestion.Practical("Programe.", project = mapOf("Main.kt" to "fun main() {}")),
+        )
+        val template = templateStore.add("P1", questions, 60).getOrThrow()
+        vm.duplicateExamTemplate(template.id)
         eventually("prova duplicada") { vm.examTemplates.value.size == 2 }
 
-        vm.applyExamTemplate(vm.examTemplates.value.first().id)
+        vm.applyExamTemplate(template.id)
         vm.noticeIs("Prova \"P1\" começou.")
         eventually("faixa da prova") { vm.exams.value.size == 1 }
     }

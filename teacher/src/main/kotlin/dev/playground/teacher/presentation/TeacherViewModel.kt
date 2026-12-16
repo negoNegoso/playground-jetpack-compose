@@ -1,6 +1,7 @@
 package dev.playground.teacher.presentation
 
 import dev.playground.classroom.protocol.ClassroomSettings
+import dev.playground.classroom.protocol.ExamQuestion
 import dev.playground.classroom.teacher.ClassroomServer
 import dev.playground.classroom.teacher.ExamRun
 import dev.playground.classroom.teacher.ExamTarget
@@ -249,7 +250,7 @@ class TeacherViewModel(
                 showNotice("Prova cadastrada não encontrada.")
                 return@launch
             }
-            val started = server.startExam(template.title, template.files, template.durationMinutes, target)
+            val started = server.startExam(template.title, template.flattenedFiles(), template.durationMinutes, target)
             showNotice(
                 when {
                     started -> "Prova \"${template.title}\" começou."
@@ -273,12 +274,15 @@ class TeacherViewModel(
         scope.launch {
             val result = runCatching {
                 withContext(ioDispatcher) {
-                    val files = folder?.let { AssignmentLoader.load(it).files }
+                    // Provisório até a Task 6: o diálogo antigo escolhe uma pasta, que vira uma prática.
+                    val questions = folder?.let {
+                        listOf(ExamQuestion.Practical(statement = "Veja os arquivos do projeto.", project = AssignmentLoader.load(it).files))
+                    }
                     if (id == null) {
-                        store.add(title, requireNotNull(files) { "escolha a pasta do enunciado" }, durationMinutes).getOrThrow()
+                        store.add(title, requireNotNull(questions) { "escolha a pasta do enunciado" }, durationMinutes).getOrThrow()
                     } else {
                         val current = store.all().firstOrNull { it.id == id } ?: error("prova não encontrada")
-                        store.update(id, title, files ?: current.files, durationMinutes).getOrThrow()
+                        store.update(id, title, questions ?: current.questions, durationMinutes).getOrThrow()
                     }
                 }
             }

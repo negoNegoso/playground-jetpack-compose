@@ -17,7 +17,7 @@ object ExamTemplateRowMapper {
         id = template.id,
         title = template.title,
         timeText = timeTextOf(template.durationMinutes),
-        filesText = template.files.size.toString(),
+        filesText = template.questions.size.toString(),
         durationMinutes = template.durationMinutes,
     )
 

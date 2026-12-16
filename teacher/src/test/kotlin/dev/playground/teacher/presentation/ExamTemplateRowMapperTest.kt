@@ -1,14 +1,15 @@
 package dev.playground.teacher.presentation
 
+import dev.playground.classroom.protocol.ExamQuestion
 import dev.playground.classroom.teacher.ExamTemplate
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class ExamTemplateRowMapperTest {
-    private fun template(minutes: Int?, files: Int = 2) = ExamTemplate(
+    private fun template(minutes: Int?, questions: Int = 2) = ExamTemplate(
         id = "t1",
         title = "Prova 1",
-        files = (1..files).associate { "F$it.kt" to "x" },
+        questions = List(questions) { ExamQuestion.Essay("Q$it") },
         durationMinutes = minutes,
     )
 
@@ -21,8 +22,8 @@ class ExamTemplateRowMapperTest {
     }
 
     @Test
-    fun linhaTemTituloHorarioEQuantidadeDeArquivos() {
-        val row = ExamTemplateRowMapper.map(template(minutes = 90, files = 3))
+    fun linhaTemTituloHorarioEQuantidadeDeQuestoes() {
+        val row = ExamTemplateRowMapper.map(template(minutes = 90, questions = 3))
         assertEquals("t1", row.id)
         assertEquals("Prova 1", row.title)
         assertEquals("1 h 30 min", row.timeText)
