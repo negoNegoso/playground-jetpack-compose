@@ -16,6 +16,7 @@ import dev.playground.classroom.student.ClassroomEvent
 import dev.playground.classroom.student.ConnectionState
 import dev.playground.classroom.student.ExamView
 import dev.playground.classroom.student.UpdateOffer
+import dev.playground.designsystem.components.ExamBandUiState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay

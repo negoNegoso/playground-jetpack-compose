@@ -59,6 +59,15 @@ object AcademicSizes {
     /** Janela inicial do visualizador de imagem ampliada (redimensionável). */
     val imageViewerWindow: DpSize = DpSize(960.dp, 720.dp)
 
+    /** Janela inicial da "Prévia da prova · como o aluno vê", no professor (redimensionável). */
+    val examPreviewWindow: DpSize = DpSize(1440.dp, 900.dp)
+
+    /** Coluna da conferência ao lado da prévia da prova, em janela larga. */
+    val examCheckPanelWidth: Dp = 320.dp
+
+    /** Larguras de janela do aluno que a prévia da prova simula: estreita, média e larga. */
+    val studentPreviewWidths: List<Dp> = listOf(360.dp, 720.dp, 1280.dp)
+
     /** Janela inicial do playground do aluno. */
     val studentWindow: DpSize = DpSize(1440.dp, 860.dp)
 

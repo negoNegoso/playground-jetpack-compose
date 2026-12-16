@@ -5,6 +5,7 @@ import dev.playground.classroom.teacher.ClassroomServer
 import dev.playground.classroom.teacher.ExamImageStore
 import dev.playground.classroom.teacher.ExamTemplateStore
 import dev.playground.classroom.teacher.SemesterStore
+import dev.playground.designsystem.components.StatementImageUiState
 import dev.playground.teacher.update.StudentUpdateLibrary
 import dev.playground.teacher.update.StudentUpdatesController
 import dev.playground.updater.AppId
@@ -206,6 +207,43 @@ class TeacherViewModelTest {
         val editor = kotlinx.coroutines.runBlocking { vm.editorFor(null) }
         assertEquals(2, editor.questions.size)
         assertTrue("io-teste" in readerThreads && caller != "io-teste")
+    }
+
+    @Test
+    fun `previa da prova salva le as imagens do disco e traz a conferencia`() {
+        val vm = viewModel()
+        var savedId: String? = null
+        vm.saveExamTemplate(validEditor()) { savedId = it }
+        eventually("salva") { savedId != null }
+
+        val preview = assertNotNull(kotlinx.coroutines.runBlocking { vm.previewFor(savedId!!) })
+
+        assertEquals(savedId, preview.templateId)
+        assertEquals("P1", preview.title)
+        assertEquals("Faltam 60:00 · tempo parado", preview.timeText)
+        assertEquals(StatementImageUiState.Ready(png()), preview.questions[0].image)
+        assertTrue(CheckItem(true, "1 dissertativa e 1 prática") in preview.checks, "itens: ${preview.checks}")
+    }
+
+    @Test
+    fun `previa de prova que nao existe mais e nula e abrir avisa`() {
+        val vm = viewModel()
+        assertNull(kotlinx.coroutines.runBlocking { vm.previewFor("nao-existe") })
+        var opened = false
+        vm.openExamPreview("nao-existe") { opened = true }
+        vm.noticeIs("Prova cadastrada não encontrada.")
+        assertFalse(opened)
+    }
+
+    @Test
+    fun `abrir a previa entrega o estado pronto`() {
+        val vm = viewModel()
+        var savedId: String? = null
+        vm.saveExamTemplate(validEditor()) { savedId = it }
+        eventually("salva") { savedId != null }
+        var opened: ExamPreviewUiState? = null
+        vm.openExamPreview(savedId!!) { opened = it }
+        eventually("prévia aberta") { opened?.templateId == savedId }
     }
 
     @Test

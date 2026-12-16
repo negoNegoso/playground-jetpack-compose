@@ -22,6 +22,7 @@ import dev.playground.teacher.assignment.SwingAssignmentPicker
 import dev.playground.teacher.assignment.SwingExamFilePicker
 import dev.playground.teacher.network.LocalAddresses
 import dev.playground.teacher.presentation.ExamEditorState
+import dev.playground.teacher.presentation.ExamPreviewUiState
 import dev.playground.teacher.presentation.TeacherViewModel
 import dev.playground.teacher.ui.TeacherActions
 import dev.playground.teacher.ui.TeacherScreen
@@ -96,6 +97,7 @@ fun main() = application {
                 override fun onApplyExamTemplate(id: String, target: ExamTarget) = viewModel.applyExamTemplate(id, target)
                 override fun onDuplicateExamTemplate(id: String) = viewModel.duplicateExamTemplate(id)
                 override fun onOpenExamEditor(id: String?, onLoaded: (ExamEditorState) -> Unit) = viewModel.openExamEditor(id, onLoaded)
+                override fun onOpenExamPreview(id: String, onLoaded: (ExamPreviewUiState) -> Unit) = viewModel.openExamPreview(id, onLoaded)
                 override fun onSaveSemester(id: String?, name: String) = viewModel.saveSemester(id, name)
                 override fun onSetExamFilter(examId: String?) = viewModel.setExamFilter(examId)
                 override fun onChangeSemester(studentId: String, semesterId: String?) = viewModel.changeSemester(studentId, semesterId)

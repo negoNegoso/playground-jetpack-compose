@@ -37,7 +37,7 @@ class ExamTemplatesPanelTest {
         setContent {
             AcademicTheme {
                 Box(Modifier.width(360.dp)) {
-                    ExamTemplatesPanel(rows, onApply = { applied = it }, onEdit = {}, onDuplicate = {}, onNew = {})
+                    ExamTemplatesPanel(rows, onApply = { applied = it }, onEdit = {}, onDuplicate = {}, onNew = {}, onPreview = {})
                 }
             }
         }
@@ -55,7 +55,7 @@ class ExamTemplatesPanelTest {
         setContent {
             AcademicTheme {
                 Box(Modifier.width(1280.dp)) {
-                    ExamTemplatesPanel(rows, onApply = {}, onEdit = {}, onDuplicate = { duplicated = it }, onNew = {})
+                    ExamTemplatesPanel(rows, onApply = {}, onEdit = {}, onDuplicate = { duplicated = it }, onNew = {}, onPreview = {})
                 }
             }
         }
@@ -68,7 +68,9 @@ class ExamTemplatesPanelTest {
     fun janelaPequenaListaVaziaTemRespiroNaBorda() = runComposeUiTest {
         setContent {
             AcademicTheme {
-                Box(Modifier.width(360.dp)) { ExamTemplatesPanel(emptyList(), onApply = {}, onEdit = {}, onDuplicate = {}, onNew = {}) }
+                Box(Modifier.width(360.dp)) {
+                    ExamTemplatesPanel(emptyList(), onApply = {}, onEdit = {}, onDuplicate = {}, onNew = {}, onPreview = {})
+                }
             }
         }
         onNodeWithText("Nenhuma prova cadastrada ainda.").assertLeftPositionInRootIsEqualTo(16.dp)
@@ -86,7 +88,9 @@ class ExamTemplatesPanelTest {
         setContent {
             AcademicTheme {
                 Box(Modifier.width(width.dp)) {
-                    ExamTemplatesPanel(listOf(legacy), onApply = { applied = it }, onEdit = { edited = it }, onDuplicate = {}, onNew = {})
+                    ExamTemplatesPanel(
+                        listOf(legacy), onApply = { applied = it }, onEdit = { edited = it }, onDuplicate = {}, onNew = {}, onPreview = {},
+                    )
                 }
             }
         }
@@ -99,10 +103,31 @@ class ExamTemplatesPanelTest {
     }
 
     @Test
+    fun verComoOAlunoEmJanelaPequenaAbreAPreviaDaProva() = runComposeUiTest { previewButton(360) }
+
+    @Test
+    fun verComoOAlunoEmJanelaGrandeAbreAPreviaDaProva() = runComposeUiTest { previewButton(1280) }
+
+    private fun ComposeUiTest.previewButton(width: Int) {
+        var previewed: String? = null
+        setContent {
+            AcademicTheme {
+                Box(Modifier.width(width.dp)) {
+                    ExamTemplatesPanel(rows + legacy, onApply = {}, onEdit = {}, onDuplicate = {}, onNew = {}, onPreview = { previewed = it })
+                }
+            }
+        }
+        // A prova incompleta também tem prévia: é onde o professor vê o que falta.
+        onAllNodesWithText("Ver como o aluno").assertCountEquals(3)
+        onAllNodesWithText("Ver como o aluno")[1].performClick()
+        assertEquals("t2", previewed)
+    }
+
+    @Test
     fun linhaMostraAComposicao() = runComposeUiTest {
         setContent {
             AcademicTheme {
-                Box(Modifier.width(1280.dp)) { ExamTemplatesPanel(rows, onApply = {}, onEdit = {}, onDuplicate = {}, onNew = {}) }
+                Box(Modifier.width(1280.dp)) { ExamTemplatesPanel(rows, onApply = {}, onEdit = {}, onDuplicate = {}, onNew = {}, onPreview = {}) }
             }
         }
         onNodeWithText("2 dissertativas · 1 prática").assertIsDisplayed()

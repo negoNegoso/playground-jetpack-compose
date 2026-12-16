@@ -1,4 +1,4 @@
-package dev.playground.app.ui.components.classroom
+package dev.playground.designsystem.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -11,15 +11,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import dev.playground.app.classroom.ExamBandUiState
 import dev.playground.designsystem.AcademicBreakpoints
 import dev.playground.designsystem.AcademicTheme
 import dev.playground.designsystem.WindowWidthClass
-import dev.playground.designsystem.components.ButtonSize
-import dev.playground.designsystem.components.PrimaryButton
 
 /**
  * Faixa da prova no aluno: título, tempo, comprovante e "Entregar agora". Só desenha o estado.
+ * A prévia "como o aluno vê" do professor usa a mesma faixa, com o tempo parado e sem o botão.
  * Em janela estreita (compacta) o botão desce para a linha de baixo, para o texto não ficar espremido.
  */
 @Composable
