@@ -45,8 +45,15 @@ instaladores e publica a Release dessa tag.
 ## Versões
 
 - **Maior** (`2.0.0`): mudança de protocolo, que recusa versões antigas.
+  Toda mudança em `ClassroomProtocol.VERSION` pede release de versão maior.
 - **Menor** (`1.2.0`): funcionalidade nova.
 - **Patch** (`1.2.1`): correção.
+
+**Protocolo:** a versão atual é a **6** (release v2.0.0). A 6 trocou
+`ExamInfo.files` por `ExamInfo.questions` (lista de `ExamQuestionInfo`, com
+`ImageRef` opcional) e criou a mensagem `TeacherMessage.ExamImage`, uma por
+imagem de enunciado. A cada mudança incompatível, suba `VERSION`, escreva no
+KDoc o que mudou e faça a release maior.
 
 A tag é sempre `v` + versão. Não é possível criar a mesma tag duas vezes: o
 workflow falha se ela já existir, então suba a versão.

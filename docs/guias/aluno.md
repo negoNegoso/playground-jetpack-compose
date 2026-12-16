@@ -49,9 +49,12 @@ Só funcionam as bibliotecas que vêm com o playground; nada é baixado.
 
 ## 3. Modo prova (sempre ligado)
 
-- Só é possível colar o que foi copiado **dentro** do playground. Texto de
-  navegador ou de outros programas é bloqueado, com aviso.
+- Só é possível colar o que foi copiado **dentro** do playground, no editor e
+  na caixa de resposta da prova. Texto de navegador ou de outros programas é
+  bloqueado, com aviso.
 - **Exportar** salva o arquivo aberto, o projeto atual (.zip) ou tudo (.zip).
+- **Salvar como imagem** (na barra do Preview) grava o preview atual como PNG,
+  em tamanho real. O botão só funciona depois que o código tem um preview.
 
 ## 4. Na aula
 
@@ -67,8 +70,33 @@ Só funcionam as bibliotecas que vêm com o playground; nada é baixado.
 
 - Uma faixa mostra o tempo que falta (ou "termina quando o professor
   encerrar").
+- O painel **Prova** mostra uma aba por questão ("Questão 1 · Dissertativa",
+  "Questão 2 · Prática"). A aba ganha um "✓" quando você já respondeu (escreveu na caixa ou mexeu no projeto).
+  Em janela pequena as abas viram uma lista para escolher a questão.
+- Cada questão tem o enunciado e, às vezes, uma imagem (um wireframe, por
+  exemplo). Clique na imagem para ampliar. Se aparecer "A imagem não chegou.
+  Avise o professor.", a prova segue normal: avise o professor.
+- **Dissertativa:** escreva na caixa "Sua resposta" (até 20 000 caracteres). O
+  texto é salvo sozinho enquanto você digita ("Salvo há 1 s em
+  questao-1.md"), então não se perde se o app fechar. Colar de fora é
+  bloqueado, como no editor.
+- **Prática:** clique no botão da questão (ex.: "Abrir Main.kt") para abrir o
+  projeto no editor, com preview. Cada questão prática tem a sua pasta, e o
+  que você escrever nela é entregue.
+- Pastas da prova na árvore de arquivos: `<prova>/` guarda as respostas
+  (`questao-1.md`...) e `<prova>-questao-N/` é o projeto de cada questão
+  prática. Os arquivos `questao-N.md` abrem só para leitura no editor: a
+  resposta se escreve na caixa do painel. Durante a prova não dá para
+  renomear nem apagar essas pastas e arquivos. Ao terminar, todas ficam só
+  para leitura.
+- Se o app fechar no meio da prova, ao abrir de novo as mesmas pastas voltam,
+  com o que você já tinha feito.
 - **Entregar agora** envia antes do fim. No fim, a entrega é automática.
+  O professor recebe `questao-N.md` das dissertativas e `questao-N/` com os
+  arquivos de cada prática.
 - Você recebe um comprovante: "Entregue às HH:MM · código XXXXXX".
+- Se a faixa avisar "A questão N é grande demais para a entrega", só parte
+  dela foi enviada: reduza o que escreveu e entregue de novo.
 - Sem rede no fim, a entrega fica pendente e é reenviada sozinha quando a
   conexão voltar.
 
