@@ -6,16 +6,19 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import dev.playground.app.classroom.ClassroomController
-import dev.playground.app.classroom.provisionalExamFiles
 import dev.playground.app.exam.AlwaysOnExamMode
+import dev.playground.app.exam.ExamFolderStore
+import dev.playground.app.exam.ExamWorkspace
 import dev.playground.app.exam.PasteGuard
 import dev.playground.app.examples.ExampleCatalog
 import dev.playground.app.export.AwtSaveLocationPicker
+import dev.playground.app.presentation.ExamPanelViewModel
 import dev.playground.app.presentation.PlaygroundViewModel
 import dev.playground.app.presentation.PreviewPipeline
 import dev.playground.app.presentation.ViewModelActions
@@ -26,6 +29,8 @@ import dev.playground.app.ui.components.classroom.ClassroomActions
 import dev.playground.app.ui.components.classroom.ClassroomStatus
 import dev.playground.app.ui.components.classroom.ExamBand
 import dev.playground.app.ui.components.classroom.SemesterChoiceDialog
+import dev.playground.app.ui.components.exam.ExamPanel
+import dev.playground.app.ui.components.exam.ExamPanelActions
 import dev.playground.app.workspace.FileSystemWorkspaceRepository
 import dev.playground.app.workspace.WorkspaceStore
 import dev.playground.classroom.discovery.TeacherEndpoint
@@ -41,8 +46,10 @@ import dev.playground.updater.Platform
 import dev.playground.updater.UpdateManagers
 import dev.playground.updater.UpdateNotice
 import dev.playground.updater.source.UpdateSource
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import java.nio.file.Path
+import java.util.concurrent.atomic.AtomicReference
 
 /** Pasta dos arquivos do aluno. Pode ser trocada com -Dplayground.workspace=/outro/caminho. */
 private fun workspaceRoot(): Path =
@@ -70,6 +77,10 @@ private fun runPlayground() = application {
         val scope = rememberCoroutineScope()
         val pasteGuard = remember { PasteGuard(AlwaysOnExamMode) }
         val workspace = remember { WorkspaceStore(FileSystemWorkspaceRepository(workspaceRoot()), scope) }
+        val examWorkspace = remember { ExamWorkspace(workspace, ExamFolderStore(examFoldersFile())) }
+        // O painel nasce depois do controller (lê a prova dele), mas o fim da prova precisa gravá-lo antes de travar,
+        // e a entrega (na thread de rede) precisa do texto que ele ainda não gravou.
+        val examPanelRef = remember { AtomicReference<ExamPanelViewModel?>() }
         val viewModel = remember {
             PlaygroundViewModel(
                 workspace = workspace,
@@ -92,13 +103,25 @@ private fun runPlayground() = application {
                 machine = { MachineInfoProvider.current(AppVersion.current()?.toString(), Platform.current()?.id) },
                 onUpdateOffer = { updates.offer(UpdateSource.teacher(it.host, it.port)) },
                 onAssignment = { viewModel.importAssignment(it.title, it.files) },
-                onExamStarted = { viewModel.importExam(it.title, provisionalExamFiles(it)) },
+                onExamStarted = { view -> examWorkspace.open(view).also { viewModel.importExam(view.title, it) } },
                 pendingDir = examPendingDirectory(),
-                onExamEnded = { workspace.lockFolder(it) },
+                onExamEnded = { folders ->
+                    examPanelRef.get()?.flushPendingAnswers()
+                    examWorkspace.lock(folders)
+                },
+                // O painel soma à entrega o que foi digitado há menos de 500 ms e ainda não está no disco.
+                examDelivery = { folders -> examPanelRef.get()?.delivery(folders) ?: examWorkspace.delivery(folders) },
             )
         }
         LaunchedEffect(classroom) { classroom?.attachPreviewCapture(previewCapture) }
+        val examPanel = remember(classroom) {
+            classroom?.let {
+                ExamPanelViewModel(it.examView, it.examFolders, examWorkspace, workspace.snapshot, scope, onOpenFile = viewModel::openFile)
+            }.also(examPanelRef::set)
+        }
+        val examState by remember(examPanel) { examPanel?.state ?: MutableStateFlow(null) }.collectAsState()
         val installUpdate: () -> Boolean = {
+            examPanel?.flushPendingAnswers()
             viewModel.flushPendingSaves()
             updates.install()
         }
@@ -119,9 +142,35 @@ private fun runPlayground() = application {
                 },
                 banner = { classroom?.let { AnnouncementSection(it) } },
                 previewCapture = previewCapture,
+                examPanel = examPanel?.let { panel ->
+                    examState?.let { state ->
+                        { showEditor ->
+                            val currentShowEditor by rememberUpdatedState(showEditor)
+                            val panelActions = remember(panel) { ExamPanelAdapter(panel, viewModel) { currentShowEditor() } }
+                            ExamPanel(state, pasteGuard, panelActions)
+                        }
+                    }
+                },
             )
         }
     }
+}
+
+/** Liga o painel "Prova" ao ViewModel dele; abrir o projeto também mostra o editor (padrão Adapter). */
+private class ExamPanelAdapter(
+    private val panel: ExamPanelViewModel,
+    private val playground: PlaygroundViewModel,
+    private val showEditor: () -> Unit,
+) : ExamPanelActions {
+    override fun select(index: Int) = panel.select(index)
+    override fun typeAnswer(text: String) = panel.typeAnswer(text)
+    override fun openProject(index: Int) {
+        panel.openProject(index)
+        showEditor()
+    }
+    override fun openImage(index: Int) = panel.openImage(index)
+    override fun closeImage() = panel.closeImage()
+    override fun onPasteBlocked() = playground.onPasteBlocked()
 }
 
 @Composable
@@ -147,6 +196,9 @@ private fun AnnouncementSection(controller: ClassroomController) {
         SemesterChoiceDialog(state.semesterChoices, onChoose = controller::chooseSemester)
     }
 }
+
+/** Pastas de cada prova no workspace (fora do workspace, que o aluno vê): o app reabre as mesmas. */
+private fun examFoldersFile(): Path = Path.of(System.getProperty("user.home"), ".compose-playground", "pastas-das-provas.json")
 
 /** Entregas de prova que ainda não tiveram comprovante: ficam aqui até o professor confirmar. */
 private fun examPendingDirectory(): java.nio.file.Path =

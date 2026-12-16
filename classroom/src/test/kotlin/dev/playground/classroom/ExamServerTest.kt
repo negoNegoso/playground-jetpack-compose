@@ -32,6 +32,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -180,6 +181,27 @@ class ExamServerTest {
         assertEquals(ReceiptCode.of(answer), receipt.code)
         assertEquals(1, receipt.fileCount)
         assertTrue(Files.walk(dir).anyMatch { it.fileName.toString() == "Main.kt" && it.readText() == "fun main() { println() }" })
+        socket.close()
+    }
+
+    @Test
+    fun entregaAutomaticaLogoDepoisDoEncerramentoRecebeComprovante() = runBlocking {
+        val (socket, channel) = connect("PC")
+        channel.send(StudentMessage.serializer(), hello("PC-04"))
+        channel.awaitMessage<TeacherMessage.Welcome>()
+        assertTrue(server.startExam("Prova 1", pratica(mapOf("Main.kt" to "fun main() {}")), emptyMap(), durationMinutes = null))
+        val examId = channel.awaitMessage<TeacherMessage.ExamStarted>().exam.id
+
+        assertTrue(server.endExam(examId))
+        assertEquals(examId, channel.awaitMessage<TeacherMessage.ExamEnded>().examId)
+        // O aluno não caiu: entrega do fim sem a marca de atraso por rede, como faz o ClassroomClient.
+        val answer = mapOf("Main.kt" to "fun main() { println(\"fim\") }")
+        channel.send(StudentMessage.serializer(), StudentMessage.ExamSubmission(examId, answer, submittedAtMillis = 1L, lateByNetwork = false))
+        val reply = generateSequence { channel.receive(TeacherMessage.serializer()) }
+            .first { it is TeacherMessage.ExamReceipt || it is TeacherMessage.ExamRefused }
+        val receipt = assertIs<TeacherMessage.ExamReceipt>(reply, "entrega do fim recusada: $reply")
+        assertEquals(ReceiptCode.of(answer), receipt.code)
+        assertFalse(receipt.lateByNetwork)
         socket.close()
     }
 

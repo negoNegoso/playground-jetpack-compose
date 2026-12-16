@@ -35,8 +35,10 @@ import kotlin.io.path.exists
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** Aluno de ponta a ponta: recebe a prova, o professor encerra, a entrega sai sozinha e o comprovante chega. */
@@ -51,7 +53,8 @@ class ExamClientTest {
         val pendingDir = Files.createTempDirectory("pendentes-cliente")
         val server = ClassroomServer(
             "Prof", parent, tcpPort = 0, discoveryPort = 0,
-            keepAliveMillis = 50_000, readTimeoutMillis = 5_000,
+            // Tempo de leitura longo: a conexão não cai no meio, então o comprovante só pode vir da entrega direta do fim.
+            keepAliveMillis = 50_000, readTimeoutMillis = 60_000,
             deliveries = ExamDeliveryStore(dir),
         )
         val port = server.start()
@@ -71,7 +74,12 @@ class ExamClientTest {
         assertTrue(server.endExam()) // prova sem horário: só termina quando o professor encerra
         withTimeout(10_000) { while (client.exam.value?.receipt == null) delay(20) }
 
-        assertNotNull(client.exam.value!!.receipt)
+        val view = client.exam.value!!
+        assertNotNull(view.receipt)
+        // Caminho direto: aceita no prazo, sem recusa antes e sem queda de conexão (nada de reenvio ao reconectar).
+        assertFalse(view.receipt!!.lateByNetwork)
+        assertNull(view.refusal)
+        assertFalse(view.disconnected)
         assertTrue(Files.walk(dir).anyMatch { it.fileName.toString() == "Main.kt" })
         withTimeout(5_000) { while (!pendingDir.toFile().listFiles().isNullOrEmpty()) delay(20) }
 

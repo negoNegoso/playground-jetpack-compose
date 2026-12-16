@@ -50,6 +50,15 @@ object AcademicSizes {
     /** Altura mínima da faixa de um anexo já escolhido (resumo do projeto com Trocar e Remover). */
     val attachmentRowMinHeight: Dp = 36.dp
 
+    /** Altura máxima da imagem do enunciado na tela da prova (o resto vê-se ampliando). */
+    val statementImageMaxHeight: Dp = 320.dp
+
+    /** Altura mínima da caixa de resposta da dissertativa. */
+    val essayAnswerMinHeight: Dp = 200.dp
+
+    /** Janela inicial do visualizador de imagem ampliada (redimensionável). */
+    val imageViewerWindow: DpSize = DpSize(960.dp, 720.dp)
+
     /** Janela inicial do playground do aluno. */
     val studentWindow: DpSize = DpSize(1440.dp, 860.dp)
 

@@ -20,6 +20,7 @@ seguem o catálogo do canvas.
 | `AcademicCodeColors.kt` | Cores do destaque de sintaxe do código (palavras-chave, texto, comentário, número, anotação, função). |
 | `AcademicTypography.kt` | Escala tipográfica (Hanken Grotesk embutida). |
 | `AcademicShapes.kt` | Raios de canto (cards em 16 dp). |
+| `AcademicSizes.kt` | Medidas fixas (barras, painéis, diálogos, imagem do enunciado, caixa da dissertativa, visualizador de imagem). |
 | `AcademicSpacing.kt` | Espaçamentos (`stackSm`, `stackMd`, `gutter`, …). |
 | `AcademicBreakpoints.kt` | Faixas de largura: `Compact` até 600 dp, `Medium` até 840 dp, `Expanded` acima. `widthClassOf(dp)` diz a faixa. |
 | `AcademicTheme.kt` | Monta o tema (`AcademicTheme { ... }`) e expõe `colors`, `spacing`. |
@@ -47,3 +48,8 @@ seguem o catálogo do canvas.
 | `LibraryRow`, `LibraryRowUiState`, `LibraryRowStatus` | `LibraryRow.kt` | Biblioteca do catálogo na tela Bibliotecas: nome, coordenada e descrição; à direita Incluída, Adicionada + Remover ou Adicionar. Abaixo de 480 dp o estado desce para baixo do texto. |
 | `ExamFilterRow` | `ExamFilterRow.kt` | Filtro da grade do professor por prova; quebra linha em janela estreita. |
 | `QuestionEditorCard`, `QuestionEditorUiState`, `QuestionEditorActions` | `QuestionEditorCard.kt` | Cartão de uma questão no editor da prova: "Questão N" + chip do tipo, enunciado, imagem (miniatura, Trocar, Remover, erro) e projeto (resumo, Trocar, Remover). Até 600 dp, mover e excluir vão para o menu "⋮" (`OverflowMenuButton` aceita `description`). |
+| `ExamQuestionTabs`, `QuestionTabUiState` | `ExamQuestionTabs.kt` | Abas das questões na tela da prova: "Questão N" + tipo, ativa em vermelho com traço, "✓" e descrição "respondida" quando respondida. Até 600 dp viram uma lista de seleção "Questão 1 de 3 · Dissertativa ▾". |
+| `QuestionStatement`, `StatementImageUiState`, `decodeStatementImage` | `QuestionStatement.kt` | Enunciado e imagem da questão (`None`, `Loading`, `Ready(bytes)`, `Failed`). A imagem cabe na largura, até 320 dp de altura, com "Clique para ampliar". `Failed` ou bytes que não decodificam (PNG truncado ou corrompido incluído) mostram "A imagem não chegou. Avise o professor."; nunca lança. |
+| `EssayAnswerField` | `EssayAnswerField.kt` | Caixa "Sua resposta" da dissertativa, com "Salvo há…" e contador ("412 de 20 000 caracteres"). `enabled = false` não aceita digitação (prévia do professor). `fillHeight = true` (com altura dada pelo pai) estica o campo e deixa o "Salvo há…" e o contador no pé, sem rolar. Não decide nada sobre colar: o app bloqueia a cola de fora trocando o `LocalClipboard` em volta (`ProvideGuardedClipboard`), como no editor. |
+| `ImageViewerDialog` | `ImageViewerDialog.kt` | Imagem ampliada em janela própria e redimensionável (`PlaygroundDialog`), com "−", "Caber", "+" e "Fechar"; rola quando o zoom passa da janela. Recebe o `ImageBitmap` de `decodeStatementImage`. |
+| `PanelTabs` | `PanelTabs.kt` | Abas que trocam o painel mostrado em janela estreita (ex.: "Prova", "Editor", "Preview" durante a prova em 360 dp). Dividem a largura por igual; a escolhida fica em vermelho com traço. |

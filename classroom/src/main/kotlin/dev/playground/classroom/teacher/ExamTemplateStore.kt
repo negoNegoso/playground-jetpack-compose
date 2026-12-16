@@ -4,6 +4,7 @@ import dev.playground.classroom.protocol.Assignment
 import dev.playground.classroom.protocol.AssignmentRules
 import dev.playground.classroom.protocol.ExamQuestion
 import dev.playground.classroom.protocol.ExamQuestionRules
+import dev.playground.classroom.storage.JsonListFile
 import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName

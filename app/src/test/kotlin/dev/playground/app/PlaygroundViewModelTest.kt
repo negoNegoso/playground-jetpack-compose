@@ -296,6 +296,35 @@ class PlaygroundViewModelTest {
     }
 
     @Test
+    fun `resposta da prova abre so para leitura no editor e o projeto da questao nao`() = runTest {
+        val repository = InMemoryWorkspaceRepository(
+            WorkspaceSnapshot(
+                mapOf("prova-1/questao-1.md" to "resposta", "prova-1-questao-2/Main.kt" to "fun App() {}"),
+                setOf("prova-1", "prova-1-questao-2"),
+            ),
+        )
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val store = WorkspaceStore(repository, backgroundScope, ioDispatcher = dispatcher)
+        val pipeline = PreviewPipeline(compiler, { Result.success({}) }, dispatcher)
+        val vm = PlaygroundViewModel(store, pipeline, backgroundScope, example, debounceMillis = 100)
+        store.markReadOnlyInEditor("prova-1")
+        vm.importExam("Prova 1", dev.playground.app.exam.ExamFolders("p1", "prova-1", mapOf(2 to "prova-1-questao-2")))
+        settle()
+
+        vm.openFile("prova-1/questao-1.md")
+        settle()
+        assertTrue(vm.state.value.editorReadOnly)
+        vm.onEditorChange(TextFieldValue("mudou no editor"))
+        settle()
+        assertEquals("resposta", repository.snapshot.files["prova-1/questao-1.md"])
+        assertTrue(vm.state.value.notice!!.contains("Prova 1"))
+
+        vm.openFile("prova-1-questao-2/Main.kt")
+        settle()
+        assertEquals(false, vm.state.value.editorReadOnly)
+    }
+
+    @Test
     fun `enunciado sem nenhum arquivo valido avisa o aluno`() = runTest {
         val (vm, repository) = viewModel()
         settle()

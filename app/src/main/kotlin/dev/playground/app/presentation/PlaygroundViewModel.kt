@@ -3,6 +3,7 @@ package dev.playground.app.presentation
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import dev.playground.app.editor.EditorTabs
+import dev.playground.app.exam.ExamFolders
 import dev.playground.app.examples.Example
 import dev.playground.app.export.ExportTarget
 import dev.playground.app.export.WorkspaceExporter
@@ -70,7 +71,7 @@ class PlaygroundViewModel(
 
     /** Estado da tela, recalculado a cada mudança no workspace ou na sessão. */
     val state: StateFlow<PlaygroundUiState> =
-        combine(workspace.snapshot, session, ::toUiState)
+        combine(workspace.snapshot, session, workspace.readOnlyFolders) { snapshot, session, _ -> toUiState(snapshot, session) }
             .stateIn(scope, SharingStarted.Eagerly, toUiState(workspace.snapshot.value, session.value))
 
     init {
@@ -171,17 +172,13 @@ class PlaygroundViewModel(
     }
 
     /**
-     * Prova começou: abre a pasta com o enunciado, igual ao enunciado normal, e devolve o nome da pasta.
-     * Sem arquivos, avisa e não abre pasta (a prova continua, sem o enunciado aqui).
+     * Prova começou e as [folders] dela já estão no workspace (criadas ou reabertas pelo
+     * [dev.playground.app.exam.ExamWorkspace]): abre as pastas na árvore e avisa o aluno.
      */
-    fun importExam(title: String, files: Map<String, String>): String? {
-        if (files.isEmpty()) {
-            showNotice("A prova \"$title\" começou, mas nenhum arquivo pôde ser aberto aqui. Avise o professor.")
-            return null
-        }
-        val folder = addProject(WorkspacePaths.slugOf(title), files)
-        showNotice("A prova \"$title\" começou. Os arquivos estão na pasta $folder.")
-        return folder
+    fun importExam(title: String, folders: ExamFolders) {
+        val all = listOf(folders.answers) + folders.projects.values
+        session.update { it.copy(expanded = it.expanded + all) }
+        showNotice("A prova \"$title\" começou. Os arquivos estão nas pastas ${all.joinToString(", ")}.")
     }
 
     /**
@@ -189,11 +186,7 @@ class PlaygroundViewModel(
      * A comparação ignora maiúsculas: no Windows e no Mac "Lista-1" e "lista-1" são a mesma pasta.
      */
     private fun addProject(baseName: String, files: Map<String, String>): String {
-        val snapshot = workspace.snapshot.value
-        val taken = (snapshot.files.keys + snapshot.folders).mapTo(mutableSetOf()) { it.substringBefore(WorkspacePaths.SEPARATOR).lowercase() }
-        val folder = generateSequence(1) { it + 1 }
-            .map { if (it == 1) baseName else "$baseName-$it" }
-            .first { it.lowercase() !in taken }
+        val folder = workspace.snapshot.value.freeTopLevelName(baseName)
         files.forEach { (path, content) -> workspace.createFile(WorkspacePaths.join(folder, path), content) }
         session.update { it.copy(expanded = it.expanded + folder) }
         return folder
@@ -223,6 +216,8 @@ class PlaygroundViewModel(
     /** Texto ou cursor do editor mudou: guarda e agenda a gravação. */
     fun onEditorChange(value: TextFieldValue) {
         val path = session.value.tabs.active ?: return
+        // Só leitura (respostas da prova, prova encerrada): o cursor anda, o texto não muda.
+        if (workspace.isReadOnly(path) && value.text != workspace.snapshot.value.files[path]) return
         session.update { it.copy(editorValues = it.editorValues + (path to value)) }
         workspace.updateFile(path, value.text)
     }
@@ -346,6 +341,7 @@ class PlaygroundViewModel(
             tabs = state.tabs.open,
             activeTab = active,
             editorValue = editorValue,
+            editorReadOnly = active != null && workspace.isReadOnly(active),
             navigation = state.navigation,
             activeProject = active?.let(WorkspacePaths::projectOf),
             compilation = state.compilation,

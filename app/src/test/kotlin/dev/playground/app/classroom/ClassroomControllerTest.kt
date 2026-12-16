@@ -1,5 +1,6 @@
 package dev.playground.app.classroom
 
+import dev.playground.app.exam.ExamFolders
 import dev.playground.app.presentation.CompilationUiState
 import dev.playground.app.presentation.PlaygroundUiState
 import dev.playground.app.presentation.PreviewState
@@ -106,6 +107,34 @@ class ClassroomControllerTest {
         assertEquals(emptyList(), escaped.map { it.toString() })
         assertNull(server.liveWork.work.value.values.firstOrNull()?.frame)
         assertTrue(scope.coroutineContext[kotlinx.coroutines.Job]!!.isActive)
+        server.stop()
+        scope.cancel()
+    }
+
+    @Test
+    fun `prova que comeca expoe a prova e as pastas abertas para o painel`() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val server = dev.playground.classroom.teacher.ClassroomServer("Prof", scope, tcpPort = 0, discoveryPort = 0)
+        val port = server.start()
+        val controller = ClassroomController.create(
+            MutableStateFlow(PlaygroundUiState()),
+            scope,
+            discovery = { listOf(dev.playground.classroom.discovery.TeacherEndpoint("127.0.0.1", port)) },
+            onExamStarted = { view -> ExamFolders(view.examId, "prova-1", mapOf(2 to "prova-1-questao-2")) },
+        )!!
+        assertNull(controller.examView.value)
+        assertNull(controller.examFolders.value)
+        kotlinx.coroutines.withTimeout(10_000) { while (!controller.state.value.isConnected) delay(20) }
+
+        val questions = listOf(
+            dev.playground.classroom.protocol.ExamQuestion.Essay("Explique."),
+            dev.playground.classroom.protocol.ExamQuestion.Practical("Programe.", project = mapOf("Main.kt" to "fun main() {}")),
+        )
+        assertTrue(server.startExam("Prova 1", questions, emptyMap(), durationMinutes = null))
+        kotlinx.coroutines.withTimeout(10_000) { while (controller.examFolders.value == null) delay(20) }
+
+        val view = assertNotNull(controller.examView.value)
+        assertEquals(ExamFolders(view.examId, "prova-1", mapOf(2 to "prova-1-questao-2")), controller.examFolders.value)
         server.stop()
         scope.cancel()
     }
