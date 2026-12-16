@@ -49,4 +49,41 @@ class StudioPanelsStateTest {
         val fresh = StudioPanelsState(WindowWidthClass.Expanded, alreadyAppliedNavigationId = old.id)
         assertNull(fresh.pendingNavigation(old, activeTab = "A.kt"))
     }
+
+    @Test
+    fun `prova comeca e termina muda o layout da faixa`() {
+        val medium = StudioPanelsState(WindowWidthClass.Medium)
+        medium.adaptTo(WindowWidthClass.Medium, exam = true)
+        assertEquals(PanelLayout.forWidth(WindowWidthClass.Medium, exam = true), medium.layout)
+        medium.adaptTo(WindowWidthClass.Medium, exam = false)
+        assertEquals(PanelLayout.forWidth(WindowWidthClass.Medium), medium.layout)
+    }
+
+    @Test
+    fun `em janela media abrir o projeto abre o editor e recolhe a prova`() {
+        val medium = StudioPanelsState(WindowWidthClass.Medium)
+        medium.adaptTo(WindowWidthClass.Medium, exam = true)
+        medium.reveal(StudioPanel.EDITOR)
+        assertTrue(medium.layout.editor)
+        assertFalse(medium.layout.exam)
+    }
+
+    @Test
+    fun `em janela grande abrir o projeto mantem a prova aberta`() {
+        panels.adaptTo(WindowWidthClass.Expanded, exam = true)
+        panels.toggle(StudioPanel.EDITOR)
+        panels.reveal(StudioPanel.EDITOR)
+        assertTrue(panels.layout.editor)
+        assertTrue(panels.layout.exam)
+    }
+
+    @Test
+    fun `em janela estreita ir ao codigo troca para a aba Editor`() {
+        val compact = StudioPanelsState(WindowWidthClass.Compact)
+        compact.adaptTo(WindowWidthClass.Compact, exam = true)
+        compact.toggle(StudioPanel.FILES)
+        compact.reveal(StudioPanel.EDITOR)
+        assertEquals(StudioPanel.EDITOR, compact.layout.compactTab)
+        assertFalse(compact.layout.files, "a árvore recolhe para o editor aparecer")
+    }
 }

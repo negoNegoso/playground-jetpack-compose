@@ -9,6 +9,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -124,5 +125,30 @@ class WorkspaceStoreTest {
         assertEquals("resposta", disk.snapshot.files["prova/Main.kt"])
         assertEquals("resposta", store.snapshot.value.files["prova/Main.kt"])
         assertFalse(store.snapshot.value.files.containsKey("prova/Novo.kt"))
+    }
+
+    /** Achado 4 da revisão final: durante a prova, a árvore não renomeia nem apaga as pastas e respostas da prova. */
+    @Test
+    fun `estrutura da prova nao e renomeada nem apagada mas o projeto continua livre`() = runTest {
+        val files = mapOf("prova/questao-1.md" to "resposta", "prova-questao-2/Main.kt" to "m", "prova-questao-2/Tela.kt" to "t")
+        val disk = InMemoryWorkspaceRepository(WorkspaceSnapshot(files, setOf("prova", "prova-questao-2")))
+        val store = WorkspaceStore(disk, backgroundScope, ioDispatcher = StandardTestDispatcher(testScheduler))
+        store.protectStructure(listOf("prova", "prova/questao-1.md", "prova-questao-2"))
+
+        assertEquals(EXAM_STRUCTURE_MESSAGE, store.rename("prova", "outra"))
+        assertEquals(EXAM_STRUCTURE_MESSAGE, store.rename("prova-questao-2", "minha"))
+        assertEquals(EXAM_STRUCTURE_MESSAGE, store.rename("prova/questao-1.md", "prova/q.md"))
+        assertEquals(EXAM_STRUCTURE_MESSAGE, store.delete("prova"))
+        assertEquals(EXAM_STRUCTURE_MESSAGE, store.delete("prova/questao-1.md"))
+        assertEquals(EXAM_STRUCTURE_MESSAGE, store.delete("prova-questao-2"))
+        // Dentro do projeto da prática o aluno segue livre.
+        assertNull(store.rename("prova-questao-2/Tela.kt", "prova-questao-2/Login.kt"))
+        assertNull(store.delete("prova-questao-2/Main.kt"))
+        store.flushAll()
+        advanceTimeBy(1_000)
+        runCurrent()
+
+        assertEquals(setOf("prova/questao-1.md", "prova-questao-2/Login.kt"), disk.snapshot.files.keys)
+        assertEquals(setOf("prova", "prova-questao-2"), store.snapshot.value.folders)
     }
 }

@@ -3,9 +3,12 @@ package dev.playground.app.presentation
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import dev.playground.app.editor.EditorTabs
+import dev.playground.app.exam.ExamFolders
 import dev.playground.app.examples.Example
 import dev.playground.app.export.ExportTarget
 import dev.playground.app.export.WorkspaceExporter
+import dev.playground.app.preview.ExportResult
+import dev.playground.app.preview.PreviewImageExporter
 import dev.playground.app.workspace.FileTree
 import dev.playground.app.workspace.WorkspacePaths
 import dev.playground.app.workspace.WorkspaceSnapshot
@@ -67,10 +70,11 @@ class PlaygroundViewModel(
     private val session = MutableStateFlow(SessionState())
     private var navigationCounter = 0L
     private var noticeJob: Job? = null
+    private var imageExportJob: Job? = null
 
     /** Estado da tela, recalculado a cada mudança no workspace ou na sessão. */
     val state: StateFlow<PlaygroundUiState> =
-        combine(workspace.snapshot, session, ::toUiState)
+        combine(workspace.snapshot, session, workspace.readOnlyFolders) { snapshot, session, _ -> toUiState(snapshot, session) }
             .stateIn(scope, SharingStarted.Eagerly, toUiState(workspace.snapshot.value, session.value))
 
     init {
@@ -135,10 +139,13 @@ class PlaygroundViewModel(
         return null
     }
 
-    /** Apaga o item selecionado e fecha as abas que estavam dentro dele. */
+    /** Apaga o item selecionado e fecha as abas que estavam dentro dele. Se o workspace recusar, só avisa. */
     fun deleteSelected() {
         val path = session.value.selected ?: return
-        workspace.delete(path)
+        workspace.delete(path)?.let {
+            showNotice(it)
+            return
+        }
         session.update { state ->
             state.copy(
                 selected = null,
@@ -171,17 +178,13 @@ class PlaygroundViewModel(
     }
 
     /**
-     * Prova começou: abre a pasta com o enunciado, igual ao enunciado normal, e devolve o nome da pasta.
-     * Sem arquivos, avisa e não abre pasta (a prova continua, sem o enunciado aqui).
+     * Prova começou e as [folders] dela já estão no workspace (criadas ou reabertas pelo
+     * [dev.playground.app.exam.ExamWorkspace]): abre as pastas na árvore e avisa o aluno.
      */
-    fun importExam(title: String, files: Map<String, String>): String? {
-        if (files.isEmpty()) {
-            showNotice("A prova \"$title\" começou, mas nenhum arquivo pôde ser aberto aqui. Avise o professor.")
-            return null
-        }
-        val folder = addProject(WorkspacePaths.slugOf(title), files)
-        showNotice("A prova \"$title\" começou. Os arquivos estão na pasta $folder.")
-        return folder
+    fun importExam(title: String, folders: ExamFolders) {
+        val all = listOf(folders.answers) + folders.projects.values
+        session.update { it.copy(expanded = it.expanded + all) }
+        showNotice("A prova \"$title\" começou. Os arquivos estão nas pastas ${all.joinToString(", ")}.")
     }
 
     /**
@@ -189,11 +192,7 @@ class PlaygroundViewModel(
      * A comparação ignora maiúsculas: no Windows e no Mac "Lista-1" e "lista-1" são a mesma pasta.
      */
     private fun addProject(baseName: String, files: Map<String, String>): String {
-        val snapshot = workspace.snapshot.value
-        val taken = (snapshot.files.keys + snapshot.folders).mapTo(mutableSetOf()) { it.substringBefore(WorkspacePaths.SEPARATOR).lowercase() }
-        val folder = generateSequence(1) { it + 1 }
-            .map { if (it == 1) baseName else "$baseName-$it" }
-            .first { it.lowercase() !in taken }
+        val folder = workspace.snapshot.value.freeTopLevelName(baseName)
         files.forEach { (path, content) -> workspace.createFile(WorkspacePaths.join(folder, path), content) }
         session.update { it.copy(expanded = it.expanded + folder) }
         return folder
@@ -223,6 +222,8 @@ class PlaygroundViewModel(
     /** Texto ou cursor do editor mudou: guarda e agenda a gravação. */
     fun onEditorChange(value: TextFieldValue) {
         val path = session.value.tabs.active ?: return
+        // Só leitura (respostas da prova, prova encerrada): o cursor anda, o texto não muda.
+        if (workspace.isReadOnly(path) && value.text != workspace.snapshot.value.files[path]) return
         session.update { it.copy(editorValues = it.editorValues + (path to value)) }
         workspace.updateFile(path, value.text)
     }
@@ -259,6 +260,23 @@ class PlaygroundViewModel(
             onFailure = { "Não foi possível exportar: ${it.message}" },
         )
         showNotice(message)
+    }
+
+    /**
+     * "Salvar como imagem" do Preview: [export] recebe o nome sugerido (`<arquivo aberto>.png`) e
+     * faz o trabalho (escolher o destino, gravar). Salvo, avisa nome e tamanho; erro vira aviso e o
+     * app segue; cancelar não mostra nada. Um clique a mais durante o salvamento é ignorado.
+     */
+    fun savePreviewImage(export: suspend (suggestedName: String) -> ExportResult) {
+        if (imageExportJob?.isActive == true) return
+        val name = PreviewImageExporter.suggestedName(session.value.tabs.active)
+        imageExportJob = scope.launch {
+            when (val result = runCatching { export(name) }.getOrElse { ExportResult.Failed(it.message ?: it.javaClass.simpleName) }) {
+                is ExportResult.Saved -> showNotice("Imagem salva: ${result.path.fileName} (${result.width}×${result.height})")
+                is ExportResult.Failed -> showNotice("Não foi possível salvar a imagem: ${result.message}")
+                ExportResult.Cancelled -> Unit
+            }
+        }
     }
 
     private fun showNotice(message: String) {
@@ -346,6 +364,7 @@ class PlaygroundViewModel(
             tabs = state.tabs.open,
             activeTab = active,
             editorValue = editorValue,
+            editorReadOnly = active != null && workspace.isReadOnly(active),
             navigation = state.navigation,
             activeProject = active?.let(WorkspacePaths::projectOf),
             compilation = state.compilation,

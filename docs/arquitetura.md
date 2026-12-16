@@ -56,8 +56,14 @@ ui (Composables sem estado)  ->  ações  ->  ViewModel / Controller
   de tela e são testados sem UI.
 - **Domínio e infraestrutura**: `workspace` (arquivos por trás de
   `WorkspaceRepository`, com implementação em disco e em memória),
-  `exam` (política do modo prova atrás de `ExamModeController`),
+  `exam` (política do modo prova atrás de `ExamModeController`; no aluno,
+  `ExamWorkspace` cuida das pastas da prova e `ExamFolderStore` as guarda no
+  disco),
   `classroom` (controlador da aula), `export`, `update`.
+- O módulo `classroom` tem o pacote `classroom.storage` com `JsonListFile`:
+  lista em arquivo JSON, gravada de uma vez e que guarda o arquivo
+  corrompido como `<nome>.corrompido`. Os cadastros do professor
+  (semestres, provas) e as pastas das provas do aluno usam o mesmo código.
 
 Padrões usados com frequência:
 
@@ -67,7 +73,8 @@ Padrões usados com frequência:
 | Decorator | `GuardedClipboard` | Interceptar copiar/colar do editor sem mudar o campo de texto. |
 | Strategy | `ExamModeController`, `Installer` (MSI, DMG) | Trocar a política ou o sistema sem mexer no resto. |
 | Facade | `ClassroomServer` sobre os registros (`PresenceRegistry`, `LiveWorkRegistry`, `ExamRegistry`) | Um ponto de entrada para a rede, registros testáveis isolados. |
-| Mapper puro | `StudentCardMapper`, `LiveCodeMapper`, `ExamBandUiState` | Regra de exibição testável sem Compose. |
+| Mapper puro | `StudentCardMapper`, `LiveCodeMapper`, `ExamBandMapper` | Regra de exibição testável sem Compose. |
+| `UiState` no `designsystem` | `ExamBandUiState` (feito pelo `ExamBandMapper`, no `app`) | O componente recebe texto pronto; quem conhece o domínio fica no app. |
 | Pipeline | `PreviewPipeline` | Debounce, compilação e carga do preview em etapas. |
 
 ## Fluxo: do código ao preview
@@ -93,6 +100,9 @@ Padrões usados com frequência:
 - `GuardedClipboard` envolve a área de transferência do editor e registra o
   que foi copiado dentro do app.
 - `PasteGuard` só deixa colar conteúdo que saiu do próprio playground.
+- O mesmo bloqueio vale para a caixa de resposta da dissertativa: o painel
+  "Prova" a envolve em `ProvideGuardedClipboard`, que troca o `LocalClipboard`
+  pelo `GuardedClipboard`. Colar de fora mostra o aviso e não entra texto.
 - A política fica em `ExamModeController` (hoje `AlwaysOnExamMode`). Não há
   botão nem senha para desligar: é regra fixa de produto.
 
@@ -111,16 +121,65 @@ sequenceDiagram
         P-->>A: SettingsChanged / AssignmentSent / AnnouncementSent / Exam*
         A-->>P: KeepAlive (5 s)
     end
+    P-->>A: ExamStarted (título, tempo, questões)
+    P-->>A: ExamImage (uma por imagem de enunciado)
+    A->>P: ExamSubmission (questao-N.md e questao-N/...)
+    P-->>A: ExamReceipt (código do comprovante)
 ```
 
 - Uma mensagem JSON por linha (`JsonLineChannel`), limite de 1 milhão de
   caracteres por linha.
 - `ClassroomProtocol.VERSION` sobe a cada mudança incompatível; o professor
   recusa versões antigas e oferece a atualização pela porta HTTP 47812.
+  Versão atual: 6 (a prova leva as questões em `ExamStarted`, e cada imagem
+  de enunciado vai logo depois, numa mensagem `ExamImage` própria).
 - Só o professor recebe conexões, então os alunos não precisam liberar
   firewall.
 - **Falha nunca trava o aluno:** qualquer erro de rede ou configuração é
   absorvido e o playground segue com o modo prova ligado.
+
+## Fluxo: prova com questões
+
+- **Cadastro (professor):** `ExamTemplateStore` guarda `ExamTemplate` com
+  `ExamQuestion.Essay` e `ExamQuestion.Practical`. `ExamQuestionRules` (no
+  `classroom`, usada pelos dois apps) é a regra única da composição e dos
+  limites. Prova do formato antigo (`files`) é lida como uma prática e fica
+  incompleta até alguém acrescentar a dissertativa.
+- **Imagens:** ficam fora do JSON, em `ExamImageStore`. `ExamImageRules`
+  confere formato pelos bytes (PNG ou JPEG), 500 KB e 4096 px de lado. Ao
+  aplicar, as imagens são copiadas para a prova em andamento, então editar o
+  cadastro depois não quebra o reenvio.
+- **Envio:** `ExamStarted` leva `ExamInfo.questions` e, para cada imagem, um
+  `ImageRef` (id, bytes, SHA-256). Cada imagem vai depois, numa mensagem
+  `ExamImage`, e de novo na reconexão. O aluno confere tamanho, SHA-256 e se
+  decodifica; qualquer falha mostra "A imagem não chegou. Avise o professor."
+  e a prova segue.
+- **Aluno:** `ExamPanelViewModel` monta o painel "Prova". `ExamWorkspace` cria
+  `<prova>/` (respostas `questao-N.md`) e `<prova>-questao-N/` (um projeto por
+  prática, com um `Main.kt` mínimo se o professor não mandou projeto).
+  Durante a prova, a estrutura fica travada: `WorkspaceStore` recusa renomear
+  ou apagar essas pastas e os `questao-N.md`, e os `questao-N.md` abrem só
+  para leitura no editor. No fim, todas as pastas da prova ficam travadas.
+- **Entrega:** `ExamWorkspace.delivery` monta `questao-N.md` e
+  `questao-N/<arquivo>`; `ExamDeliveryRules.fit` mede antes de enviar e deixa
+  de fora o que não cabe, e a faixa avisa qual questão ficou grande demais.
+  A entrega automática do fim vale como no prazo se chegar até 60 s depois do
+  encerramento (`ExamRegistry.END_GRACE_MILLIS`). Depois disso, só entra a
+  entrega marcada como atrasada por rede, e ela **não substitui** a que já
+  chegou no prazo.
+- **Limites:** 2 questões de cada tipo; enunciado de até 10 000 caracteres;
+  resposta dissertativa de até 20 000; enunciados + projetos até 300 mil
+  caracteres; entrega de até 50 arquivos (respostas e projetos somados).
+
+### Onde ficam os dados
+
+| Onde | O quê |
+|---|---|
+| `~/.playground-professor/provas-cadastradas.json` | Provas cadastradas (professor). |
+| `~/.playground-professor/imagens-das-provas/` | Imagens das questões, uma por id (`<id>.png` ou `<id>.jpg`). |
+| `~/.playground-professor/entregas-provas/` | Entregas recebidas, uma pasta por prova e uma por computador. |
+| `~/.compose-playground/pastas-das-provas.json` | Pastas de cada prova no aluno, por `examId` (as últimas 20), para o app reabrir as mesmas pastas. |
+| `~/ComposePlayground/<prova>/` e `<prova>-questao-N/` | Respostas e projetos da prova (aluno). |
 
 ## Fluxo: atualização automática
 

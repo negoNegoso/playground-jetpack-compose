@@ -57,6 +57,8 @@ fun CodeEditor(
     modifier: Modifier = Modifier,
     /** Avisa que a ida à linha foi feita, para quem chama não repeti-la (ex.: ao trocar de aba). */
     onNavigationApplied: (EditorNavigation) -> Unit = {},
+    /** Só leitura: dá para selecionar e copiar, não para mudar o texto. */
+    readOnly: Boolean = false,
 ) {
     val highlighter = remember { KotlinSyntaxHighlighter() }
     val transformation = remember(highlighter) { highlighter.asVisualTransformation() }
@@ -100,6 +102,7 @@ fun CodeEditor(
             BasicTextField(
                 value = value,
                 onValueChange = onValueChange,
+                readOnly = readOnly,
                 textStyle = textStyle,
                 visualTransformation = transformation,
                 cursorBrush = SolidColor(AcademicTheme.colors.brand),
@@ -109,7 +112,7 @@ fun CodeEditor(
                     .horizontalScroll(rememberScrollState())
                     .widthIn(min = viewportWidth - 12.dp)
                     .focusRequester(focus)
-                    .onTabKey { onValueChange(value.insertIndent()) },
+                    .onTabKey { if (!readOnly) onValueChange(value.insertIndent()) },
             )
         }
     }

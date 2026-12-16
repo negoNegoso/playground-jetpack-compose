@@ -1,11 +1,16 @@
 package dev.playground.teacher.presentation
 
 import dev.playground.classroom.protocol.ClassroomSettings
+import dev.playground.classroom.protocol.ExamImageRules
+import dev.playground.classroom.protocol.ExamQuestion
+import dev.playground.classroom.protocol.ImageCheck
 import dev.playground.classroom.teacher.ClassroomServer
+import dev.playground.classroom.teacher.ExamImageStore
 import dev.playground.classroom.teacher.ExamRun
 import dev.playground.classroom.teacher.ExamTarget
 import dev.playground.classroom.teacher.ExamTemplateStore
 import dev.playground.classroom.teacher.LiveWork
+import dev.playground.classroom.teacher.MessageTooLargeException
 import dev.playground.classroom.teacher.Semester
 import dev.playground.classroom.teacher.SemesterStore
 import dev.playground.classroom.teacher.StudentPresence
@@ -53,6 +58,8 @@ class TeacherViewModel(
     computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
     /** Provas cadastradas (etapa 4b). Nulo: sem cadastro (testes e instalações antigas). */
     private val templates: ExamTemplateStore? = null,
+    /** Imagens dos enunciados das provas cadastradas. Nulo: sem cadastro. */
+    private val images: ExamImageStore? = null,
     /** Semestres cadastrados (etapa 4b). Nulo: sem cadastro. */
     private val semesters: SemesterStore? = null,
 ) {
@@ -64,6 +71,7 @@ class TeacherViewModel(
     private val imageCache = PreviewImageCache()
     private val serverState = MutableStateFlow<ServerUiState>(ServerUiState.Starting)
     private val notice = MutableStateFlow<String?>(null)
+    private val savingExam = MutableStateFlow(false)
     private val templateRows = MutableStateFlow<List<ExamTemplateRow>>(emptyList())
     private val semesterList = MutableStateFlow<List<Semester>>(emptyList())
 
@@ -239,8 +247,9 @@ class TeacherViewModel(
     }
 
     /**
-     * Aplica uma prova cadastrada: inicia uma prova nova com o enunciado e o horário dela (regra P2),
-     * para [target] (regra 3). Várias podem rodar ao mesmo tempo, cada uma para um grupo.
+     * Aplica uma prova cadastrada: inicia uma prova nova com as questões, as imagens e o horário dela (regra P2),
+     * para [target] (regra 3). Várias podem rodar ao mesmo tempo, cada uma para um grupo. As imagens são lidas
+     * do disco agora; a que não abre não impede a prova: a questão vai sem ela e o professor é avisado.
      */
     fun applyExamTemplate(id: String, target: ExamTarget = ExamTarget.AllFree) {
         scope.launch {
@@ -249,10 +258,28 @@ class TeacherViewModel(
                 showNotice("Prova cadastrada não encontrada.")
                 return@launch
             }
-            val started = server.startExam(template.title, template.files, template.durationMinutes, target)
+            if (!template.isComplete) {
+                showNotice("A prova \"${template.title}\" está incompleta. Edite antes de aplicar.")
+                return@launch
+            }
+            val loaded = withContext(ioDispatcher) {
+                template.questions.mapNotNull { it.imageId }.distinct()
+                    .mapNotNull { imageId -> readImage(imageId)?.let { imageId to it } }
+                    .toMap()
+            }
+            val missing = template.questions.withIndex()
+                .filter { (_, question) -> question.imageId != null && question.imageId !in loaded }
+                .map { "A imagem da questão ${it.index + 1} não abriu e foi enviada sem ela." }
+            val started = try {
+                server.startExam(template.title, template.questions, loaded, template.durationMinutes, target)
+            } catch (_: MessageTooLargeException) {
+                // Cabe no limite da prova, mas o JSON escapado passaria do que o aluno aceita numa linha.
+                showNotice("A prova \"${template.title}\" é grande demais para enviar aos alunos.")
+                return@launch
+            }
             showNotice(
                 when {
-                    started -> "Prova \"${template.title}\" começou."
+                    started -> (listOf("Prova \"${template.title}\" começou.") + missing).joinToString(" ")
                     target is ExamTarget.Computers -> "Os computadores escolhidos já estão em outra prova."
                     else -> "Não foi possível começar a prova agora."
                 },
@@ -260,35 +287,87 @@ class TeacherViewModel(
         }
     }
 
+    /** Bytes da imagem que ainda cumprem as regras; nulo se não abriu. */
+    private fun readImage(imageId: String): ByteArray? =
+        images?.read(imageId)?.takeIf { ExamImageRules.check(it) is ImageCheck.Ok }
+
     /**
-     * Cria (com [id] nulo, e [folder] obrigatório) ou atualiza uma prova cadastrada.
-     * Na edição, [folder] nulo mantém o enunciado atual.
+     * Estado do editor para a prova cadastrada [id], com as imagens lidas do disco; [id] nulo ou de prova
+     * que não existe mais abre uma prova nova. Lê o disco no ioDispatcher, nunca na thread da tela.
      */
-    fun saveExamTemplate(id: String?, title: String, durationMinutes: Int?, folder: Path?) {
+    suspend fun editorFor(id: String?): ExamEditorState = withContext(ioDispatcher) {
+        val template = id?.let { templates?.all()?.firstOrNull { it.id == id } }
+        if (template == null) ExamEditorState.empty() else ExamEditorState.from(template) { imageId -> images?.read(imageId) }
+    }
+
+    /** Abre o editor da prova [id] (nulo: prova nova) sem travar a tela; [onLoaded] recebe o estado pronto. */
+    fun openExamEditor(id: String?, onLoaded: (ExamEditorState) -> Unit) {
+        scope.launch { onLoaded(editorFor(id)) }
+    }
+
+    /**
+     * Prévia "como o aluno vê" da prova cadastrada [id], com a conferência e as imagens lidas do disco
+     * (no ioDispatcher, nunca na thread da tela). Nula se a prova não existe mais.
+     */
+    suspend fun previewFor(id: String): ExamPreviewUiState? = withContext(ioDispatcher) {
+        templates?.all()?.firstOrNull { it.id == id }?.let { template -> ExamPreviewUiState.of(template) { images?.read(it) } }
+    }
+
+    /** Abre a prévia da prova [id] sem travar a tela; [onLoaded] recebe o estado pronto. Prova que sumiu só avisa. */
+    fun openExamPreview(id: String, onLoaded: (ExamPreviewUiState) -> Unit) {
+        scope.launch {
+            val preview = previewFor(id)
+            if (preview == null) showNotice("Prova cadastrada não encontrada.") else onLoaded(preview)
+        }
+    }
+
+    /**
+     * Salva a prova do editor: grava antes as imagens novas, depois cria (id nulo) ou atualiza a prova.
+     * Deu certo: avisa e chama [onSaved] com o id da prova. Falhou: avisa o motivo, chama [onFailed] e não chama [onSaved]
+     * (as imagens novas gravadas nessa tentativa são apagadas).
+     */
+    fun saveExamTemplate(state: ExamEditorState, onFailed: () -> Unit = {}, onSaved: (templateId: String) -> Unit) {
         val store = templates
-        if (store == null) {
+        val imageStore = images
+        if (store == null || imageStore == null) {
             showNotice("Provas cadastradas indisponíveis.")
+            onFailed()
             return
         }
+        // Clique duplo: enquanto uma gravação roda, as outras são ignoradas.
+        if (!savingExam.compareAndSet(false, true)) return
         scope.launch {
-            val result = runCatching {
-                withContext(ioDispatcher) {
-                    val files = folder?.let { AssignmentLoader.load(it).files }
-                    if (id == null) {
-                        store.add(title, requireNotNull(files) { "escolha a pasta do enunciado" }, durationMinutes).getOrThrow()
-                    } else {
-                        val current = store.all().firstOrNull { it.id == id } ?: error("prova não encontrada")
-                        store.update(id, title, files ?: current.files, durationMinutes).getOrThrow()
-                    }
+            try {
+                val result = withContext(ioDispatcher) {
+                    val written = mutableListOf<String>()
+                    runCatching {
+                        // Por questão (key), não por igualdade do rascunho: duas questões com a mesma imagem não deixam cópia órfã.
+                        val newIds = state.questions.filter { it.image != null && it.image.imageId == null }
+                            .associate { q -> q.key to imageStore.put(q.image!!.bytes).getOrThrow().also(written::add) }
+                        val questions = state.toQuestions { it.image?.imageId ?: newIds[it.key] }
+                        val id = state.id
+                        if (id == null) {
+                            store.add(state.title, questions, state.durationMinutes).getOrThrow().id
+                        } else {
+                            store.update(id, state.title, questions, state.durationMinutes).getOrThrow()
+                            id
+                        }
+                    }.onFailure { written.forEach(imageStore::remove) }
                 }
-            }
-            reloadExamTemplates()
-            showNotice(
+                reloadExamTemplates()
                 result.fold(
-                    onSuccess = { "Prova \"$title\" salva." },
-                    onFailure = { "Não foi possível salvar a prova: ${it.message}" },
-                ),
-            )
+                    onSuccess = { id ->
+                        showNotice("Prova \"${state.title.trim()}\" salva.")
+                        onSaved(id)
+                    },
+                    onFailure = {
+                        showNotice("Não foi possível salvar a prova: ${it.message}")
+                        onFailed()
+                    },
+                )
+            } finally {
+                savingExam.value = false
+            }
         }
     }
 
@@ -300,17 +379,24 @@ class TeacherViewModel(
         }
     }
 
-    /** Inicia a prova com a pasta [path] como enunciado. [durationMinutes] nulo: sem horário. */
+    /**
+     * Inicia a prova rápida com a pasta [path]: vira uma questão prática só, com os arquivos da pasta como projeto
+     * (a regra de composição só vale no cadastro). [durationMinutes] nulo: sem horário.
+     */
     fun startExam(path: Path, durationMinutes: Int?) {
         scope.launch {
             val result = runCatching {
                 val assignment = withContext(ioDispatcher) { AssignmentLoader.load(path) }
-                if (server.startExam(assignment.title, assignment.files, durationMinutes)) {
+                val question = ExamQuestion.Practical(FOLDER_EXAM_STATEMENT, project = assignment.files)
+                if (server.startExam(assignment.title, listOf(question), emptyMap(), durationMinutes)) {
                     "Prova \"${assignment.title}\" começou."
                 } else {
                     "Já há uma prova em andamento. Encerre a atual antes de começar outra."
                 }
-            }.getOrElse { "Não foi possível iniciar a prova: ${it.message}" }
+            }.getOrElse {
+                // A pasta cabe no limite do enunciado, mas a prova inteira passaria do que o aluno aceita.
+                if (it is MessageTooLargeException) FOLDER_TOO_LARGE else "Não foi possível iniciar a prova: ${it.message}"
+            }
             showNotice(result)
         }
     }
@@ -382,5 +468,11 @@ class TeacherViewModel(
 
     private companion object {
         const val NOTICE_MILLIS = 6_000L
+
+        /** Enunciado da questão prática única da prova rápida por pasta. */
+        const val FOLDER_EXAM_STATEMENT = "Veja os arquivos do projeto."
+
+        /** Aviso da prova rápida por pasta que passaria do limite da mensagem para o aluno. */
+        const val FOLDER_TOO_LARGE = "A pasta é grande demais para enviar como prova."
     }
 }

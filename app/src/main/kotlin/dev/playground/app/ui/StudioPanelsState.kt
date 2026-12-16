@@ -22,6 +22,9 @@ class StudioPanelsState(
     // Estado de snapshot: se a composição que chamou adaptTo for descartada, volta junto com o layout.
     private var widthClass by mutableStateOf(initialWidth)
 
+    // Prova em andamento: o painel Prova entra no layout.
+    private var examActive by mutableStateOf(false)
+
     var layout by mutableStateOf(PanelLayout.forWidth(initialWidth))
         private set
 
@@ -30,15 +33,32 @@ class StudioPanelsState(
 
     fun toggle(panel: StudioPanel) { layout = layout.toggle(panel) }
 
-    /** Abre o painel se estiver recolhido (ex.: clicar num erro mostra o editor). */
-    fun reveal(panel: StudioPanel) { layout = layout.open(panel) }
+    /**
+     * Abre o painel se estiver recolhido (ex.: clicar num erro mostra o editor). Com prova em janela
+     * estreita, troca para a aba do painel; em janela média, abrir o editor recolhe a Prova.
+     */
+    fun reveal(panel: StudioPanel) {
+        val (width, exam) = Snapshot.withoutReadObservation { widthClass to examActive }
+        layout = when {
+            exam && width == WindowWidthClass.Compact && panel in PanelLayout.COMPACT_TABS -> layout.showOnly(panel)
+            exam && width == WindowWidthClass.Medium && panel == StudioPanel.EDITOR -> layout.open(panel).copy(exam = false)
+            else -> layout.open(panel)
+        }
+    }
 
-    /** Ao mudar de faixa de largura, volta ao padrão dela; dentro da faixa, vale a escolha do aluno. */
-    fun adaptTo(newWidth: WindowWidthClass) {
+    /** Janela estreita com prova: o aluno escolheu a aba [panel] (Prova, Editor ou Preview). */
+    fun showTab(panel: StudioPanel) { layout = layout.showOnly(panel) }
+
+    /**
+     * Ao mudar de faixa de largura, ou quando a prova começa ou termina ([exam]), volta ao padrão;
+     * fora isso, vale a escolha do aluno.
+     */
+    fun adaptTo(newWidth: WindowWidthClass, exam: Boolean = false) {
         // Lê sem observar: chamado na composição, não deve invalidá-la só por ler o valor anterior.
-        if (newWidth == Snapshot.withoutReadObservation { widthClass }) return
+        if (Snapshot.withoutReadObservation { newWidth == widthClass && exam == examActive }) return
         widthClass = newWidth
-        layout = PanelLayout.forWidth(newWidth)
+        examActive = exam
+        layout = PanelLayout.forWidth(newWidth, exam)
     }
 
     /** Ida à linha ainda não feita e do arquivo aberto; trocar de aba ou reabrir o editor não a repete. */

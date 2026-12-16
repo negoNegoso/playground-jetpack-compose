@@ -1,0 +1,125 @@
+package dev.playground.app.ui.components.exam
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import dev.playground.app.exam.PasteGuard
+import dev.playground.app.exam.ProvideGuardedClipboard
+import dev.playground.app.presentation.EssayUiState
+import dev.playground.app.presentation.ExamPanelUiState
+import dev.playground.designsystem.AcademicTheme
+import dev.playground.designsystem.components.EssayAnswerField
+import dev.playground.designsystem.components.EssayQuestionBody
+import dev.playground.designsystem.components.ExamQuestionTabs
+import dev.playground.designsystem.components.ImageViewerDialog
+import dev.playground.designsystem.components.PillTone
+import dev.playground.designsystem.components.PracticalQuestionBody
+import dev.playground.designsystem.components.PrimaryButton
+import dev.playground.designsystem.components.StatusPill
+import dev.playground.designsystem.components.decodeStatementImage
+
+/** Eventos do painel "Prova", agrupados como os da tela principal. */
+interface ExamPanelActions {
+    /** Abre a aba da questão [index] (começa em 0). */
+    fun select(index: Int)
+
+    /** O aluno mudou o texto da caixa da dissertativa aberta. */
+    fun typeAnswer(text: String)
+
+    /** Abre no editor o projeto da prática [index]. */
+    fun openProject(index: Int)
+
+    /** Amplia a imagem do enunciado da questão [index]. */
+    fun openImage(index: Int)
+
+    /** Fecha a imagem ampliada. */
+    fun closeImage()
+
+    /** O modo prova barrou uma cola de fora na caixa de resposta. */
+    fun onPasteBlocked()
+}
+
+/**
+ * Painel "Prova": abas das questões e, abaixo, o enunciado da questão aberta com a imagem, a caixa
+ * "Sua resposta" (dissertativa) ou o botão que abre o projeto (prática). A caixa usa o mesmo
+ * bloqueio de colar de fora do editor ([ProvideGuardedClipboard] com [pasteGuard]): só entra o
+ * que foi copiado dentro do playground.
+ *
+ * Na dissertativa o enunciado ocupa no máximo metade da altura (rola se passar) e a caixa estica no
+ * resto, com "Salvo há…" e o contador sempre à vista no pé do painel. O corpo de cada questão
+ * ([EssayQuestionBody], [PracticalQuestionBody]) vem do designsystem, o mesmo da prévia do professor.
+ */
+@Composable
+fun ExamPanel(state: ExamPanelUiState, pasteGuard: PasteGuard, actions: ExamPanelActions, modifier: Modifier = Modifier) {
+    val spacing = AcademicTheme.spacing
+    Column(modifier.fillMaxSize()) {
+        state.failure?.let { failure ->
+            StatusPill(failure, PillTone.Warning, Modifier.padding(spacing.stackMd))
+            return@Column
+        }
+        ExamQuestionTabs(state.tabs, state.selected, actions::select)
+        // Cada questão (de cada prova) tem a sua rolagem, o seu cursor e o seu texto.
+        key(state.examId, state.selected) {
+            val essay = state.essay
+            if (essay != null) {
+                EssayQuestion(state, essay, pasteGuard, actions, Modifier.weight(1f))
+            } else {
+                PracticalQuestionBody(state.statement, state.image, onOpenImage = { actions.openImage(state.selected) }, Modifier.weight(1f)) {
+                    state.project?.let { project ->
+                        PrimaryButton(onClick = { actions.openProject(state.selected) }, enabled = project.entryFile != null) {
+                            Text(project.openLabel, style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
+                }
+            }
+        }
+    }
+    state.imageViewer?.let { viewer ->
+        // Bytes que não decodificam não abrem nada: o enunciado já mostra o aviso no lugar da imagem.
+        val bitmap = remember(viewer) { decodeStatementImage(viewer.bytes) }
+        if (bitmap != null) ImageViewerDialog(viewer.title, bitmap, actions::closeImage)
+    }
+}
+
+/**
+ * Dissertativa: enunciado em cima e a caixa esticada no resto ([EssayQuestionBody]). O texto da caixa fica
+ * aqui, em estado local, e vai ao ViewModel a cada mudança: se viesse de volta pelo `StateFlow` (assíncrono),
+ * a digitação rápida perderia letras ou o cursor pularia. Volta a ler o texto do ViewModel quando a caixa liga
+ * ou desliga (pastas abriram, prova encerrou).
+ */
+@Composable
+private fun EssayQuestion(
+    state: ExamPanelUiState,
+    essay: EssayUiState,
+    pasteGuard: PasteGuard,
+    actions: ExamPanelActions,
+    modifier: Modifier = Modifier,
+) {
+    var text by remember(essay.enabled) { mutableStateOf(essay.text) }
+    EssayQuestionBody(state.statement, state.image, onOpenImage = { actions.openImage(state.selected) }, modifier) {
+        ProvideGuardedClipboard(pasteGuard, actions::onPasteBlocked) {
+            EssayAnswerField(
+                value = text,
+                onValueChange = { typed ->
+                    text = typed.take(essay.maxLength)
+                    actions.typeAnswer(text)
+                },
+                savedText = essay.savedText,
+                counterText = essay.counterText,
+                enabled = essay.enabled,
+                modifier = Modifier.weight(1f),
+                fillHeight = true,
+            )
+        }
+        essay.saveError?.let { StatusPill(it, PillTone.Warning) }
+    }
+}

@@ -1,18 +1,10 @@
 package dev.playground.app.classroom
 
 import dev.playground.classroom.student.ExamView
+import dev.playground.designsystem.components.ExamBandUiState
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-
-/** Faixa da prova no playground do aluno. Texto pronto: a tela só desenha. */
-data class ExamBandUiState(
-    val title: String,
-    val timeText: String,
-    val receiptText: String?,
-    val refusal: String?,
-    val canSubmitNow: Boolean,
-)
 
 /** Converte o estado da prova em textos da faixa (tempo, entrega, comprovante). */
 object ExamBandMapper {
@@ -38,7 +30,18 @@ object ExamBandMapper {
             receiptText = receiptText,
             refusal = view.refusal,
             canSubmitNow = !view.ended && receipt == null,
+            warning = oversizedText(view.oversized),
         )
+    }
+
+    /** "A questão 3 é grande demais…" ou "As questões 3 e 4 são grandes demais…"; nulo se tudo coube. */
+    private fun oversizedText(questions: List<Int>): String? = when (questions.size) {
+        0 -> null
+        1 -> "A questão ${questions.single()} é grande demais para a entrega: só parte dela foi enviada."
+        else -> {
+            val numbers = questions.dropLast(1).joinToString(", ") + " e ${questions.last()}"
+            "As questões $numbers são grandes demais para a entrega: só parte delas foi enviada."
+        }
     }
 
     private fun mmss(millis: Long): String {

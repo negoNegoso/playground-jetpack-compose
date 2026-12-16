@@ -78,7 +78,7 @@ private fun ButtonSize.padding() = when (this) {
     ButtonSize.Small -> PaddingValues(horizontal = 10.dp, vertical = 4.dp)
 }
 
-private fun ButtonSize.minHeight() = when (this) {
+internal fun ButtonSize.minHeight() = when (this) {
     ButtonSize.Default -> 40.dp
     ButtonSize.Small -> 28.dp
 }

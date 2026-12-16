@@ -37,13 +37,46 @@ class WorkspaceStore(
     /** Pastas só para leitura (prova que terminou): nada dentro delas muda. */
     private val lockedFolders = MutableStateFlow<Set<String>>(emptySet())
 
+    private val _readOnlyFolders = MutableStateFlow<Set<String>>(emptySet())
+
+    /**
+     * Pastas que o editor mostra só para leitura: as travadas e as de respostas da prova (essas o
+     * app ainda escreve, pela caixa de resposta; só o editor não).
+     */
+    val readOnlyFolders: StateFlow<Set<String>> = _readOnlyFolders.asStateFlow()
+
     /** Tranca [folder] e tudo dentro dele contra edição, criação, renomeação e exclusão. */
-    fun lockFolder(folder: String) {
-        lockedFolders.update { it + folder }
+    fun lockFolder(folder: String) = lockFolders(listOf(folder))
+
+    /** Tranca todas as [folders] (as pastas de uma prova que terminou), como [lockFolder]. */
+    fun lockFolders(folders: Collection<String>) {
+        lockedFolders.update { it + folders }
+        _readOnlyFolders.update { it + folders }
     }
 
-    private fun isLocked(path: String): Boolean =
-        lockedFolders.value.any { folder -> path == folder || path.startsWith(folder + WorkspacePaths.SEPARATOR) }
+    /**
+     * Estrutura travada da prova em andamento: as pastas da prova e os `questao-N.md`. Nenhum deles (nem pasta
+     * que os contenha) pode ser renomeado ou apagado, senão some da entrega; o conteúdo continua editável.
+     */
+    private val structure = MutableStateFlow<Set<String>>(emptySet())
+
+    /** Trava a estrutura de [paths] (pastas e respostas da prova) contra renomear e apagar, como em [structure]. */
+    fun protectStructure(paths: Collection<String>) {
+        structure.update { it + paths }
+    }
+
+    /** Se mexer em [path] leva junto algum item da estrutura travada (ele mesmo ou algo dentro dele). */
+    private fun touchesStructure(path: String): Boolean = structure.value.any { WorkspacePaths.isSameOrInside(it, path) }
+
+    /** O editor mostra [folder] só para leitura, mas o app continua escrevendo nela com [updateFile]. */
+    fun markReadOnlyInEditor(folder: String) {
+        _readOnlyFolders.update { it + folder }
+    }
+
+    /** Se o editor deve mostrar [path] só para leitura. */
+    fun isReadOnly(path: String): Boolean = _readOnlyFolders.value.any { WorkspacePaths.isSameOrInside(path, it) }
+
+    private fun isLocked(path: String): Boolean = lockedFolders.value.any { WorkspacePaths.isSameOrInside(path, it) }
 
     private val _writeFailures = MutableSharedFlow<Throwable>(extraBufferCapacity = 8, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
@@ -99,6 +132,7 @@ class WorkspaceStore(
     fun rename(from: String, to: String): String? {
         if (from == to) return null
         if (isLocked(from) || isLocked(to)) return LOCKED_MESSAGE
+        if (touchesStructure(from)) return EXAM_STRUCTURE_MESSAGE
         val sameItem = from.equals(to, ignoreCase = true) // só trocando maiúsculas
         val snapshot = _snapshot.value
         // Só maiúsculas: pula a checagem sem maiúsculas, mas nunca por cima de outro item com o nome exato.
@@ -115,12 +149,14 @@ class WorkspaceStore(
         return null
     }
 
-    /** Apaga arquivo ou pasta (nada acontece em pasta trancada). */
-    fun delete(path: String) {
-        if (isLocked(path)) return
+    /** Apaga arquivo ou pasta. Retorna mensagem de erro (pasta trancada, estrutura da prova) ou null. */
+    fun delete(path: String): String? {
+        if (isLocked(path)) return LOCKED_MESSAGE
+        if (touchesStructure(path)) return EXAM_STRUCTURE_MESSAGE
         cancelPendingUnder(path)
         _snapshot.update { WorkspaceOperations.delete(it, path) }
         persist { delete(path) }
+        return null
     }
 
     /** Grava agora tudo que ainda está esperando (antes de fechar para atualizar). */
@@ -155,3 +191,6 @@ class WorkspaceStore(
 
 /** Mensagem para quem tenta mudar uma pasta só para leitura. */
 const val LOCKED_MESSAGE = "Esta pasta é só para leitura: a prova já terminou."
+
+/** Mensagem para quem tenta renomear ou apagar pela árvore uma pasta ou resposta da prova em andamento. */
+const val EXAM_STRUCTURE_MESSAGE = "As pastas e respostas da prova não podem ser renomeadas nem apagadas."

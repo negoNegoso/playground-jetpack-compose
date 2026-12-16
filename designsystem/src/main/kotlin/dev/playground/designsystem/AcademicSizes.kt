@@ -26,6 +26,19 @@ object AcademicSizes {
     /** Painel de arquivos do playground do aluno. */
     val filesPanelWidth: Dp = 260.dp
 
+    /**
+     * Largura de painel a partir da qual a ação do cabeçalho mostra o rótulo inteiro
+     * (ex.: "Salvar como imagem" no Preview); abaixo, o [dev.playground.designsystem.components.PanelActionButton]
+     * fica compacto, só com o ícone.
+     */
+    val panelActionLabelMinWidth: Dp = 420.dp
+
+    /**
+     * Largura de painel a partir da qual o cabeçalho ainda mostra a pílula de status ao lado das ações.
+     * Abaixo, a pílula sai para o botão de recolher continuar visível (ex.: Preview em 360 dp).
+     */
+    val panelStatusMinWidth: Dp = 220.dp
+
     /** Painel de problemas do playground do aluno, aberto. */
     val problemsPanelHeight: Dp = 160.dp
 
@@ -46,6 +59,27 @@ object AcademicSizes {
 
     /** Altura mínima de campos de texto com várias linhas (ex.: aviso para a turma). */
     val textAreaMinHeight: Dp = 120.dp
+
+    /** Altura mínima da faixa de um anexo já escolhido (resumo do projeto com Trocar e Remover). */
+    val attachmentRowMinHeight: Dp = 36.dp
+
+    /** Altura máxima da imagem do enunciado na tela da prova (o resto vê-se ampliando). */
+    val statementImageMaxHeight: Dp = 320.dp
+
+    /** Altura mínima da caixa de resposta da dissertativa. */
+    val essayAnswerMinHeight: Dp = 200.dp
+
+    /** Janela inicial do visualizador de imagem ampliada (redimensionável). */
+    val imageViewerWindow: DpSize = DpSize(960.dp, 720.dp)
+
+    /** Janela inicial da "Prévia da prova · como o aluno vê", no professor (redimensionável). */
+    val examPreviewWindow: DpSize = DpSize(1440.dp, 900.dp)
+
+    /** Coluna da conferência ao lado da prévia da prova, em janela larga. */
+    val examCheckPanelWidth: Dp = 320.dp
+
+    /** Larguras de janela do aluno que a prévia da prova simula: estreita, média e larga. */
+    val studentPreviewWidths: List<Dp> = listOf(360.dp, 720.dp, 1280.dp)
 
     /** Janela inicial do playground do aluno. */
     val studentWindow: DpSize = DpSize(1440.dp, 860.dp)

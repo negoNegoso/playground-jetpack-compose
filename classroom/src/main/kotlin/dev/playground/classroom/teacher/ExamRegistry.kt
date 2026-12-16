@@ -2,6 +2,7 @@ package dev.playground.classroom.teacher
 
 import dev.playground.classroom.protocol.Assignment
 import dev.playground.classroom.protocol.AssignmentRules
+import dev.playground.classroom.protocol.ExamQuestion
 import dev.playground.classroom.protocol.ReceiptCode
 import dev.playground.classroom.protocol.StudentMessage
 import dev.playground.classroom.protocol.TeacherMessage
@@ -32,14 +33,26 @@ sealed interface ExamTarget {
     data class Computers(val names: Set<String>) : ExamTarget
 }
 
-/** Uma prova em andamento (ou já encerrada, para receber entregas atrasadas por rede). [endsAtMillis] nulo: sem horário. */
+/**
+ * Uma prova em andamento (ou já encerrada, para receber entregas atrasadas por rede). [endsAtMillis] nulo: sem horário.
+ * [images] é uma cópia dos bytes feita no início (id da imagem para bytes): editar ou apagar a prova cadastrada
+ * não muda o que os alunos recebem, nem na reconexão.
+ */
 data class ExamRun(
     val id: String,
     val title: String,
-    val files: Map<String, String>,
+    /** Questões na ordem da prova, com os projetos já limpos. */
+    val questions: List<ExamQuestion>,
+    /** Só as imagens citadas pelas questões: cópias feitas no início da prova, somente leitura (nunca alterar os bytes). */
+    val images: Map<String, ByteArray>,
     val startedAtMillis: Long,
     val endsAtMillis: Long?,
     val ended: Boolean = false,
+    /**
+     * Quando a prova encerrou, no relógio do professor: o clique em encerrar, ou o [endsAtMillis] quando o tempo acabou.
+     * Nulo enquanto não encerrou. Conta a tolerância [ExamRegistry.END_GRACE_MILLIS] da entrega automática do fim.
+     */
+    val endedAtMillis: Long? = null,
     /** Última entrega de cada computador. */
     val deliveries: Map<String, Delivery> = emptyMap(),
     val target: ExamTarget = ExamTarget.AllFree,
@@ -76,20 +89,40 @@ class ExamRegistry(private val clock: () -> Long = System::currentTimeMillis) {
     /** Computadores numa prova que ainda não terminou: não podem receber outra. */
     val busy: StateFlow<Set<String>> = _busy.asStateFlow()
 
-    /** Inicia a prova para [target]. Falso se a duração está fora de 5 a 360 minutos. */
+    /**
+     * Inicia a prova para [target] com [questions] e os bytes das [images] (id para bytes), copiados agora.
+     * Os projetos passam por [AssignmentRules.sanitize]; questão cuja imagem não veio em [images] fica sem imagem.
+     * Falso se a duração está fora de 5 a 360 minutos. A regra de composição só vale no cadastro.
+     */
     @Synchronized
-    fun start(title: String, files: Map<String, String>, durationMinutes: Int?, target: ExamTarget = ExamTarget.AllFree): Boolean {
+    fun start(
+        title: String,
+        questions: List<ExamQuestion>,
+        images: Map<String, ByteArray>,
+        durationMinutes: Int?,
+        target: ExamTarget = ExamTarget.AllFree,
+    ): Boolean {
         if (durationMinutes != null && durationMinutes !in MIN_MINUTES..MAX_MINUTES) return false
         val now = clock()
-        val assignment = AssignmentRules.sanitize(Assignment(title, files))
+        val cleanTitle = AssignmentRules.sanitize(Assignment(title, emptyMap())).title
+        val cleanQuestions = questions.map { question ->
+            val project = AssignmentRules.sanitize(Assignment(cleanTitle, question.project)).files
+            val imageId = question.imageId?.takeIf { it in images }
+            when (question) {
+                is ExamQuestion.Essay -> question.copy(project = project, imageId = imageId)
+                is ExamQuestion.Practical -> question.copy(project = project, imageId = imageId)
+            }
+        }
+        val copiedImages = cleanQuestions.mapNotNull { it.imageId }.distinct().associateWith { images.getValue(it).copyOf() }
         // Quem já está em outra prova fica fora: não entra sozinho quando a outra terminar.
         val finalTarget = if (target is ExamTarget.Computers) ExamTarget.Computers(target.names - _busy.value) else target
         if (finalTarget is ExamTarget.Computers && finalTarget.names.isEmpty()) return false
         publish(
             _runs.value + ExamRun(
                 id = UUID.randomUUID().toString().take(8),
-                title = assignment.title,
-                files = assignment.files,
+                title = cleanTitle,
+                questions = cleanQuestions,
+                images = copiedImages,
                 startedAtMillis = now,
                 endsAtMillis = durationMinutes?.let { now + it * 60_000L },
                 target = finalTarget,
@@ -117,7 +150,8 @@ class ExamRegistry(private val clock: () -> Long = System::currentTimeMillis) {
     fun end(examId: String): Boolean {
         val run = _runs.value.firstOrNull { it.id == examId } ?: return false
         if (run.ended) return false
-        publish(_runs.value.map { if (it.id == examId) it.copy(ended = true) else it })
+        val now = clock()
+        publish(_runs.value.map { if (it.id == examId) it.copy(ended = true, endedAtMillis = now) else it })
         return true
     }
 
@@ -131,7 +165,8 @@ class ExamRegistry(private val clock: () -> Long = System::currentTimeMillis) {
         val now = clock()
         val changed = _runs.value.map { run ->
             val end = run.endsAtMillis
-            if (!run.ended && end != null && now >= end) run.copy(ended = true) else run
+            // O fim é o horário marcado, mesmo que a conferência aconteça um pouco depois.
+            if (!run.ended && end != null && now >= end) run.copy(ended = true, endedAtMillis = end) else run
         }
         if (changed != _runs.value) publish(changed)
     }
@@ -173,7 +208,9 @@ class ExamRegistry(private val clock: () -> Long = System::currentTimeMillis) {
     }
 
     /**
-     * Grava a entrega do computador. Entrega depois do fim só entra se veio marcada como atrasada por rede.
+     * Grava a entrega do computador. Depois do fim, a entrega sem a marca de atraso por rede só entra até
+     * [END_GRACE_MILLIS] após o encerramento (é a entrega automática de quem recebeu o `ExamEnded`) e vale
+     * como no prazo; passada a janela é recusada. A entrega marcada como atrasada por rede entra a qualquer hora.
      * Reenvio com o mesmo conteúdo devolve o comprovante anterior, sem gravar de novo.
      */
     @Synchronized
@@ -183,13 +220,18 @@ class ExamRegistry(private val clock: () -> Long = System::currentTimeMillis) {
             ?: return SubmitResult.Refused("Nenhuma prova em andamento.")
         val owner = assigned[computer] ?: run.id.takeIf { matches(run.target, computer, semesterId = null) }
         if (owner != run.id) return SubmitResult.Refused("Entrega de outra prova.")
-        if (run.ended && !submission.lateByNetwork) return SubmitResult.Refused("A prova já terminou.")
 
         val kept = AssignmentRules.sanitize(Assignment(run.title, submission.files)).files
         val dropped = submission.files.size - kept.size
         val code = ReceiptCode.of(kept)
         val existing = run.deliveries[computer]
+        // Reenvio da mesma entrega (comprovante perdido) recebe o comprovante de novo, mesmo depois da tolerância.
         if (existing != null && existing.code == code) {
+            return SubmitResult.Accepted(existing, receiptOf(run.id, existing), isDuplicate = true)
+        }
+        if (run.ended && !submission.lateByNetwork && !withinEndGrace(run)) return SubmitResult.Refused("A prova já terminou.")
+        // Depois do fim, uma entrega atrasada nunca substitui a que chegou no prazo: o aluno recebe o comprovante dela.
+        if (run.ended && existing != null && !existing.lateByNetwork && !withinEndGrace(run)) {
             return SubmitResult.Accepted(existing, receiptOf(run.id, existing), isDuplicate = true)
         }
 
@@ -199,11 +241,18 @@ class ExamRegistry(private val clock: () -> Long = System::currentTimeMillis) {
             code = code,
             submittedAtMillis = submission.submittedAtMillis,
             receivedAtMillis = now,
-            lateByNetwork = submission.lateByNetwork,
+            // Só é atrasada se a prova já terminou: reenvio sem rede com a prova aberta chegou no prazo.
+            lateByNetwork = submission.lateByNetwork && run.ended,
             droppedFiles = dropped,
         )
         publish(_runs.value.map { if (it.id == run.id) it.copy(deliveries = it.deliveries + (computer to delivery)) else it })
         return SubmitResult.Accepted(delivery, receiptOf(run.id, delivery), isDuplicate = false)
+    }
+
+    /** A prova encerrou há no máximo [END_GRACE_MILLIS]. */
+    private fun withinEndGrace(run: ExamRun): Boolean {
+        val endedAt = run.endedAtMillis ?: return false
+        return clock() - endedAt <= END_GRACE_MILLIS
     }
 
     private fun receiptOf(examId: String, delivery: Delivery) = TeacherMessage.ExamReceipt(
@@ -219,5 +268,13 @@ class ExamRegistry(private val clock: () -> Long = System::currentTimeMillis) {
         const val MIN_MINUTES = 5
         const val MAX_MINUTES = 360
         const val MAX_EXTENSION_MINUTES = 60
+
+        /**
+         * Tolerância depois do fim da prova para a entrega sem a marca de atraso por rede.
+         * O aluno só manda a entrega automática do fim depois de receber o `ExamEnded`, quando a prova já
+         * está encerrada aqui; essa entrega chega dentro desta janela e vale como no prazo. Passada a janela,
+         * só entra a entrega marcada como atrasada por rede.
+         */
+        const val END_GRACE_MILLIS = 60_000L
     }
 }

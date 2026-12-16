@@ -17,6 +17,8 @@ data class PlaygroundUiState(
     val activeTab: String? = null,
     /** Conteúdo + cursor do arquivo ativo; null quando nenhum arquivo está aberto. */
     val editorValue: TextFieldValue? = null,
+    /** O arquivo ativo abre só para leitura (respostas da prova ou prova encerrada). */
+    val editorReadOnly: Boolean = false,
     val navigation: EditorNavigation? = null,
     /** Nome do projeto em preview (pasta de primeiro nível), ou null para a raiz. */
     val activeProject: String? = null,

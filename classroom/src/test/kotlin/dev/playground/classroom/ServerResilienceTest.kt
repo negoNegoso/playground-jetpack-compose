@@ -2,6 +2,7 @@ package dev.playground.classroom
 
 import dev.playground.classroom.protocol.Assignment
 import dev.playground.classroom.protocol.ClassroomProtocol
+import dev.playground.classroom.protocol.ExamQuestion
 import dev.playground.classroom.protocol.MachineInfo
 import dev.playground.classroom.protocol.StudentMessage
 import dev.playground.classroom.protocol.StudentStatus
@@ -108,6 +109,17 @@ class ServerResilienceTest {
         // 500 mil quebras de linha (dentro do limite do enunciado) passam de 1 milhão de caracteres no JSON.
         val heavy = Assignment("Lista", mapOf("A.kt" to "\n".repeat(300_000), "B.kt" to "\n".repeat(200_000)))
         assertFailsWith<MessageTooLargeException> { server.sendAssignment(heavy) }
+        server.stop()
+        parent.cancel()
+    }
+
+    @Test
+    fun `prova que o aluno recusaria e recusada antes de ser registrada`() {
+        val server = ClassroomServer("Prof", parent, tcpPort = 0, discoveryPort = 0)
+        val project = mapOf("A.kt" to "\n".repeat(300_000), "B.kt" to "\n".repeat(200_000))
+        val questions = listOf(ExamQuestion.Practical("Veja os arquivos do projeto.", project = project))
+        assertFailsWith<MessageTooLargeException> { server.startExam("Lista", questions, emptyMap(), durationMinutes = null) }
+        assertTrue(server.exam.runs.value.isEmpty())
         server.stop()
         parent.cancel()
     }

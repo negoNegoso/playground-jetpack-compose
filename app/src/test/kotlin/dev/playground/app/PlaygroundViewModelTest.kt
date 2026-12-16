@@ -8,6 +8,8 @@ import dev.playground.app.presentation.DiagnosticItem
 import dev.playground.app.presentation.PlaygroundViewModel
 import dev.playground.app.presentation.PreviewPipeline
 import dev.playground.app.presentation.PreviewState
+import dev.playground.app.preview.ExportResult
+import dev.playground.app.workspace.EXAM_STRUCTURE_MESSAGE
 import dev.playground.app.workspace.InMemoryWorkspaceRepository
 import dev.playground.app.workspace.WorkspaceSnapshot
 import dev.playground.app.workspace.WorkspaceStore
@@ -200,6 +202,23 @@ class PlaygroundViewModelTest {
         assertEquals(listOf("meu-app/Main.kt"), vm.state.value.tabs)
     }
 
+    /** Achado 4 da revisão final: apagar uma pasta da prova pela árvore é recusado com um aviso curto. */
+    @Test
+    fun `apagar pasta da prova pela arvore mostra aviso e nao apaga`() = runTest {
+        val repository = InMemoryWorkspaceRepository(WorkspaceSnapshot(mapOf("prova/questao-1.md" to "resposta"), setOf("prova")))
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val store = WorkspaceStore(repository, backgroundScope, ioDispatcher = dispatcher)
+        val vm = PlaygroundViewModel(store, PreviewPipeline(compiler, { Result.success({}) }, dispatcher), backgroundScope, example)
+        store.protectStructure(listOf("prova", "prova/questao-1.md"))
+        vm.onTreeItemClick("prova")
+
+        vm.deleteSelected()
+        settle()
+
+        assertEquals(EXAM_STRUCTURE_MESSAGE, vm.state.value.notice)
+        assertEquals("resposta", repository.snapshot.files["prova/questao-1.md"])
+    }
+
     @Test
     fun `adicionar o mesmo exemplo duas vezes cria pastas diferentes`() = runTest {
         val (vm, _) = viewModel()
@@ -296,6 +315,35 @@ class PlaygroundViewModelTest {
     }
 
     @Test
+    fun `resposta da prova abre so para leitura no editor e o projeto da questao nao`() = runTest {
+        val repository = InMemoryWorkspaceRepository(
+            WorkspaceSnapshot(
+                mapOf("prova-1/questao-1.md" to "resposta", "prova-1-questao-2/Main.kt" to "fun App() {}"),
+                setOf("prova-1", "prova-1-questao-2"),
+            ),
+        )
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val store = WorkspaceStore(repository, backgroundScope, ioDispatcher = dispatcher)
+        val pipeline = PreviewPipeline(compiler, { Result.success({}) }, dispatcher)
+        val vm = PlaygroundViewModel(store, pipeline, backgroundScope, example, debounceMillis = 100)
+        store.markReadOnlyInEditor("prova-1")
+        vm.importExam("Prova 1", dev.playground.app.exam.ExamFolders("p1", "prova-1", mapOf(2 to "prova-1-questao-2")))
+        settle()
+
+        vm.openFile("prova-1/questao-1.md")
+        settle()
+        assertTrue(vm.state.value.editorReadOnly)
+        vm.onEditorChange(TextFieldValue("mudou no editor"))
+        settle()
+        assertEquals("resposta", repository.snapshot.files["prova-1/questao-1.md"])
+        assertTrue(vm.state.value.notice!!.contains("Prova 1"))
+
+        vm.openFile("prova-1-questao-2/Main.kt")
+        settle()
+        assertEquals(false, vm.state.value.editorReadOnly)
+    }
+
+    @Test
     fun `enunciado sem nenhum arquivo valido avisa o aluno`() = runTest {
         val (vm, repository) = viewModel()
         settle()
@@ -363,5 +411,45 @@ class PlaygroundViewModelTest {
 
         assertEquals(listOf("contador/Main.kt"), vm.state.value.tabs)
         assertEquals("do disco", disk.snapshot.files["contador/Nova.kt"])
+    }
+
+    @Test
+    fun `salvar imagem do preview sugere o nome do arquivo aberto e avisa nome e tamanho`() = runTest {
+        val (vm, _) = viewModel(WorkspaceSnapshot(mapOf("tela/Login.kt" to "fun App() {}"), setOf("tela")))
+        vm.openFile("tela/Login.kt")
+        settle()
+        var suggested: String? = null
+        vm.savePreviewImage { name ->
+            suggested = name
+            ExportResult.Saved(Path.of("/tmp/wire/Login.png"), 412, 732)
+        }
+        runCurrent()
+
+        assertEquals("Login.png", suggested)
+        assertEquals("Imagem salva: Login.png (412×732)", vm.state.value.notice)
+    }
+
+    @Test
+    fun `erro ao salvar imagem avisa e o app segue`() = runTest {
+        val (vm, _) = viewModel()
+        settle()
+        vm.savePreviewImage { ExportResult.Failed("disco cheio") }
+        runCurrent()
+
+        assertEquals("Não foi possível salvar a imagem: disco cheio", vm.state.value.notice)
+        // O app segue: a próxima tentativa funciona normalmente.
+        vm.savePreviewImage { ExportResult.Saved(Path.of("/tmp/wire/Main.png"), 10, 20) }
+        runCurrent()
+        assertEquals("Imagem salva: Main.png (10×20)", vm.state.value.notice)
+    }
+
+    @Test
+    fun `cancelar o salvar imagem nao mostra aviso`() = runTest {
+        val (vm, _) = viewModel()
+        settle()
+        vm.savePreviewImage { ExportResult.Cancelled }
+        runCurrent()
+
+        assertNull(vm.state.value.notice)
     }
 }
