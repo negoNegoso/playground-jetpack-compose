@@ -230,6 +230,10 @@ class ExamRegistry(private val clock: () -> Long = System::currentTimeMillis) {
             return SubmitResult.Accepted(existing, receiptOf(run.id, existing), isDuplicate = true)
         }
         if (run.ended && !submission.lateByNetwork && !withinEndGrace(run)) return SubmitResult.Refused("A prova já terminou.")
+        // Depois do fim, uma entrega atrasada nunca substitui a que chegou no prazo: o aluno recebe o comprovante dela.
+        if (run.ended && existing != null && !existing.lateByNetwork && !withinEndGrace(run)) {
+            return SubmitResult.Accepted(existing, receiptOf(run.id, existing), isDuplicate = true)
+        }
 
         val now = clock()
         val delivery = Delivery(
