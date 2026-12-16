@@ -61,9 +61,10 @@ class PanelLayoutTest {
     }
 
     @Test
-    fun `prova em janela grande abre a prova junto com tudo`() {
+    fun `prova em janela grande abre a prova com editor e preview e recolhe os arquivos`() {
         val layout = PanelLayout.forWidth(WindowWidthClass.Expanded, exam = true)
-        StudioPanel.entries.forEach { assertTrue(layout.isOpen(it), "$it deveria começar aberto") }
+        (StudioPanel.entries - StudioPanel.FILES).forEach { assertTrue(layout.isOpen(it), "$it deveria começar aberto") }
+        assertFalse(layout.isOpen(StudioPanel.FILES), "a largura vai para a prova (abas das questões)")
     }
 
     @Test

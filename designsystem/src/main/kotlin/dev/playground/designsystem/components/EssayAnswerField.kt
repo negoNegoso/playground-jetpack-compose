@@ -22,6 +22,9 @@ import dev.playground.designsystem.AcademicTheme
  * em questao-1.md"; null esconde) e [counterText] (ex.: "412 de 20 000 caracteres").
  *
  * [enabled] false (prévia do professor, prova encerrada) não aceita digitação.
+ * [fillHeight] true (o pai dá uma altura fixa, ex.: `Modifier.weight(1f)`) estica o campo até ocupar a
+ * altura que sobra e deixa "Salvo há…" e o contador sempre no pé, à vista sem rolar. Não usar dentro de
+ * uma rolagem vertical: lá a altura é infinita e o campo ficaria sem altura.
  * O componente não decide nada sobre colar: o app bloqueia a cola de fora (modo prova) trocando o
  * `LocalClipboard` em volta dele, como faz com o editor.
  */
@@ -33,6 +36,7 @@ fun EssayAnswerField(
     counterText: String,
     enabled: Boolean,
     modifier: Modifier = Modifier,
+    fillHeight: Boolean = false,
 ) {
     val extra = AcademicTheme.colors
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(AcademicTheme.spacing.stackXs)) {
@@ -53,7 +57,11 @@ fun EssayAnswerField(
                 disabledTextColor = extra.textMuted,
                 cursorColor = extra.brand,
             ),
-            modifier = Modifier.fillMaxWidth().heightIn(min = AcademicSizes.essayAnswerMinHeight),
+            modifier = if (fillHeight) {
+                Modifier.fillMaxWidth().weight(1f)
+            } else {
+                Modifier.fillMaxWidth().heightIn(min = AcademicSizes.essayAnswerMinHeight)
+            },
         )
         // Em janela estreita o contador desce para baixo do "Salvo há…".
         FlowRow(

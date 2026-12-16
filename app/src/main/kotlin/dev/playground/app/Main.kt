@@ -6,6 +6,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
@@ -77,7 +78,8 @@ private fun runPlayground() = application {
         val pasteGuard = remember { PasteGuard(AlwaysOnExamMode) }
         val workspace = remember { WorkspaceStore(FileSystemWorkspaceRepository(workspaceRoot()), scope) }
         val examWorkspace = remember { ExamWorkspace(workspace, ExamFolderStore(examFoldersFile())) }
-        // O painel nasce depois do controller (lê a prova dele), mas o fim da prova precisa gravá-lo antes de travar.
+        // O painel nasce depois do controller (lê a prova dele), mas o fim da prova precisa gravá-lo antes de travar,
+        // e a entrega (na thread de rede) precisa do texto que ele ainda não gravou.
         val examPanelRef = remember { AtomicReference<ExamPanelViewModel?>() }
         val viewModel = remember {
             PlaygroundViewModel(
@@ -107,7 +109,8 @@ private fun runPlayground() = application {
                     examPanelRef.get()?.flushPendingAnswers()
                     examWorkspace.lock(folders)
                 },
-                examDelivery = examWorkspace::delivery,
+                // O painel soma à entrega o que foi digitado há menos de 500 ms e ainda não está no disco.
+                examDelivery = { folders -> examPanelRef.get()?.delivery(folders) ?: examWorkspace.delivery(folders) },
             )
         }
         LaunchedEffect(classroom) { classroom?.attachPreviewCapture(previewCapture) }
@@ -141,7 +144,11 @@ private fun runPlayground() = application {
                 previewCapture = previewCapture,
                 examPanel = examPanel?.let { panel ->
                     examState?.let { state ->
-                        { showEditor -> ExamPanel(state, pasteGuard, ExamPanelAdapter(panel, viewModel, showEditor)) }
+                        { showEditor ->
+                            val currentShowEditor by rememberUpdatedState(showEditor)
+                            val panelActions = remember(panel) { ExamPanelAdapter(panel, viewModel) { currentShowEditor() } }
+                            ExamPanel(state, pasteGuard, panelActions)
+                        }
                     }
                 },
             )

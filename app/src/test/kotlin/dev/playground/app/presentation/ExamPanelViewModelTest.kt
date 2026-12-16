@@ -50,6 +50,12 @@ class ExamPanelViewModelTest {
 
     private val opened = mutableListOf<String>()
 
+    /** Quantas vezes o painel leu o relógio (o tique do "Salvo há…"). */
+    private var clockReads = 0
+
+    /** Erros que o painel registrou. */
+    private val logged = mutableListOf<Throwable>()
+
     private inner class Fixture(scope: TestScope, initial: WorkspaceSnapshot, saved: ExamFolders?) {
         val workspace = WorkspaceStore(InMemoryWorkspaceRepository(initial), scope.backgroundScope, StandardTestDispatcher(scope.testScheduler))
         private val folderStore = ExamFolderStore(Files.createTempDirectory("painel").resolve("pastas.json")).also { store -> saved?.let(store::put) }
@@ -63,7 +69,11 @@ class ExamPanelViewModelTest {
             workspace = workspace.snapshot,
             scope = scope.backgroundScope,
             onOpenFile = { opened += it },
-            clock = { scope.testScheduler.currentTime },
+            clock = {
+                clockReads++
+                scope.testScheduler.currentTime
+            },
+            onError = { logged += it },
         )
 
         fun start(v: ExamView = view) {
@@ -308,5 +318,75 @@ class ExamPanelViewModelTest {
             "A resposta não foi salva (Já existe um item com esse nome.). Avise o professor.",
             f.viewModel.state.value?.essay?.saveError,
         )
+    }
+
+    @Test
+    fun `entrega leva o texto digitado ainda sem gravar`() = runTest {
+        val f = fixture()
+        f.start()
+        runCurrent()
+        f.viewModel.typeAnswer("primeira")
+        f.viewModel.select(2)
+        f.viewModel.typeAnswer("terceira, digitada agora")
+        advanceTimeBy(100)
+        runCurrent()
+
+        val delivery = f.viewModel.delivery(f.folders.value!!)
+
+        assertEquals("primeira", delivery["questao-1.md"])
+        assertEquals("terceira, digitada agora", delivery["questao-3.md"])
+        assertEquals("fun Login() {}", delivery["questao-2/Login.kt"])
+        assertEquals("", f.workspace.snapshot.value.files["prova-1/questao-3.md"], "ainda não gravou")
+    }
+
+    @Test
+    fun `entrega de outra prova ignora os rascunhos desta`() = runTest {
+        val f = fixture()
+        f.start()
+        runCurrent()
+        f.viewModel.typeAnswer("rascunho da p1")
+
+        val other = ExamFolders("p2", "prova-1", emptyMap())
+
+        assertEquals("", f.viewModel.delivery(other)["questao-1.md"])
+    }
+
+    @Test
+    fun `relogio so anda com prova em andamento`() = runTest {
+        val f = fixture()
+        clockReads = 0
+        advanceTimeBy(10_000)
+        runCurrent()
+        assertTrue(clockReads <= 1, "sem prova o relógio não tiquetaqueia ($clockReads leituras)")
+
+        f.start()
+        runCurrent()
+        clockReads = 0
+        advanceTimeBy(10_000)
+        runCurrent()
+        assertTrue(clockReads >= 10, "com prova o relógio anda a cada segundo ($clockReads leituras)")
+
+        f.examView.value = view.copy(ended = true)
+        runCurrent()
+        clockReads = 0
+        advanceTimeBy(10_000)
+        runCurrent()
+        assertTrue(clockReads <= 1, "prova encerrada para o relógio ($clockReads leituras)")
+    }
+
+    @Test
+    fun `erro ao montar o painel e registrado e vira um aviso`() = runTest {
+        val f = fixture()
+        // Mapa de imagens que quebra ao ser lido: o painel não pode sumir calado.
+        val broken = object : AbstractMap<String, QuestionImage>() {
+            override val entries: Set<Map.Entry<String, QuestionImage>> get() = error("imagens quebradas")
+        }
+        f.examView.value = view.copy(images = broken)
+        advanceTimeBy(3_000)
+        runCurrent()
+
+        val state = assertNotNull(f.viewModel.state.value, "o painel continua na tela")
+        assertEquals(ExamPanelViewModel.PANEL_FAILED, state.failure)
+        assertEquals(listOf("imagens quebradas"), logged.map { it.message })
     }
 }

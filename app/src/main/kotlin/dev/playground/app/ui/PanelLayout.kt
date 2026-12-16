@@ -62,15 +62,15 @@ data class PanelLayout(
          * Estado inicial pela largura da janela: em janela média, arquivos começam recolhidos;
          * em janela estreita, arquivos e preview. O aluno reabre pelo botão da faixa.
          *
-         * Com [exam] (prova em andamento) o painel Prova começa aberto: em janela grande ao lado de
-         * tudo; em janela média, com editor e preview recolhidos; em janela estreita, sozinho na aba Prova.
+         * Com [exam] (prova em andamento) o painel Prova começa aberto: em janela grande ao lado do
+         * editor e do preview, com os arquivos recolhidos (a largura vai para as abas das questões); em janela média, com editor e preview recolhidos; em janela estreita, sozinho na aba Prova.
          */
         fun forWidth(widthClass: WindowWidthClass, exam: Boolean = false): PanelLayout = when (widthClass) {
             WindowWidthClass.Compact ->
                 if (exam) PanelLayout(files = false, editor = false, preview = false, exam = true) else PanelLayout(files = false, preview = false)
             WindowWidthClass.Medium ->
                 if (exam) PanelLayout(files = false, editor = false, preview = false, exam = true) else PanelLayout(files = false)
-            WindowWidthClass.Expanded -> PanelLayout(exam = exam)
+            WindowWidthClass.Expanded -> if (exam) PanelLayout(files = false, exam = true) else PanelLayout()
         }
     }
 }

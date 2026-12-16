@@ -1,6 +1,7 @@
 package dev.playground.app.presentation
 
 import androidx.compose.runtime.Immutable
+import dev.playground.classroom.protocol.ExamQuestionRules
 import dev.playground.designsystem.components.QuestionTabUiState
 import dev.playground.designsystem.components.StatementImageUiState
 
@@ -10,6 +11,8 @@ import dev.playground.designsystem.components.StatementImageUiState
  */
 @Immutable
 data class ExamPanelUiState(
+    /** Prova a que o painel pertence: a caixa de resposta guarda o próprio texto por prova e questão. */
+    val examId: String,
     /** Uma aba por questão, na ordem da prova. */
     val tabs: List<QuestionTabUiState>,
     /** Índice da questão aberta (começa em 0). */
@@ -24,7 +27,23 @@ data class ExamPanelUiState(
     val project: ProjectUiState?,
     /** Imagem ampliada aberta numa janela própria; nula quando fechada. */
     val imageViewer: ImageViewerUiState? = null,
-)
+    /** Aviso curto quando o painel não pôde ser montado; com ele, a tela mostra só o aviso. */
+    val failure: String? = null,
+) {
+    companion object {
+        /** Painel da prova [examId] que não pôde ser montado: só o aviso [message], sem questões. */
+        fun failed(examId: String, message: String) = ExamPanelUiState(
+            examId = examId,
+            tabs = emptyList(),
+            selected = 0,
+            statement = "",
+            image = StatementImageUiState.None,
+            essay = null,
+            project = null,
+            failure = message,
+        )
+    }
+}
 
 /** Caixa "Sua resposta" da dissertativa. */
 @Immutable
@@ -38,6 +57,8 @@ data class EssayUiState(
     val enabled: Boolean,
     /** Aviso curto quando a última gravação foi recusada; nulo se gravou. */
     val saveError: String? = null,
+    /** Maior resposta aceita; a caixa corta o que passar disso. */
+    val maxLength: Int = ExamQuestionRules.MAX_ESSAY_ANSWER_CHARS,
 )
 
 /** Projeto da questão prática: o botão abre [entryFile] no editor. */

@@ -1,6 +1,7 @@
 package dev.playground.designsystem.components
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
@@ -14,6 +15,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -222,6 +224,25 @@ class ExamQuestionComponentsTest {
         onNodeWithText("Olá").assertIsNotEnabled()
         assertFails { onNodeWithText("Olá").performTextInput("!") }
         assertEquals(emptyList(), events)
+    }
+
+    @Test
+    fun `fillHeight estica o campo e deixa o contador no pe da altura dada`() = runComposeUiTest {
+        setContent {
+            AcademicTheme {
+                Column(Modifier.width(500.dp).height(160.dp)) {
+                    EssayAnswerField(
+                        "Olá", {}, savedText = "Salvo há 1 s em questao-1.md", counterText = "3 de 20 000 caracteres",
+                        enabled = true, modifier = Modifier.weight(1f), fillHeight = true,
+                    )
+                }
+            }
+        }
+        val counter = onNodeWithText("3 de 20 000 caracteres").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue(counter.bottom <= 160.dp, "contador termina em ${counter.bottom}")
+        onNodeWithText("Salvo há 1 s em questao-1.md").assertIsDisplayed()
+        val field = onNodeWithText("Olá").getUnclippedBoundsInRoot()
+        assertTrue(field.bottom > 100.dp, "o campo ocupa a altura que sobra (vai até ${field.bottom})")
     }
 
     // ImageViewerDialog (conteúdo; a janela em si não abre em teste sem tela)

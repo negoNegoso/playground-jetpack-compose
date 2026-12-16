@@ -11,6 +11,7 @@ import dev.playground.classroom.student.QuestionImage
 import dev.playground.designsystem.components.QuestionTabUiState
 import dev.playground.designsystem.components.StatementImageUiState
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -19,11 +20,14 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Painel "Prova" do aluno: abas das questões, enunciado e imagem, caixa da dissertativa e botão do
@@ -44,6 +48,8 @@ class ExamPanelViewModel(
     private val onOpenFile: (String) -> Unit,
     private val clock: () -> Long = System::currentTimeMillis,
     private val saveDelayMillis: Long = DEFAULT_SAVE_DELAY_MILLIS,
+    /** Recebe o erro quando o painel não consegue ser montado (padrão: registra no log do app). */
+    private val onError: (Throwable) -> Unit = ::logPanelError,
 ) {
     /** O que é só do painel: questão aberta, texto digitado e resultado das gravações. Zera a cada prova. */
     private data class Session(
@@ -59,14 +65,30 @@ class ExamPanelViewModel(
     )
 
     private val session = MutableStateFlow(Session())
-    private val pendingSaves = mutableMapOf<Int, Job>()
+
+    /** Gravações esperando a pausa, por número da questão. Mapa concorrente: o fim da prova pode chegar de outra thread. */
+    private val pendingSaves = ConcurrentHashMap<Int, Job>()
+
+    /** Último erro registrado ao montar o painel, para não repetir o mesmo no log a cada tique. */
+    @Volatile private var lastError: String? = null
+
+    /** Relógio do "Salvo há…": tiquetaqueia só com a prova em andamento. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val ticks: Flow<Long> = exam.map { it != null && !it.ended }.distinctUntilChanged().flatMapLatest(::clockFor)
 
     /** Estado do painel; nulo sem prova ou depois que a entrega chegou ao professor. */
     val state: StateFlow<ExamPanelUiState?> =
-        combine(exam, folders, workspace, session, ticker()) { view, examFolders, _, session, now ->
+        combine(exam, folders, workspace, session, ticks) { view, examFolders, _, session, now ->
             // Sessão de outra prova (a nova acabou de começar) não vale: o painel começa do zero.
             val own = session.takeIf { view != null && it.examId == view.examId } ?: Session(examId = view?.examId)
-            runCatching { toUiState(view, examFolders?.takeIf { it.examId == view?.examId }, own, now) }.getOrNull()
+            runCatching { toUiState(view, examFolders?.takeIf { it.examId == view?.examId }, own, now) }
+                .onSuccess { lastError = null }
+                .getOrElse { error ->
+                    // O painel não some calado: registra (uma vez, não a cada tique) e mostra um aviso curto.
+                    if (error.toString() != lastError) onError(error)
+                    lastError = error.toString()
+                    view?.takeUnless { it.ended && it.receipt != null }?.let { ExamPanelUiState.failed(it.examId, PANEL_FAILED) }
+                }
         }.stateIn(scope, SharingStarted.Eagerly, null)
 
     init {
@@ -105,13 +127,27 @@ class ExamPanelViewModel(
         }
     }
 
-    /** Grava agora as respostas que ainda esperavam a pausa (fim da prova, app fechando). */
+    /**
+     * Grava agora as respostas que ainda esperavam a pausa (fim da prova, app fechando). Chamar na thread
+     * do painel (a Main), a mesma das gravações; a entrega não depende disto (veja [delivery]).
+     */
     fun flushPendingAnswers() {
         val folders = current()?.second ?: return
         pendingSaves.keys.toList().forEach { number ->
-            pendingSaves.remove(number)?.cancel()
+            val pending = pendingSaves.remove(number) ?: return@forEach // já gravou sozinha
+            pending.cancel()
             session.value.drafts[number]?.let { save(folders, number, it) }
         }
+    }
+
+    /**
+     * Entrega da prova de [folders]: os arquivos das pastas, com o texto mais novo de cada dissertativa,
+     * mesmo o digitado há menos de [saveDelayMillis] e ainda não gravado. Pode ser chamada de qualquer
+     * thread (a entrega sai na thread de rede): só lê estados imutáveis.
+     */
+    fun delivery(folders: ExamFolders): Map<String, String> {
+        val drafts = session.value.takeIf { it.examId == folders.examId }?.drafts.orEmpty()
+        return examWorkspace.delivery(folders, drafts)
     }
 
     /** Abre no editor o projeto da prática [index]. */
@@ -144,6 +180,7 @@ class ExamPanelViewModel(
         val question = view.questions[selected]
         val number = selected + 1
         return ExamPanelUiState(
+            examId = view.examId,
             tabs = view.questions.mapIndexed { index, it -> tabOf(it, index + 1, folders, session) },
             selected = selected,
             statement = question.statement,
@@ -198,19 +235,31 @@ class ExamPanelViewModel(
         }
     }
 
-    /** Relógio do "Salvo há…": um tique por segundo. */
-    private fun ticker(): Flow<Long> = flow {
-        while (true) {
-            emit(clock())
-            delay(TICK_MILLIS)
+    /** Relógio do "Salvo há…": um tique por segundo só com a prova em andamento; fora dela, parado. */
+    private fun clockFor(running: Boolean): Flow<Long> =
+        if (!running) {
+            flowOf(clock())
+        } else {
+            flow {
+                while (true) {
+                    emit(clock())
+                    delay(TICK_MILLIS)
+                }
+            }
         }
-    }
 
     companion object {
         /** Espera depois da última tecla antes de gravar a resposta. */
         const val DEFAULT_SAVE_DELAY_MILLIS = 500L
 
         private const val TICK_MILLIS = 1_000L
+
+        /** Aviso no lugar das questões quando o painel não pôde ser montado. */
+        const val PANEL_FAILED = "Não deu para mostrar a prova. Avise o professor."
+
+        private val log: System.Logger = System.getLogger(ExamPanelViewModel::class.java.name)
+
+        private fun logPanelError(error: Throwable) = log.log(System.Logger.Level.WARNING, "Painel da prova não montou", error)
 
         /** "1 s", "42 s", "3 min": nunca "0 s", que parece que não salvou. */
         internal fun ago(millis: Long): String {

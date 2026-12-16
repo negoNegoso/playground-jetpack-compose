@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -25,6 +26,8 @@ import dev.playground.app.export.ExportTarget
 import dev.playground.app.presentation.DiagnosticItem
 import dev.playground.app.presentation.PlaygroundUiState
 import dev.playground.designsystem.AcademicTheme
+import dev.playground.designsystem.components.ExamQuestionTabs
+import dev.playground.designsystem.components.QuestionTabUiState
 import kotlin.test.Test
 
 /** Onde fica o painel "Prova" em cada largura de janela. */
@@ -53,6 +56,24 @@ class ExamLayoutTest {
     private val examContent = "Enunciado da prova"
     private val editorEmpty = "Selecione um arquivo na árvore ao lado."
     private val previewEmpty = "Abra um arquivo .kt para ver o preview."
+
+    /** Tela com prova cujo painel tem as abas de [tabs] questões. */
+    private fun ComposeUiTest.screenWithTabs(width: Dp, tabs: Int) = setContent {
+        AcademicTheme {
+            Box(Modifier.size(width, 800.dp)) {
+                PlaygroundScreen(
+                    state = PlaygroundUiState(),
+                    examples = emptyList(),
+                    pasteGuard = PasteGuard(),
+                    actions = actions,
+                    examPanel = {
+                        val questions = (1..tabs).map { QuestionTabUiState("Questão $it", "Dissertativa", answered = false) }
+                        ExamQuestionTabs(questions, selected = 0, onSelect = {})
+                    },
+                )
+            }
+        }
+    }
 
     /** Tela com prova; o painel tem um botão que faz o que "Abrir Login.kt" faz: mostrar o editor. */
     private fun ComposeUiTest.screen(width: Dp, examRunning: () -> Boolean = { true }) = setContent {
@@ -104,6 +125,18 @@ class ExamLayoutTest {
         onNodeWithText(editorEmpty).assertIsDisplayed()
         onNodeWithText(previewEmpty).assertIsDisplayed()
         onNodeWithContentDescription("Recolher Prova").assertIsDisplayed()
+    }
+
+    @Test
+    fun `em 1280 as questoes aparecem como abas e nao como seletor`() = runDesktopComposeUiTest(width = 1280, height = 800) {
+        // Janela de 1280 de verdade: a padrão do teste (1024) cortaria a tela.
+        screenWithTabs(1280.dp, tabs = 3)
+        onNodeWithText("Questão 1").assertIsDisplayed()
+        onNodeWithText("Questão 2").assertIsDisplayed()
+        onNodeWithText("Questão 3").assertIsDisplayed()
+        onAllNodesWithText("Questão 1 de 3", substring = true).assertCountEquals(0)
+        onNodeWithText(editorEmpty).assertIsDisplayed()
+        onNodeWithText(previewEmpty).assertIsDisplayed()
     }
 
     @Test

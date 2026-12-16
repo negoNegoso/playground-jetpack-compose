@@ -86,8 +86,11 @@ class ExamWorkspace(private val workspace: WorkspaceStore, private val store: Ex
     /**
      * Arquivos que vão para o professor: `questao-N.md` de cada resposta e `questao-N/<arquivo>` de cada
      * projeto. Outros arquivos da pasta de respostas ficam de fora.
+     *
+     * [drafts] (número da questão → texto) é o que o aluno digitou e ainda não foi gravado: vale mais que
+     * o `questao-N.md` do disco, para a entrega não perder os últimos 500 ms de digitação.
      */
-    fun delivery(folders: ExamFolders): Map<String, String> {
+    fun delivery(folders: ExamFolders, drafts: Map<Int, String> = emptyMap()): Map<String, String> {
         val files = workspace.snapshot.value.files
         val answers = files.mapNotNull { (path, content) ->
             val name = path.removePrefix(folders.answers + WorkspacePaths.SEPARATOR).takeIf { it != path } ?: return@mapNotNull null
@@ -98,7 +101,10 @@ class ExamWorkspace(private val workspace: WorkspaceStore, private val store: Ex
         val projects = folders.projects.keys.flatMap { number ->
             projectFiles(folders, number).orEmpty().map { (path, content) -> "questao-$number/$path" to content }
         }
-        return (answers + projects).toMap().toSortedMap()
+        val typed = drafts.filterKeys { it !in folders.projects }.map { (number, text) ->
+            "questao-$number.md" to text.take(ExamQuestionRules.MAX_ESSAY_ANSWER_CHARS)
+        }
+        return (answers + typed + projects).toMap().toSortedMap()
     }
 
     /** Prova terminou: todas as pastas dela ficam só para leitura. */

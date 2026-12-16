@@ -168,7 +168,7 @@ private fun WorkArea(
     val layout = panels.layout
     fun toggle(panel: StudioPanel) = panels.toggle(panel)
     val navigation = panels.pendingNavigation(state.navigation, state.activeTab)
-    val showEditor = { panels.reveal(StudioPanel.EDITOR) }
+    val showEditor = remember(panels) { { panels.reveal(StudioPanel.EDITOR) } }
     val examTabs = examPanel != null && compact
     // Só Arquivos aberto em cima: ele ocupa a largura, em vez de deixar um vazio ao lado.
     val filesFillRow = layout.files && (examTabs || (!layout.editor && !layout.preview && !(examPanel != null && layout.exam)))
@@ -219,7 +219,11 @@ private fun WorkArea(
                         title = "Prova",
                         expanded = layout.exam,
                         onToggle = { toggle(StudioPanel.EXAM) },
-                        modifier = if (layout.exam) Modifier.weight(1f).fillMaxHeight() else Modifier.width(RAIL_WIDTH).fillMaxHeight(),
+                        modifier = if (layout.exam) {
+                            Modifier.weight(EXAM_PANEL_WEIGHT).fillMaxHeight()
+                        } else {
+                            Modifier.width(RAIL_WIDTH).fillMaxHeight()
+                        },
                     ) {
                         examPanel(showEditor)
                     }
@@ -286,6 +290,13 @@ private val FILES_WIDTH = AcademicSizes.filesPanelWidth
 private val RAIL_WIDTH = AcademicSizes.tabBarHeight
 private val RAIL_HEIGHT = AcademicSizes.tabBarHeight
 private val PROBLEMS_HEIGHT = AcademicSizes.problemsPanelHeight
+
+/**
+ * Peso do painel Prova ao lado do editor e do preview (peso 1 cada). Em 1280 dp, com os arquivos
+ * recolhidos, dá à Prova mais que [dev.playground.designsystem.AcademicBreakpoints.CompactMax], e as questões
+ * aparecem como abas em vez do seletor.
+ */
+private const val EXAM_PANEL_WEIGHT = 2.5f
 
 @Composable
 private fun EditorColumn(
