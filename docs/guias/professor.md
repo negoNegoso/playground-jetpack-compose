@@ -95,7 +95,7 @@ rede. Libere: só a máquina do professor recebe conexões (portas 47810 UDP,
   computador fica em uma prova por vez. O filtro acima da grade mostra só os
   alunos de uma prova.
 - Na barra da prova, *+5 min* prorroga e *Encerrar prova* termina na hora.
-- As entregas ficam em `<pasta de entregas>/<prova>/<computador>/`, com
+- As entregas ficam em `<pasta de entregas>/<prova>-<id>/<computador>/`, com
   `entrega.json` (horário, código do comprovante, arquivos). Dentro dela, a
   resposta de cada dissertativa é `questao-N.md` e o projeto de cada prática
   é a pasta `questao-N/`. A prova rápida por pasta entrega em `questao-1/`.
