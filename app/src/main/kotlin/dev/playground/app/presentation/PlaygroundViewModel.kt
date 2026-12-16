@@ -139,10 +139,13 @@ class PlaygroundViewModel(
         return null
     }
 
-    /** Apaga o item selecionado e fecha as abas que estavam dentro dele. */
+    /** Apaga o item selecionado e fecha as abas que estavam dentro dele. Se o workspace recusar, só avisa. */
     fun deleteSelected() {
         val path = session.value.selected ?: return
-        workspace.delete(path)
+        workspace.delete(path)?.let {
+            showNotice(it)
+            return
+        }
         session.update { state ->
             state.copy(
                 selected = null,

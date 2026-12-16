@@ -18,7 +18,10 @@ import dev.playground.classroom.student.ExamView
  */
 class ExamWorkspace(private val workspace: WorkspaceStore, private val store: ExamFolderStore) {
 
-    /** Abre as pastas da prova: reaproveita as guardadas que ainda existem e cria as que faltam. */
+    /**
+     * Abre as pastas da prova: reaproveita as guardadas que ainda existem e cria as que faltam. As pastas e as
+     * respostas ficam com a estrutura travada ([WorkspaceStore.protectStructure]) até o fim da prova.
+     */
     fun open(view: ExamView): ExamFolders {
         val saved = store.get(view.examId)
         val base = WorkspacePaths.slugOf(view.title)
@@ -36,6 +39,9 @@ class ExamWorkspace(private val workspace: WorkspaceStore, private val store: Ex
             }
         }
         workspace.markReadOnlyInEditor(answers)
+        // Renomear ou apagar pela árvore tiraria a questão da entrega: a estrutura fica travada até o fim.
+        val essays = view.questions.indices.filter { view.questions[it].kind == ExamQuestionInfo.ESSAY }.map { answerPath(answers, it + 1) }
+        workspace.protectStructure(listOf(answers) + projects.values + essays)
         return ExamFolders(view.examId, answers, projects).also(store::put)
     }
 

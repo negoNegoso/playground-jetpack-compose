@@ -54,6 +54,20 @@ class WorkspaceStore(
         _readOnlyFolders.update { it + folders }
     }
 
+    /**
+     * Estrutura travada da prova em andamento: as pastas da prova e os `questao-N.md`. Nenhum deles (nem pasta
+     * que os contenha) pode ser renomeado ou apagado, senão some da entrega; o conteúdo continua editável.
+     */
+    private val structure = MutableStateFlow<Set<String>>(emptySet())
+
+    /** Trava a estrutura de [paths] (pastas e respostas da prova) contra renomear e apagar, como em [structure]. */
+    fun protectStructure(paths: Collection<String>) {
+        structure.update { it + paths }
+    }
+
+    /** Se mexer em [path] leva junto algum item da estrutura travada (ele mesmo ou algo dentro dele). */
+    private fun touchesStructure(path: String): Boolean = structure.value.any { WorkspacePaths.isSameOrInside(it, path) }
+
     /** O editor mostra [folder] só para leitura, mas o app continua escrevendo nela com [updateFile]. */
     fun markReadOnlyInEditor(folder: String) {
         _readOnlyFolders.update { it + folder }
@@ -118,6 +132,7 @@ class WorkspaceStore(
     fun rename(from: String, to: String): String? {
         if (from == to) return null
         if (isLocked(from) || isLocked(to)) return LOCKED_MESSAGE
+        if (touchesStructure(from)) return EXAM_STRUCTURE_MESSAGE
         val sameItem = from.equals(to, ignoreCase = true) // só trocando maiúsculas
         val snapshot = _snapshot.value
         // Só maiúsculas: pula a checagem sem maiúsculas, mas nunca por cima de outro item com o nome exato.
@@ -134,12 +149,14 @@ class WorkspaceStore(
         return null
     }
 
-    /** Apaga arquivo ou pasta (nada acontece em pasta trancada). */
-    fun delete(path: String) {
-        if (isLocked(path)) return
+    /** Apaga arquivo ou pasta. Retorna mensagem de erro (pasta trancada, estrutura da prova) ou null. */
+    fun delete(path: String): String? {
+        if (isLocked(path)) return LOCKED_MESSAGE
+        if (touchesStructure(path)) return EXAM_STRUCTURE_MESSAGE
         cancelPendingUnder(path)
         _snapshot.update { WorkspaceOperations.delete(it, path) }
         persist { delete(path) }
+        return null
     }
 
     /** Grava agora tudo que ainda está esperando (antes de fechar para atualizar). */
@@ -174,3 +191,6 @@ class WorkspaceStore(
 
 /** Mensagem para quem tenta mudar uma pasta só para leitura. */
 const val LOCKED_MESSAGE = "Esta pasta é só para leitura: a prova já terminou."
+
+/** Mensagem para quem tenta renomear ou apagar pela árvore uma pasta ou resposta da prova em andamento. */
+const val EXAM_STRUCTURE_MESSAGE = "As pastas e respostas da prova não podem ser renomeadas nem apagadas."

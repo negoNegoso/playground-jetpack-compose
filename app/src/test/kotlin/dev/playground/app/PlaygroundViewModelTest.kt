@@ -9,6 +9,7 @@ import dev.playground.app.presentation.PlaygroundViewModel
 import dev.playground.app.presentation.PreviewPipeline
 import dev.playground.app.presentation.PreviewState
 import dev.playground.app.preview.ExportResult
+import dev.playground.app.workspace.EXAM_STRUCTURE_MESSAGE
 import dev.playground.app.workspace.InMemoryWorkspaceRepository
 import dev.playground.app.workspace.WorkspaceSnapshot
 import dev.playground.app.workspace.WorkspaceStore
@@ -199,6 +200,23 @@ class PlaygroundViewModelTest {
         settle()
 
         assertEquals(listOf("meu-app/Main.kt"), vm.state.value.tabs)
+    }
+
+    /** Achado 4 da revisão final: apagar uma pasta da prova pela árvore é recusado com um aviso curto. */
+    @Test
+    fun `apagar pasta da prova pela arvore mostra aviso e nao apaga`() = runTest {
+        val repository = InMemoryWorkspaceRepository(WorkspaceSnapshot(mapOf("prova/questao-1.md" to "resposta"), setOf("prova")))
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val store = WorkspaceStore(repository, backgroundScope, ioDispatcher = dispatcher)
+        val vm = PlaygroundViewModel(store, PreviewPipeline(compiler, { Result.success({}) }, dispatcher), backgroundScope, example)
+        store.protectStructure(listOf("prova", "prova/questao-1.md"))
+        vm.onTreeItemClick("prova")
+
+        vm.deleteSelected()
+        settle()
+
+        assertEquals(EXAM_STRUCTURE_MESSAGE, vm.state.value.notice)
+        assertEquals("resposta", repository.snapshot.files["prova/questao-1.md"])
     }
 
     @Test

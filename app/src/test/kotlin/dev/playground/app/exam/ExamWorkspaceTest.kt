@@ -174,12 +174,11 @@ class ExamWorkspaceTest {
 
     @Test
     fun `writeAnswer avisa quando nao consegue gravar`() = runTest {
-        val workspace = store()
-        val exam = ExamWorkspace(workspace, ExamFolderStore(temp.resolve("pastas.json")))
+        // Mexeram nas pastas fora do app (a árvore não deixa): há uma pasta no lugar do arquivo da resposta.
+        val workspace = store(InMemoryWorkspaceRepository(WorkspaceSnapshot(folders = setOf("prova-1", "prova-1/questao-1.md"))))
+        val folderStore = ExamFolderStore(temp.resolve("pastas-conflito.json")).also { it.put(ExamFolders("p1", "prova-1", emptyMap())) }
+        val exam = ExamWorkspace(workspace, folderStore)
         val folders = exam.open(view)
-        // O aluno apagou o .md pela árvore e criou uma pasta com o mesmo nome: o arquivo não pode ser recriado.
-        workspace.delete("prova-1/questao-1.md")
-        workspace.createFolder("prova-1/questao-1.md")
 
         val error = exam.writeAnswer(folders, 1, "resposta")
 
@@ -251,5 +250,21 @@ class ExamWorkspaceTest {
         assertNull(unwritable.get("p2"))
         // O disco recusou, mas a memória guarda: a prova segue com as mesmas pastas até o app fechar.
         assertEquals(folders, unwritable.get("p1"))
+    }
+
+    /** Achado 4 da revisão final: as pastas abertas pela prova ficam com a estrutura travada até o fim. */
+    @Test
+    fun `open trava a estrutura das pastas e das respostas da prova`() = runTest {
+        val workspace = store()
+        val exam = ExamWorkspace(workspace, ExamFolderStore(temp.resolve("pastas-estrutura.json")))
+        val folders = exam.open(view)
+
+        assertNotNull(workspace.rename(folders.answers, "minhas-respostas"))
+        assertNotNull(workspace.delete(exam.answerPath(folders, 1)))
+        assertNotNull(workspace.delete(folders.projects.getValue(3)))
+        settle()
+
+        assertEquals(folders, exam.saved("p1"))
+        assertTrue(exam.delivery(folders).keys.containsAll(listOf("questao-1.md", "questao-3/Login.kt")))
     }
 }
