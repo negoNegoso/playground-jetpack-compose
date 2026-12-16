@@ -401,6 +401,21 @@ class TeacherViewModelTest {
     }
 
     @Test
+    fun `prova cadastrada grande demais para a rede avisa e nao vira prova`() {
+        val vm = viewModel()
+        // Dentro do limite da prova (300 mil caracteres), mas caracteres de controle viram 6 no JSON.
+        val project = mapOf("Main.kt" to "\u0001".repeat(250_000))
+        val template = templateStore.add(
+            "Grande",
+            listOf(ExamQuestion.Essay("Explique."), ExamQuestion.Practical("Programe.", project = project)),
+            null,
+        ).getOrThrow()
+        vm.applyExamTemplate(template.id)
+        vm.noticeIs("A prova \"Grande\" é grande demais para enviar aos alunos.")
+        assertTrue(server.exam.runs.value.isEmpty())
+    }
+
+    @Test
     fun `iniciar prova de pasta inexistente explica o erro`() {
         val vm = viewModel()
         vm.startExam(dir.resolve("sumiu"), durationMinutes = null)

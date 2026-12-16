@@ -270,7 +270,13 @@ class TeacherViewModel(
             val missing = template.questions.withIndex()
                 .filter { (_, question) -> question.imageId != null && question.imageId !in loaded }
                 .map { "A imagem da questão ${it.index + 1} não abriu e foi enviada sem ela." }
-            val started = server.startExam(template.title, template.questions, loaded, template.durationMinutes, target)
+            val started = try {
+                server.startExam(template.title, template.questions, loaded, template.durationMinutes, target)
+            } catch (_: MessageTooLargeException) {
+                // Cabe no limite da prova, mas o JSON escapado passaria do que o aluno aceita numa linha.
+                showNotice("A prova \"${template.title}\" é grande demais para enviar aos alunos.")
+                return@launch
+            }
             showNotice(
                 when {
                     started -> (listOf("Prova \"${template.title}\" começou.") + missing).joinToString(" ")

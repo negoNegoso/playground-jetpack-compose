@@ -43,7 +43,7 @@ data class ExamRun(
     val title: String,
     /** Questões na ordem da prova, com os projetos já limpos. */
     val questions: List<ExamQuestion>,
-    /** Só as imagens citadas pelas questões. */
+    /** Só as imagens citadas pelas questões: cópias feitas no início da prova, somente leitura (nunca alterar os bytes). */
     val images: Map<String, ByteArray>,
     val startedAtMillis: Long,
     val endsAtMillis: Long?,
