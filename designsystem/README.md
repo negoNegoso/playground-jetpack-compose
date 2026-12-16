@@ -46,3 +46,4 @@ seguem o catálogo do canvas.
 | `ExamBar`, `ExamBarUiState` | `ExamBar.kt`, `ExamBarUiState.kt` | Faixa de uma prova em andamento (tempo, entregas, +5 min, encerrar). Uma por prova. |
 | `LibraryRow`, `LibraryRowUiState`, `LibraryRowStatus` | `LibraryRow.kt` | Biblioteca do catálogo na tela Bibliotecas: nome, coordenada e descrição; à direita Incluída, Adicionada + Remover ou Adicionar. Abaixo de 480 dp o estado desce para baixo do texto. |
 | `ExamFilterRow` | `ExamFilterRow.kt` | Filtro da grade do professor por prova; quebra linha em janela estreita. |
+| `QuestionEditorCard`, `QuestionEditorUiState`, `QuestionEditorActions` | `QuestionEditorCard.kt` | Cartão de uma questão no editor da prova: "Questão N" + chip do tipo, enunciado, imagem (miniatura, Trocar, Remover, erro) e projeto (resumo, Trocar, Remover). Até 600 dp, mover e excluir vão para o menu "⋮" (`OverflowMenuButton` aceita `description`). |

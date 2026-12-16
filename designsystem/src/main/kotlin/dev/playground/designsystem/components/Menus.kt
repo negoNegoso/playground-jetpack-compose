@@ -42,14 +42,18 @@ fun MenuButton(
     }
 }
 
-/** Botão "⋮" (Mais ações) que abre um menu com [options]; usado pela [AppTopBar] em janela estreita. */
+/** Botão "⋮" (Mais ações) que abre um menu com [options]; usado pela [AppTopBar] em janela estreita. [description] é o texto para leitores de tela. */
 @Composable
-fun OverflowMenuButton(options: List<MenuOption>, modifier: Modifier = Modifier) {
+fun OverflowMenuButton(
+    options: List<MenuOption>,
+    modifier: Modifier = Modifier,
+    description: String = OVERFLOW_DESCRIPTION,
+) {
     var expanded by remember { mutableStateOf(false) }
     Box(modifier) {
         SecondaryButton(
             onClick = { expanded = true },
-            modifier = Modifier.semantics { contentDescription = OVERFLOW_DESCRIPTION },
+            modifier = Modifier.semantics { contentDescription = description },
         ) {
             Text("⋮", style = MaterialTheme.typography.labelLarge)
         }

@@ -32,6 +32,8 @@ import dev.playground.designsystem.components.PrimaryButton
 import dev.playground.designsystem.components.SecondaryButton
 import dev.playground.designsystem.components.StudentCardActions
 import dev.playground.designsystem.components.StudentCardUiState
+import dev.playground.teacher.assignment.ExamFilePicker
+import dev.playground.teacher.presentation.ExamEditorState
 import dev.playground.teacher.presentation.ExamTemplateRow
 import dev.playground.teacher.presentation.TeacherUiState
 import dev.playground.teacher.ui.components.AnnouncementDialog
@@ -44,16 +46,12 @@ import dev.playground.teacher.ui.components.SemesterPickerDialog
 import dev.playground.teacher.ui.components.SemestersPanel
 import dev.playground.teacher.ui.components.StudentGrid
 import dev.playground.teacher.ui.components.TeacherTopBar
-import java.nio.file.Path
 
 /** Para quem vai o aviso que está sendo escrito: turma toda ou um aluno. */
 private data class AnnouncementTarget(val studentId: String?, val label: String)
 
 /** Semestre em edição no diálogo: [id] nulo é um semestre novo. */
 private data class SemesterEditing(val id: String?, val name: String)
-
-/** Prova em edição no diálogo: [id] nulo é uma prova nova. */
-private data class ExamEditing(val id: String?, val title: String, val durationMinutes: Int?)
 
 /** Tela do professor: só desenha [state] e repassa eventos para [actions]. */
 @Composable
@@ -64,11 +62,18 @@ fun TeacherScreen(
     semesters: List<Semester> = emptyList(),
     examFilter: String? = null,
     actions: TeacherActions,
+    examFilePicker: ExamFilePicker,
 ) {
     val spacing = AcademicTheme.spacing
     var announcementTarget by remember { mutableStateOf<AnnouncementTarget?>(null) }
-    var examEditing by remember { mutableStateOf<ExamEditing?>(null) }
-    var examFolder by remember { mutableStateOf<Path?>(null) }
+    var examEditor by remember { mutableStateOf<ExamEditorState?>(null) }
+    var examSaving by remember { mutableStateOf(false) }
+    // Cada abertura do editor ganha um número; resposta de abertura ou de salvamento antigo (de outro número) é ignorada.
+    var editorSession by remember { mutableStateOf(0) }
+    val openEditor: (String?) -> Unit = { id ->
+        val session = ++editorSession
+        actions.onOpenExamEditor(id) { loaded -> if (session == editorSession) examEditor = loaded }
+    }
     var semesterEditing by remember { mutableStateOf<SemesterEditing?>(null) }
     var semesterStudent by remember { mutableStateOf<String?>(null) }
     var applyingId by remember { mutableStateOf<String?>(null) }
@@ -136,17 +141,9 @@ fun TeacherScreen(
                                 applyingId = id
                             }
                         },
-                        onEdit = { id ->
-                            examTemplates.firstOrNull { it.id == id }?.let {
-                                examFolder = null
-                                examEditing = ExamEditing(it.id, it.title, it.durationMinutes)
-                            }
-                        },
+                        onEdit = { id -> openEditor(id) },
                         onDuplicate = actions::onDuplicateExamTemplate,
-                        onNew = {
-                            examFolder = null
-                            examEditing = ExamEditing(null, "", null)
-                        },
+                        onNew = { openEditor(null) },
                         modifier = Modifier.padding(horizontal = spacing.stackMd, vertical = spacing.stackMd),
                     )
                     SemestersPanel(
@@ -209,15 +206,27 @@ fun TeacherScreen(
         )
     }
 
-    examEditing?.let { editing ->
+    examEditor?.let { initial ->
         ExamTemplateDialog(
-            isNew = editing.id == null,
-            initialTitle = editing.title,
-            initialDurationMinutes = editing.durationMinutes,
-            folderName = examFolder?.fileName?.toString(),
-            onPickFolder = { actions.onPickExamFolder()?.let { examFolder = it } },
-            onSave = { draft -> actions.onSaveExamTemplate(editing.id, draft.title, draft.durationMinutes, examFolder) },
-            onDismiss = { examEditing = null },
+            initial = initial,
+            picker = examFilePicker,
+            // A prévia "como o aluno vê" depois de salvar chega na Task 12; por ora salvar só fecha o editor.
+            saving = examSaving,
+            onSave = { state ->
+                if (!examSaving) {
+                    examSaving = true
+                    val session = editorSession
+                    actions.onSaveExamTemplate(state, onFailed = { examSaving = false }) {
+                        examSaving = false
+                        // Só fecha o editor deste salvamento; um editor aberto depois (outro número) fica como está.
+                        if (session == editorSession) examEditor = null
+                    }
+                }
+            },
+            onDismiss = {
+                editorSession++
+                examEditor = null
+            },
         )
     }
 
