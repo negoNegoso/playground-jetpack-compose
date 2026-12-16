@@ -37,8 +37,15 @@ Não é preciso instalar Java nem ter internet: tudo vai embutido.
    ir à linha.
 5. O menu **Exemplos** traz códigos prontos para estudar.
 
-Bibliotecas disponíveis: Compose (foundation, Material 3, animação) e
-Navigation Compose.
+Projetos podem ter vários arquivos e pastas: todos os `.kt` do projeto
+compilam juntos.
+
+**Bibliotecas:** Compose, Material 3, Navigation (inclusive rotas tipadas com
+`@Serializable`), ViewModel, Coroutines, Serialization e Datetime já vêm
+incluídas. Para usar os ícones do Material, abra **Bibliotecas** na barra do
+topo e clique em **Adicionar** (ou escreva no `build.gradle.kts` do projeto
+`implementation("org.jetbrains.compose.material:material-icons-extended:1.7.3")`).
+Só funcionam as bibliotecas que vêm com o playground; nada é baixado.
 
 ## 3. Modo prova (sempre ligado)
 
