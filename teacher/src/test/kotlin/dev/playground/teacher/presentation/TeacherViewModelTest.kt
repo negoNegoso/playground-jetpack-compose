@@ -12,6 +12,7 @@ import dev.playground.updater.AppId
 import dev.playground.updater.UpdateManager
 import dev.playground.updater.install.Installer
 import dev.playground.updater.install.ManualInstaller
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -35,7 +36,11 @@ import kotlin.test.fail
 
 /** Ações do professor passando pelo ViewModel com o servidor real (portas livres) e cadastros em disco temporário. */
 class TeacherViewModelTest {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    /**
+     * O handler segura a falha proposital de `salvar libera o botao mesmo quando onSaved lanca`: sem ele, a exceção
+     * vai para o handler global e o kotlinx-coroutines-test a joga no próximo `runTest` (UncaughtExceptionsBeforeTest).
+     */
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, _ -> })
     private val dir: Path = Files.createTempDirectory("professor")
     private val server = ClassroomServer("Prof", scope, tcpPort = 0, discoveryPort = 0)
 
