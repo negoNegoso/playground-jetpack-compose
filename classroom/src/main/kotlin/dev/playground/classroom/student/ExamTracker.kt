@@ -1,11 +1,11 @@
 package dev.playground.classroom.student
 
-import dev.playground.classroom.protocol.Assignment
 import dev.playground.classroom.protocol.AssignmentRules
 import dev.playground.classroom.protocol.ExamClock
 import dev.playground.classroom.protocol.ExamImageRules
 import dev.playground.classroom.protocol.ExamInfo
 import dev.playground.classroom.protocol.ExamQuestionInfo
+import dev.playground.classroom.protocol.ExamQuestionRules
 import dev.playground.classroom.protocol.ImageCheck
 import dev.playground.classroom.protocol.ImageRef
 import dev.playground.classroom.protocol.TeacherMessage
@@ -71,8 +71,7 @@ class ExamTracker(private val clock: () -> Long) {
         val previous = _view.value?.takeIf { it.examId == info.id }
         // Reconectar no meio da prova: o professor manda a prova de novo, mas o comprovante já recebido continua valendo.
         val keptReceipt = previous?.receipt
-        // O professor é de confiança, mas o nome dos arquivos ainda passa pelas regras de segurança.
-        val questions = info.questions.map { it.copy(project = AssignmentRules.sanitize(Assignment(info.title, it.project)).files) }
+        val questions = limited(info.questions)
         val images = questions.mapNotNull { it.image }.associate { ref ->
             val kept = previous?.images?.get(ref.id) as? QuestionImage.Ready
             ref.id to (kept?.takeIf { matches(it.bytes, ref) } ?: QuestionImage.Loading)
@@ -144,6 +143,33 @@ class ExamTracker(private val clock: () -> Long) {
 
     /** A entrega do fim deve ir marcada como atrasada por rede: o aluno ficou sem conexão durante a prova. */
     fun lateForEnd(): Boolean = _view.value?.disconnected == true
+
+    /**
+     * Qualquer máquina da rede pode se passar por professor: fica só o que uma prova permite. Tipos desconhecidos
+     * saem, cada tipo para em [ExamQuestionRules.MAX_PER_KIND] e os projetos (já limpos pelas regras de segurança)
+     * são cortados para a entrega inteira caber em [AssignmentRules.MAX_FILES] arquivos.
+     */
+    private fun limited(questions: List<ExamQuestionInfo>): List<ExamQuestionInfo> {
+        val seen = mutableMapOf<String, Int>()
+        val kept = questions.filter { question ->
+            val known = question.kind == ExamQuestionInfo.ESSAY || question.kind == ExamQuestionInfo.PRACTICAL
+            val count = seen.getOrDefault(question.kind, 0) + 1
+            seen[question.kind] = count
+            known && count <= ExamQuestionRules.MAX_PER_KIND
+        }
+        var practicalsLeft = kept.count { it.kind == ExamQuestionInfo.PRACTICAL }
+        // Cada prática ainda por vir guarda lugar para pelo menos um arquivo.
+        var budget = AssignmentRules.MAX_FILES - kept.count { it.kind == ExamQuestionInfo.ESSAY }
+        return kept.map { question ->
+            // O professor é de confiança, mas o nome dos arquivos ainda passa pelas regras de segurança.
+            val safe = ExamQuestionRules.sanitizeProject(question.project)
+            if (question.kind != ExamQuestionInfo.PRACTICAL) return@map question.copy(project = safe)
+            practicalsLeft--
+            val project = safe.entries.take((budget - practicalsLeft).coerceAtLeast(0)).associate { it.key to it.value }
+            budget -= project.size.coerceAtLeast(1)
+            question.copy(project = project)
+        }
+    }
 
     /** Bytes de [base64], ou nulo se não é base64 ou o texto já é grande demais para o [ref] (não decodifica à toa). */
     private fun decode(base64: String, ref: ImageRef): ByteArray? {
