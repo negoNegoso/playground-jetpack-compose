@@ -71,8 +71,8 @@ fun PreviewHeaderActions(
 
 private const val SAVE_IMAGE_LABEL = "Salvar como imagem"
 
-/** Seta para baixo com traço: "baixar/salvar", no mesmo estilo de glifo dos outros botões utilitários. */
-private const val SAVE_IMAGE_GLYPH = "⤓"
+/** Seta para baixo comum (U+2193): existe nas fontes do sistema do Windows, macOS e Linux. */
+private const val SAVE_IMAGE_GLYPH = "↓"
 
 /** Pílula de status do preview, mostrada no cabeçalho do painel. */
 @Composable

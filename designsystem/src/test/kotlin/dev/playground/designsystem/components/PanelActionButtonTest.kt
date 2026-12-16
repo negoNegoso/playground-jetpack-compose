@@ -23,7 +23,7 @@ class PanelActionButtonTest {
     @Test
     fun `em 1280 mostra o rotulo e responde ao clique`() = runDesktopComposeUiTest(width = 1280, height = 200) {
         var clicks = 0
-        setContent { AcademicTheme { PanelActionButton(label, glyph = "⤓", onClick = { clicks++ }) } }
+        setContent { AcademicTheme { PanelActionButton(label, glyph = "↓", onClick = { clicks++ }) } }
 
         onNodeWithText(label).assertIsDisplayed().assertIsEnabled().performClick()
         assertEquals(1, clicks)
@@ -32,7 +32,7 @@ class PanelActionButtonTest {
     @Test
     fun `em 360 compacto vira so o icone com a descricao do rotulo`() = runDesktopComposeUiTest(width = 360, height = 200) {
         var clicks = 0
-        setContent { AcademicTheme { PanelActionButton(label, glyph = "⤓", onClick = { clicks++ }, compact = true) } }
+        setContent { AcademicTheme { PanelActionButton(label, glyph = "↓", onClick = { clicks++ }, compact = true) } }
 
         onAllNodesWithText(label).assertCountEquals(0)
         onNodeWithContentDescription(label).assertIsDisplayed().performClick()
@@ -42,7 +42,7 @@ class PanelActionButtonTest {
     @Test
     fun `desativado mostra a dica ao passar o mouse`() = runDesktopComposeUiTest(width = 360, height = 200) {
         var clicks = 0
-        setContent { AcademicTheme { PanelActionButton(label, glyph = "⤓", onClick = { clicks++ }, enabled = false, hint = hint) } }
+        setContent { AcademicTheme { PanelActionButton(label, glyph = "↓", onClick = { clicks++ }, enabled = false, hint = hint) } }
 
         onNodeWithText(label).assertIsNotEnabled().performClick()
         assertEquals(0, clicks)
