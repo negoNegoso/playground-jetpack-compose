@@ -1,7 +1,5 @@
 package dev.playground.classroom.teacher
 
-import dev.playground.classroom.protocol.Assignment
-import dev.playground.classroom.protocol.AssignmentRules
 import dev.playground.classroom.protocol.ExamQuestion
 import dev.playground.classroom.protocol.ExamQuestionRules
 import dev.playground.classroom.storage.JsonListFile
@@ -125,16 +123,17 @@ class ExamTemplateStore internal constructor(
         return clean
     }
 
-    /** Recusa questões com problema e limpa os caminhos dos projetos. */
+    /** Limpa os caminhos dos projetos e recusa questões com problema: confere o que vai ser gravado, não o que chegou. */
     private fun checked(questions: List<ExamQuestion>): List<ExamQuestion> {
-        ExamQuestionRules.problems(questions).firstOrNull()?.let { error(it.message) }
-        return questions.map { question ->
-            val project = AssignmentRules.sanitize(Assignment("", question.project)).files
+        val clean = questions.map { question ->
+            val project = ExamQuestionRules.sanitizeProject(question.project)
             when (question) {
                 is ExamQuestion.Essay -> question.copy(project = project)
                 is ExamQuestion.Practical -> question.copy(project = project)
             }
         }
+        ExamQuestionRules.problems(clean).firstOrNull()?.let { error(it.message) }
+        return clean
     }
 
     private fun load(): List<ExamTemplate> = storage.read().map(::convertLegacy)

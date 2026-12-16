@@ -21,6 +21,9 @@ class ExamCheckTest {
         ImageIO.write(BufferedImage(width, height, BufferedImage.TYPE_INT_RGB), "png", it)
     }.toByteArray()
 
+    /** KB arredondado para cima, como a conferência mostra. */
+    private fun kb(bytes: ByteArray) = (bytes.size + 1023) / 1024
+
     private val project = mapOf("Main.kt" to "fun main() {}", "README.md" to "Leia.")
 
     private fun template(questions: List<ExamQuestion>, minutes: Int? = 60) = ExamTemplate("t1", "Prova 1", questions, minutes)
@@ -43,7 +46,8 @@ class ExamCheckTest {
         assertEquals(
             listOf(
                 CheckItem(true, "2 dissertativas e 1 prática"),
-                CheckItem(true, "2 imagens abrem (${bytes.size / 1024} KB cada)"),
+                // Achado 6 da revisão final: a imagem de 20x20 tem menos de 1 KB e aparece como 1 KB, não "0 KB".
+                CheckItem(true, "2 imagens abrem (1 KB cada)"),
                 CheckItem(true, "Projeto da questão 3: 2 arquivos, com .kt"),
                 CheckItem(true, "Tamanho: 1 mil de 300 mil caracteres"),
                 CheckItem(false, "Questão 3 não tem imagem (ok se for de propósito)"),
@@ -83,7 +87,7 @@ class ExamCheckTest {
 
         val items = ExamCheck.of(exam, files::get)
 
-        assertTrue(CheckItem(true, "2 imagens abrem (${small.size / 1024} KB e ${big.size / 1024} KB)") in items, "itens: $items")
+        assertTrue(CheckItem(true, "2 imagens abrem (${kb(small)} KB e ${kb(big)} KB)") in items, "itens: $items")
         assertTrue(CheckItem(false, "A imagem da questão 3 não abre") in items, "itens: $items")
     }
 
@@ -92,7 +96,7 @@ class ExamCheckTest {
         val bytes = png()
         val exam = template(listOf(ExamQuestion.Essay("Um.", imageId = "a.png"), ExamQuestion.Practical("Dois.", project = project)))
         val items = ExamCheck.of(exam, mapOf("a.png" to bytes)::get)
-        assertTrue(CheckItem(true, "1 imagem abre (${bytes.size / 1024} KB)") in items, "itens: $items")
+        assertTrue(CheckItem(true, "1 imagem abre (${kb(bytes)} KB)") in items, "itens: $items")
     }
 
     @Test

@@ -251,14 +251,14 @@ data class ExamQuestionInfo(
         /** [kind] da questão prática. */
         const val PRACTICAL = "practical"
 
-        /** Monta a questão para a rede, com o projeto limpo por [AssignmentRules.sanitize]. */
+        /** Monta a questão para a rede, com o projeto limpo por [ExamQuestionRules.sanitizeProject]. */
         fun from(question: ExamQuestion, image: ImageRef?): ExamQuestionInfo = ExamQuestionInfo(
             kind = when (question) {
                 is ExamQuestion.Essay -> ESSAY
                 is ExamQuestion.Practical -> PRACTICAL
             },
             statement = question.statement,
-            project = AssignmentRules.sanitize(Assignment("", question.project)).files,
+            project = ExamQuestionRules.sanitizeProject(question.project),
             image = image,
         )
     }

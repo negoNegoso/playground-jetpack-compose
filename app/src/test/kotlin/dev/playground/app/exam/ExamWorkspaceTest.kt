@@ -61,7 +61,7 @@ class ExamWorkspaceTest {
 
         val folders = exam.open(view)
 
-        assertEquals(ExamFolders("p1", "prova-1", mapOf(2 to "prova-1-questao-2", 3 to "prova-1-questao-3")), folders)
+        assertEquals(ExamFolders("p1", "prova-1", mapOf(2 to "prova-1-questao-2", 3 to "prova-1-questao-3"), essays = setOf(1)), folders)
         val files = workspace.snapshot.value.files
         assertEquals("", files["prova-1/questao-1.md"])
         assertEquals("fun Login() {}", files["prova-1-questao-3/Login.kt"])
@@ -266,5 +266,34 @@ class ExamWorkspaceTest {
 
         assertEquals(folders, exam.saved("p1"))
         assertTrue(exam.delivery(folders).keys.containsAll(listOf("questao-1.md", "questao-3/Login.kt")))
+    }
+
+    /** Achado 7 da revisão final: prova sem dissertativa não deixa uma pasta de respostas vazia no workspace. */
+    @Test
+    fun `prova sem dissertativa nao cria a pasta de respostas`() = runTest {
+        val workspace = store()
+        val exam = ExamWorkspace(workspace, ExamFolderStore(temp.resolve("pastas-sem-dissertativa.json")))
+        val onlyPractical = view.copy(questions = view.questions.filter { it.kind == ExamQuestionInfo.PRACTICAL })
+
+        val folders = exam.open(onlyPractical)
+
+        assertEquals(setOf("prova-1-questao-1", "prova-1-questao-2"), workspace.snapshot.value.folders)
+        assertEquals(mapOf(1 to "prova-1-questao-1", 2 to "prova-1-questao-2"), folders.projects)
+    }
+
+    /** Achado 8 da revisão final: só vai o questao-N.md de uma dissertativa da prova. */
+    @Test
+    fun `entrega leva so as respostas das dissertativas da prova`() = runTest {
+        val workspace = store()
+        val exam = ExamWorkspace(workspace, ExamFolderStore(temp.resolve("pastas-so-dissertativas.json")))
+        val folders = exam.open(view)
+        exam.writeAnswer(folders, 1, "Resposta.")
+        // O aluno criou outro questao-N.md na pasta de respostas (N não é dissertativa da prova).
+        workspace.createFile("prova-1/questao-7.md", "não é questão")
+
+        val delivery = exam.delivery(folders, drafts = mapOf(1 to "Resposta final.", 9 to "rascunho solto"))
+
+        assertEquals("Resposta final.", delivery["questao-1.md"])
+        assertFalse(delivery.keys.any { it == "questao-7.md" || it == "questao-9.md" }, "entrega: ${delivery.keys}")
     }
 }

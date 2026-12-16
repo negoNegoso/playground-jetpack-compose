@@ -346,7 +346,7 @@ class ExamPanelViewModelTest {
         runCurrent()
         f.viewModel.typeAnswer("rascunho da p1")
 
-        val other = ExamFolders("p2", "prova-1", emptyMap())
+        val other = ExamFolders("p2", "prova-1", emptyMap(), essays = setOf(1))
 
         assertEquals("", f.viewModel.delivery(other)["questao-1.md"])
     }

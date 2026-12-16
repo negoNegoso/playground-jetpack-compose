@@ -3,6 +3,7 @@ package dev.playground.classroom.protocol
 import java.io.ByteArrayInputStream
 import java.security.MessageDigest
 import javax.imageio.ImageIO
+import javax.imageio.stream.MemoryCacheImageInputStream
 
 /** Formato de imagem aceito numa questão; [extension] é a extensão do arquivo gravado. */
 enum class ImageFormat(val extension: String) {
@@ -30,6 +31,8 @@ object ExamImageRules {
     /** Pixels do maior lado. */
     const val MAX_SIDE = 4096
 
+    private const val BYTES_PER_KB = 1024
+
     private val pngSignature = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
     private val jpegSignature = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte())
 
@@ -55,10 +58,11 @@ object ExamImageRules {
     }
 
     /** Recusa por tamanho para um arquivo de [sizeBytes] bytes (o tamanho real, mesmo que só parte tenha sido lida). */
-    fun tooLarge(sizeBytes: Long): ImageCheck.Refused {
-        val kb = (sizeBytes + 1023) / 1024
-        return ImageCheck.Refused("A imagem tem $kb KB; o limite é ${MAX_BYTES / 1024} KB. Reduza e tente de novo.")
-    }
+    fun tooLarge(sizeBytes: Long): ImageCheck.Refused =
+        ImageCheck.Refused("A imagem tem ${kilobytes(sizeBytes)} KB; o limite é ${MAX_BYTES / BYTES_PER_KB} KB. Reduza e tente de novo.")
+
+    /** Tamanho em KB arredondado para cima: uma imagem nunca parece menor do que é (300 bytes viram 1 KB). */
+    fun kilobytes(sizeBytes: Long): Long = (sizeBytes + BYTES_PER_KB - 1) / BYTES_PER_KB
 
     /** SHA-256 de [bytes] em hexadecimal minúsculo. */
     fun sha256(bytes: ByteArray): String =
@@ -68,7 +72,8 @@ object ExamImageRules {
         size >= prefix.size && prefix.indices.all { this[it] == prefix[it] }
 
     private fun readSize(bytes: ByteArray): Pair<Int, Int>? = runCatching {
-        ImageIO.createImageInputStream(ByteArrayInputStream(bytes)).use { input ->
+        // Em memória: ImageIO.createImageInputStream pode criar um arquivo temporário de cache.
+        MemoryCacheImageInputStream(ByteArrayInputStream(bytes)).use { input ->
             val reader = ImageIO.getImageReaders(input).takeIf { it.hasNext() }?.next() ?: return null
             try {
                 reader.input = input

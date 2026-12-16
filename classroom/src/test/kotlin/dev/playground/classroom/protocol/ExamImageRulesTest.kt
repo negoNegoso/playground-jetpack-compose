@@ -13,8 +13,6 @@ class ExamImageRulesTest {
         return ByteArrayOutputStream().also { check(ImageIO.write(image, format, it)) }.toByteArray()
     }
 
-    private fun refused(bytes: ByteArray) = assertTrue(ExamImageRules.check(bytes) is ImageCheck.Refused)
-
     private fun refusedMessage(bytes: ByteArray) = (ExamImageRules.check(bytes) as ImageCheck.Refused).message
 
     @Test
@@ -78,5 +76,11 @@ class ExamImageRulesTest {
             "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
             ExamImageRules.sha256("abc".toByteArray()),
         )
+    }
+
+    /** Achado 6 da revisão final: KB arredondado para cima, igual em todo lugar. */
+    @Test
+    fun kilobytesArredondaParaCima() {
+        assertEquals(listOf(0L, 1L, 1L, 2L, 500L), listOf(0L, 300L, 1024L, 1025L, 512_000L).map(ExamImageRules::kilobytes))
     }
 }
