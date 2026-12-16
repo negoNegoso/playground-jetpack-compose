@@ -2,6 +2,7 @@ package dev.playground.classroom.teacher
 
 import dev.playground.classroom.discovery.DiscoveryResponder
 import dev.playground.classroom.protocol.Assignment
+import dev.playground.classroom.protocol.AssignmentRules
 import dev.playground.classroom.protocol.ClassroomProtocol
 import dev.playground.classroom.protocol.ClassroomSettings
 import dev.playground.classroom.protocol.ExamImageRules
@@ -151,6 +152,9 @@ class ClassroomServer(
      * copiados agora). Vários podem rodar ao mesmo tempo. Os alunos que conectarem depois entram na prova
      * do seu alvo, se ela ainda estiver rodando. Cada aluno recebe [TeacherMessage.ExamStarted] e, logo
      * depois, um [TeacherMessage.ExamImage] por imagem.
+     *
+     * Lança [MessageTooLargeException], sem registrar a prova, se o [TeacherMessage.ExamStarted] passaria
+     * do limite que o aluno aceita ([ClassroomProtocol.MAX_MESSAGE_CHARS]).
      */
     fun startExam(
         title: String,
@@ -159,6 +163,7 @@ class ClassroomServer(
         durationMinutes: Int?,
         target: ExamTarget = ExamTarget.AllFree,
     ): Boolean {
+        checkExamFits(title, questions, images, timed = durationMinutes != null)
         if (!exam.start(title, questions, images, durationMinutes, target)) return false
         val run = exam.runs.value.last()
         offerExam(run)
@@ -227,25 +232,44 @@ class ClassroomServer(
         }
     }
 
+    /**
+     * Codifica, antes de registrar, o [TeacherMessage.ExamStarted] no pior caso (id do tamanho real, números
+     * com o máximo de dígitos): [encode] lança [MessageTooLargeException] se o aluno fosse recusar.
+     */
+    private fun checkExamFits(title: String, questions: List<ExamQuestion>, images: Map<String, ByteArray>, timed: Boolean) {
+        val cleanTitle = AssignmentRules.sanitize(Assignment(title, emptyMap())).title
+        val endsAt = if (timed) Long.MAX_VALUE else null
+        encode(TeacherMessage.ExamStarted(examInfo(PROBE_EXAM_ID, cleanTitle, questions, images, endsAt, Long.MAX_VALUE)))
+    }
+
     /** A prova como sai para o aluno: o [TeacherMessage.ExamStarted] e, em seguida, um [TeacherMessage.ExamImage] por imagem. */
     private fun examLines(run: ExamRun): List<String> {
-        val info = ExamInfo(
-            id = run.id,
-            title = run.title,
-            questions = run.questions.map { question ->
-                val image = question.imageId?.let { id ->
-                    run.images[id]?.let { bytes -> ImageRef(id, bytes.size, ExamImageRules.sha256(bytes)) }
-                }
-                ExamQuestionInfo.from(question, image)
-            },
-            endsAtMillis = run.endsAtMillis,
-            serverNowMillis = System.currentTimeMillis(),
-        )
+        val info = examInfo(run.id, run.title, run.questions, run.images, run.endsAtMillis, System.currentTimeMillis())
         val images = run.images.map { (id, bytes) ->
             encode(TeacherMessage.ExamImage(run.id, id, Base64.getEncoder().encodeToString(bytes)))
         }
         return listOf(encode(TeacherMessage.ExamStarted(info))) + images
     }
+
+    private fun examInfo(
+        id: String,
+        title: String,
+        questions: List<ExamQuestion>,
+        images: Map<String, ByteArray>,
+        endsAtMillis: Long?,
+        serverNowMillis: Long,
+    ) = ExamInfo(
+        id = id,
+        title = title,
+        questions = questions.map { question ->
+            val image = question.imageId?.let { id ->
+                images[id]?.let { bytes -> ImageRef(id, bytes.size, ExamImageRules.sha256(bytes)) }
+            }
+            ExamQuestionInfo.from(question, image)
+        },
+        endsAtMillis = endsAtMillis,
+        serverNowMillis = serverNowMillis,
+    )
 
     /**
      * Grava a entrega e responde. O comprovante só sai depois de gravado: se a gravação falhar,
@@ -377,6 +401,9 @@ class ClassroomServer(
 
 /** Intervalo em que o professor confere o horário da prova. */
 private const val EXAM_TICK_MILLIS = 500L
+
+/** Id com o tamanho do de uma prova de verdade (ver [ExamRegistry]), para medir a mensagem antes de registrar. */
+private const val PROBE_EXAM_ID = "00000000"
 
 /** A mensagem passaria do limite que o aluno aceita ([ClassroomProtocol.MAX_MESSAGE_CHARS]). */
 class MessageTooLargeException : IllegalArgumentException("Enunciado grande demais para enviar pela rede")

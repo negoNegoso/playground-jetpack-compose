@@ -1,11 +1,19 @@
 package dev.playground.classroom.student
 
+import dev.playground.classroom.protocol.ExamImageRules
 import dev.playground.classroom.protocol.ExamInfo
 import dev.playground.classroom.protocol.ExamQuestionInfo
+import dev.playground.classroom.protocol.ImageRef
 import dev.playground.classroom.protocol.TeacherMessage
+import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
+import java.util.Base64
+import javax.imageio.ImageIO
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -91,15 +99,147 @@ class ExamTrackerTest {
     }
 
     @Test
-    fun questoesViramArquivosAchatadosProvisorios() {
+    fun questoesChegamComOProjetoLimpoDeNovoNoAluno() {
         val questions = listOf(
             ExamQuestionInfo("essay", "Explique.", emptyMap(), image = null),
             ExamQuestionInfo("practical", "Programe.", mapOf("Main.kt" to "x", "../fora.kt" to "y"), image = null),
         )
         tracker.started(info.copy(questions = questions))
-        assertEquals(
-            mapOf("questao-1.md" to "Explique.", "questao-2.md" to "Programe.", "questao-2/Main.kt" to "x"),
-            tracker.view.value!!.files,
-        )
+        val view = tracker.view.value!!
+        assertEquals(listOf("essay", "practical"), view.questions.map { it.kind })
+        assertEquals(listOf("Explique.", "Programe."), view.questions.map { it.statement })
+        assertEquals(mapOf("Main.kt" to "x"), view.questions[1].project)
+        assertTrue(view.images.isEmpty())
     }
+
+    // --- Imagens dos enunciados (Review Focus 3: professor falso manda imagem ruim) ---
+
+    private val good = png(4)
+    private val other = png(6)
+
+    private fun ref(id: String, bytes: ByteArray) = ImageRef(id, bytes.size, ExamImageRules.sha256(bytes))
+
+    private fun withImages(vararg refs: ImageRef) = info.copy(
+        questions = refs.map { ExamQuestionInfo("essay", "Veja a figura.", emptyMap(), it) } +
+            ExamQuestionInfo("practical", "Programe.", emptyMap(), image = null),
+    )
+
+    private fun base64(bytes: ByteArray) = Base64.getEncoder().encodeToString(bytes)
+
+    private fun imageState(id: String) = tracker.view.value!!.images[id]
+
+    @Test
+    fun imagensCitadasComecamCarregando() {
+        tracker.started(withImages(ref("a.png", good), ref("b.png", other)))
+        assertEquals(mapOf("a.png" to QuestionImage.Loading, "b.png" to QuestionImage.Loading), tracker.view.value!!.images)
+    }
+
+    @Test
+    fun imagemBoaFicaPronta() {
+        tracker.started(withImages(ref("a.png", good)))
+        tracker.image("p1", "a.png", base64(good))
+        val ready = assertIs<QuestionImage.Ready>(imageState("a.png"))
+        assertContentEquals(good, ready.bytes)
+    }
+
+    @Test
+    fun shaErradoFalha() {
+        tracker.started(withImages(ImageRef("a.png", good.size, ExamImageRules.sha256(other))))
+        tracker.image("p1", "a.png", base64(good))
+        assertEquals(QuestionImage.Failed, imageState("a.png"))
+    }
+
+    @Test
+    fun base64InvalidoFalha() {
+        tracker.started(withImages(ref("a.png", good)))
+        tracker.image("p1", "a.png", "isto não é base64!!")
+        assertEquals(QuestionImage.Failed, imageState("a.png"))
+    }
+
+    @Test
+    fun tamanhoDiferenteDoAnunciadoFalha() {
+        tracker.started(withImages(ImageRef("a.png", good.size + 1, ExamImageRules.sha256(good))))
+        tracker.image("p1", "a.png", base64(good))
+        assertEquals(QuestionImage.Failed, imageState("a.png"))
+    }
+
+    @Test
+    fun imagemDe600KbFalhaMesmoComShaCerto() {
+        val huge = good + ByteArray(600 * 1024 - good.size) // PNG válido no começo, mas passa do limite
+        tracker.started(withImages(ref("a.png", huge)))
+        tracker.image("p1", "a.png", base64(huge))
+        assertEquals(QuestionImage.Failed, imageState("a.png"))
+    }
+
+    @Test
+    fun bytesQueNaoSaoImagemFalham() {
+        val text = "não sou imagem".toByteArray()
+        tracker.started(withImages(ref("a.png", text)))
+        tracker.image("p1", "a.png", base64(text))
+        assertEquals(QuestionImage.Failed, imageState("a.png"))
+    }
+
+    @Test
+    fun idDesconhecidoEOutraProvaSaoIgnorados() {
+        tracker.started(withImages(ref("a.png", good)))
+        tracker.image("p1", "intrusa.png", base64(good))
+        tracker.image("outra", "a.png", base64(good))
+        assertEquals(mapOf("a.png" to QuestionImage.Loading), tracker.view.value!!.images)
+    }
+
+    @Test
+    fun novoExamStartedDaMesmaProvaMantemAsProntas() {
+        tracker.started(withImages(ref("a.png", good)))
+        tracker.image("p1", "a.png", base64(good))
+        tracker.started(withImages(ref("a.png", good), ref("b.png", other))) // reconexão
+        assertIs<QuestionImage.Ready>(imageState("a.png"))
+        assertEquals(QuestionImage.Loading, imageState("b.png"))
+    }
+
+    @Test
+    fun outraProvaComecaComAsImagensDoZero() {
+        tracker.started(withImages(ref("a.png", good)))
+        tracker.image("p1", "a.png", base64(good))
+        tracker.started(withImages(ref("a.png", good)).copy(id = "p2"))
+        assertEquals(QuestionImage.Loading, imageState("a.png"))
+    }
+
+    @Test
+    fun imagemQueNaoChegaEm30SegundosFalha() {
+        tracker.started(withImages(ref("a.png", good), ref("b.png", other)))
+        tracker.image("p1", "a.png", base64(good))
+        local += 29_999L
+        tracker.imageTimedOut("p1")
+        assertEquals(QuestionImage.Loading, imageState("b.png"))
+        local += 1L
+        tracker.imageTimedOut("outra") // de outra prova: nada muda
+        assertEquals(QuestionImage.Loading, imageState("b.png"))
+        tracker.imageTimedOut("p1")
+        assertEquals(QuestionImage.Failed, imageState("b.png"))
+        assertIs<QuestionImage.Ready>(imageState("a.png"))
+    }
+
+    @Test
+    fun prazoDaImagemRecomecaNoNovoExamStarted() {
+        tracker.started(withImages(ref("a.png", good)))
+        local += 25_000L
+        tracker.started(withImages(ref("a.png", good))) // reconexão: o professor manda as imagens de novo
+        local += 10_000L // 35 s desde o primeiro, 10 s desde o segundo
+        tracker.imageTimedOut("p1")
+        assertEquals(QuestionImage.Loading, imageState("a.png"))
+    }
+
+    @Test
+    fun imagemQueFalhouTentaDeNovoNaReconexao() {
+        tracker.started(withImages(ref("a.png", good)))
+        tracker.image("p1", "a.png", "ruim")
+        tracker.started(withImages(ref("a.png", good)))
+        assertEquals(QuestionImage.Loading, imageState("a.png"))
+        tracker.image("p1", "a.png", base64(good))
+        assertIs<QuestionImage.Ready>(imageState("a.png"))
+    }
+
+    private fun png(side: Int): ByteArray = ByteArrayOutputStream().also {
+        ImageIO.write(BufferedImage(side, side, BufferedImage.TYPE_INT_RGB), "png", it)
+    }.toByteArray()
 }

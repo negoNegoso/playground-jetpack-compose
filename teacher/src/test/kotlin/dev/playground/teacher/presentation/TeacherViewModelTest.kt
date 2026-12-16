@@ -388,6 +388,19 @@ class TeacherViewModelTest {
     }
 
     @Test
+    fun `pasta grande demais para a rede nao vira prova`() {
+        val vm = viewModel()
+        // Dentro do limite do enunciado (500 mil caracteres), mas as quebras de linha dobram no JSON.
+        val folder = Files.createTempDirectory(dir, "Grande").also {
+            Files.writeString(it.resolve("A.kt"), "\n".repeat(300_000))
+            Files.writeString(it.resolve("B.kt"), "\n".repeat(200_000))
+        }
+        vm.startExam(folder, durationMinutes = null)
+        vm.noticeIs("A pasta é grande demais para enviar como prova.")
+        assertTrue(server.exam.runs.value.isEmpty())
+    }
+
+    @Test
     fun `iniciar prova de pasta inexistente explica o erro`() {
         val vm = viewModel()
         vm.startExam(dir.resolve("sumiu"), durationMinutes = null)

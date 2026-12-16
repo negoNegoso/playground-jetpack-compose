@@ -144,10 +144,12 @@ class ClassroomClient(
 
     init {
         // Fim da prova sem conexão: o tempo acaba aqui, então a cópia sai daqui (ver checkOfflineEnd).
+        // Na mesma volta, imagem que não chegou 30 s depois do início da prova vira aviso (ExamTracker.imageTimedOut).
         scope.launch {
             while (isActive) {
                 delay(OFFLINE_CHECK_MILLIS)
                 runCatching { checkOfflineEnd() }
+                runCatching { tracker.view.value?.let { tracker.imageTimedOut(it.examId) } }
             }
         }
     }
@@ -301,8 +303,7 @@ class ClassroomClient(
                     is TeacherMessage.SettingsChanged -> _state.value =
                         (_state.value as? ConnectionState.Connected)?.copy(settings = message.settings) ?: _state.value
                     is TeacherMessage.ExamStarted -> tracker.started(message.exam)
-                    // Provisório até a Task 8: a tela de prova ainda não mostra as imagens.
-                    is TeacherMessage.ExamImage -> Unit
+                    is TeacherMessage.ExamImage -> tracker.image(message.examId, message.imageId, message.base64)
                     is TeacherMessage.ExamExtended -> tracker.extended(message.examId, message.endsAtMillis, message.serverNowMillis)
                     is TeacherMessage.ExamEnded -> endExam(channel, message)
                     is TeacherMessage.ExamReceipt -> {

@@ -10,6 +10,7 @@ import dev.playground.classroom.teacher.ExamRun
 import dev.playground.classroom.teacher.ExamTarget
 import dev.playground.classroom.teacher.ExamTemplateStore
 import dev.playground.classroom.teacher.LiveWork
+import dev.playground.classroom.teacher.MessageTooLargeException
 import dev.playground.classroom.teacher.Semester
 import dev.playground.classroom.teacher.SemesterStore
 import dev.playground.classroom.teacher.StudentPresence
@@ -370,7 +371,10 @@ class TeacherViewModel(
                 } else {
                     "Já há uma prova em andamento. Encerre a atual antes de começar outra."
                 }
-            }.getOrElse { "Não foi possível iniciar a prova: ${it.message}" }
+            }.getOrElse {
+                // A pasta cabe no limite do enunciado, mas a prova inteira passaria do que o aluno aceita.
+                if (it is MessageTooLargeException) FOLDER_TOO_LARGE else "Não foi possível iniciar a prova: ${it.message}"
+            }
             showNotice(result)
         }
     }
@@ -445,5 +449,8 @@ class TeacherViewModel(
 
         /** Enunciado da questão prática única da prova rápida por pasta. */
         const val FOLDER_EXAM_STATEMENT = "Veja os arquivos do projeto."
+
+        /** Aviso da prova rápida por pasta que passaria do limite da mensagem para o aluno. */
+        const val FOLDER_TOO_LARGE = "A pasta é grande demais para enviar como prova."
     }
 }
