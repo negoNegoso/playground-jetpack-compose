@@ -53,11 +53,32 @@ class ExamRegistryVariasProvasTest {
 
     @Test
     fun mesmaProvaDuasVezesNaoDuplica() {
-        registry.start("LDDM", questions, emptyMap(), 30, ExamTarget.AllFree)
-        registry.start("LDDM", questions, emptyMap(), 30, ExamTarget.AllFree)
+        assertTrue(registry.start("LDDM", questions, emptyMap(), 30, ExamTarget.AllFree))
+        // Clique duplo em "Aplicar" para o mesmo alvo: recusado, sem segunda barra vazia.
+        assertFalse(registry.start("LDDM", questions, emptyMap(), 30, ExamTarget.AllFree))
+        assertEquals(1, registry.runs.value.size)
         assertEquals(listOf("LDDM"), registry.claim("PC-01", null).map { it.title })
         assertEquals(emptyList(), registry.claim("PC-01", null))
         assertEquals(1, registry.openRunsOf("PC-01").size)
+    }
+
+    @Test
+    fun mesmaProvaDuasVezesNoMesmoSemestreNaoVoltaDepoisDoFim() {
+        assertTrue(registry.start("LDDM", questions, emptyMap(), 30, ExamTarget.Semester("s1")))
+        assertFalse(registry.start("LDDM", questions, emptyMap(), 30, ExamTarget.Semester("s1")))
+        assertTrue(registry.start("LDDM", questions, emptyMap(), 30, ExamTarget.Semester("s3")))
+        registry.claim("PC-01", "s1")
+        val doS1 = registry.runs.value.single { it.title == "LDDM" && it.target == ExamTarget.Semester("s1") }
+        assertTrue(registry.end(doS1.id))
+        registry.start("PDMII", questions, emptyMap(), 30, ExamTarget.Semester("s1"))
+        assertEquals(listOf("PDMII"), registry.claim("PC-01", "s1").map { it.title })
+    }
+
+    @Test
+    fun depoisDoFimAMesmaProvaPodeSerAplicadaDeNovo() {
+        assertTrue(registry.start("LDDM", questions, emptyMap(), 30, ExamTarget.AllFree))
+        assertTrue(registry.end(runOf("LDDM").id))
+        assertTrue(registry.start("LDDM", questions, emptyMap(), 30, ExamTarget.AllFree))
     }
 
     @Test

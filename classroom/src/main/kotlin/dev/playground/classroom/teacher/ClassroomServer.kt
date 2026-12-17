@@ -129,11 +129,16 @@ class ClassroomServer(
         broadcast(TeacherMessage.SemestersAvailable(options))
     }
 
+    /** Serializa "quem recebe qual prova" (conexão, semestre escolhido, prova nova): cada prova chega uma vez só. */
+    private val examOfferLock = Any()
+
     /** Aluno escolheu o semestre ao conectar. Se há provas desse semestre, ele entra nelas agora (e continua nas que já fazia). */
     private fun chooseSemester(studentId: String, session: StudentSession?, semesterId: String?) {
         registry.semesterChanged(studentId, semesterId)
-        exam.claim(studentId, semesterId).forEach { run ->
-            session?.let { current -> examLines(run).forEach(current::enqueue) }
+        synchronized(examOfferLock) {
+            exam.claim(studentId, semesterId).forEach { run ->
+                session?.let { current -> examLines(run).forEach(current::enqueue) }
+            }
         }
     }
 
@@ -170,7 +175,7 @@ class ClassroomServer(
     }
 
     /** Manda a prova para os conectados que o alvo alcança, mesmo os que já estão em outra prova. */
-    private fun offerExam(run: ExamRun) {
+    private fun offerExam(run: ExamRun) = synchronized(examOfferLock) {
         val lines by lazy { examLines(run) } // codifica as imagens uma vez para a turma toda
         sessions.values.forEach { session ->
             val semester = registry.students.value.firstOrNull { it.id == session.studentId }?.semesterId
@@ -349,21 +354,25 @@ class ClassroomServer(
             val welcomeSettings = _settings.value
             val welcomeUpdatePort = updatePort
             current.enqueue(encode(TeacherMessage.Welcome(teacherName, welcomeSettings, welcomeUpdatePort)))
-            sessions[sessionId] = current
+            // A sessão fica visível e recebe as provas no mesmo passo que offerExam: uma prova que começa
+            // agora chega uma vez só (por aqui ou por lá), nunca nas duas.
+            synchronized(examOfferLock) {
+                sessions[sessionId] = current
+                // Provas rodando quando o aluno conectou: ele entra em cada uma (nova ou de antes da queda) com o tempo que falta.
+                exam.claim(studentId, hello.semesterId)
+                exam.runsOf(studentId).forEach { run ->
+                    if (!run.ended) {
+                        examLines(run).forEach(current::enqueue)
+                    } else if (studentId !in run.deliveries) {
+                        // Encerrada sem entrega dele: quem caiu no meio manda a cópia da pasta, marcada como atrasada.
+                        current.enqueue(encode(TeacherMessage.ExamEnded(run.id, System.currentTimeMillis())))
+                    }
+                }
+            }
             // Mudou entre o Welcome e a sessão ficar visível? O broadcast não pegou este aluno: reenvia.
             _settings.value.takeIf { it != welcomeSettings }?.let { current.enqueue(encode(TeacherMessage.SettingsChanged(it))) }
             updatePort?.takeIf { it != welcomeUpdatePort }?.let { current.enqueue(encode(TeacherMessage.UpdateAvailable(it))) }
             semesterOptions.value.takeIf { it.isNotEmpty() }?.let { current.enqueue(encode(TeacherMessage.SemestersAvailable(it))) }
-            // Provas rodando quando o aluno conectou: ele entra em cada uma (nova ou de antes da queda) com o tempo que falta.
-            exam.claim(studentId, hello.semesterId)
-            exam.runsOf(studentId).forEach { run ->
-                if (!run.ended) {
-                    examLines(run).forEach(current::enqueue)
-                } else if (studentId !in run.deliveries) {
-                    // Encerrada sem entrega dele: quem caiu no meio manda a cópia da pasta, marcada como atrasada.
-                    current.enqueue(encode(TeacherMessage.ExamEnded(run.id, System.currentTimeMillis())))
-                }
-            }
             registry.connected(sessionId, hello.machine, channel.remoteAddress, hello.status, hello.handRaised, hello.semesterId)
             val keepAliveLine = encode(TeacherMessage.KeepAlive)
             keepAlive = scope.launch {

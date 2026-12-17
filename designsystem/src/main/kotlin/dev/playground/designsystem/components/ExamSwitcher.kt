@@ -27,7 +27,8 @@ import dev.playground.designsystem.AcademicSizes
 import dev.playground.designsystem.AcademicTheme
 
 /**
- * Seletor das provas abertas do aluno, acima da [ExamBand] (v3.0.0: várias provas ao mesmo tempo). Uma aba por
+ * Seletor das provas abertas do aluno, numa linha acima dos painéis; a [ExamBand] da prova escolhida fica no
+ * rodapé (v3.0.0: várias provas ao mesmo tempo). Uma aba por
  * prova com o título e o tempo curto; a escolhida fica destacada e a faixa e o painel Prova mostram ela.
  * As abas nunca quebram linha: em janela estreita a linha rola de lado, então o seletor ocupa uma linha só.
  */

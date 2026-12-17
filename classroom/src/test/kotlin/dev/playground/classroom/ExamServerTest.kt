@@ -339,7 +339,7 @@ class ExamServerTest {
         channel.send(StudentMessage.serializer(), hello("PC-06"))
         channel.awaitMessage<TeacherMessage.Welcome>()
         assertTrue(server.startExam("LDDM", pratica(mapOf("Main.kt" to "a")), emptyMap(), 30))
-        assertTrue(server.startExam("LDDM", pratica(mapOf("Main.kt" to "a")), emptyMap(), 30))
+        assertFalse(server.startExam("LDDM", pratica(mapOf("Main.kt" to "a")), emptyMap(), 30), "clique duplo não abre outra")
         server.sendAnnouncement("controle", to = "PC-06")
         val seen = mutableListOf<String>()
         loop@ while (true) {

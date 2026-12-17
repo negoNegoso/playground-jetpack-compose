@@ -23,7 +23,7 @@ data class Delivery(
 
 /** Quem faz a prova (regra 3 da etapa 4): todos os livres, um semestre, ou computadores escolhidos. */
 sealed interface ExamTarget {
-    /** Todos os computadores livres, inclusive os que conectarem depois. */
+    /** Todos os computadores conectados ("Todos os conectados"), inclusive os que conectarem depois. */
     data object AllFree : ExamTarget
 
     /** Quem escolheu este semestre ao conectar, inclusive quem conectar depois (regras S2 e 6d). */
@@ -100,7 +100,8 @@ class ExamRegistry(private val clock: () -> Long = System::currentTimeMillis) {
     /**
      * Inicia a prova para [target] com [questions] e os bytes das [images] (id para bytes), copiados agora.
      * Os projetos passam por [AssignmentRules.sanitize]; questão cuja imagem não veio em [images] fica sem imagem.
-     * Falso se a duração está fora de 5 a 360 minutos. A regra de composição só vale no cadastro.
+     * Falso se a duração está fora de 5 a 360 minutos, se já há prova aberta com o mesmo título para o mesmo
+     * alvo, ou se a lista de computadores fica vazia. A regra de composição só vale no cadastro.
      */
     @Synchronized
     fun start(
@@ -122,6 +123,9 @@ class ExamRegistry(private val clock: () -> Long = System::currentTimeMillis) {
             }
         }
         val copiedImages = cleanQuestions.mapNotNull { it.imageId }.distinct().associateWith { images.getValue(it).copyOf() }
+        // Clique duplo em "Aplicar" para o mesmo alvo não abre uma segunda prova igual (ela ficaria vazia e,
+        // depois do fim da primeira, mandaria a mesma prova de novo a quem já entregou).
+        if (_runs.value.any { !it.ended && it.title == cleanTitle && it.target == target }) return false
         // Quem já está numa prova aberta com o mesmo título fica fora (clique duplo em "Aplicar" não duplica).
         val repeated = _inExam.value.filterValues { cleanTitle in it }.keys
         val finalTarget = if (target is ExamTarget.Computers) ExamTarget.Computers(target.names - repeated) else target

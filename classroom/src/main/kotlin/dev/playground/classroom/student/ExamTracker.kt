@@ -102,7 +102,7 @@ class ExamTracker(private val clock: () -> Long) {
         )
         _views.update { list ->
             if (previous != null) list.map { if (it.examId == info.id) view else it }
-            else list.filterNot { it.ended && it.receipt != null } + view
+            else list.filterNot { it.ended && (it.receipt != null || it.refusal != null) } + view
         }
     }
 

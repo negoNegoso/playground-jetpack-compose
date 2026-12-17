@@ -123,7 +123,15 @@ private fun runPlayground() = application {
         LaunchedEffect(classroom) { classroom?.attachPreviewCapture(previewCapture) }
         val examPanel = remember(classroom) {
             classroom?.let {
-                ExamPanelViewModel(it.examView, it.examFolders, examWorkspace, workspace.snapshot, scope, onOpenFile = viewModel::openFile)
+                ExamPanelViewModel(
+                    it.examView,
+                    it.examFolders,
+                    examWorkspace,
+                    otherExamOpen = it.otherExamOpen,
+                    workspace = workspace.snapshot,
+                    scope = scope,
+                    onOpenFile = viewModel::openFile,
+                )
             }.also(examPanelRef::set)
         }
         val examState by remember(examPanel) { examPanel?.state ?: MutableStateFlow(null) }.collectAsState()

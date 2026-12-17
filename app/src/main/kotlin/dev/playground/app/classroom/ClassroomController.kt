@@ -85,6 +85,11 @@ class ClassroomController private constructor(
         view?.let { folders[it.examId] }
     }.stateIn(scope, SharingStarted.Eagerly, null)
 
+    /** Há outra prova aberta (ainda sem comprovante) além da escolhida: o painel Prova não some na entregue. */
+    val otherExamOpen: StateFlow<Boolean> = combine(client.exams, examView) { views, view ->
+        views.any { it.examId != view?.examId && !(it.ended && it.receipt != null) }
+    }.stateIn(scope, SharingStarted.Eagerly, false)
+
     /** Título do painel Prova: "Prova", ou "Prova · LDDM" com duas provas ou mais. */
     val examPanelTitle: StateFlow<String> = combine(client.exams, examView) { views, view ->
         if (views.size >= 2 && view != null) "Prova · ${view.title}" else "Prova"
@@ -177,7 +182,9 @@ class ClassroomController private constructor(
                                     openedFolders.update { it + (view.examId to folders) }
                                 }
                             }
-                            if (view.ended && lockedExams.add(view.examId)) foldersByExam[view.examId]?.let(onExamEnded)
+                            val endedFolders = foldersByExam[view.examId]?.takeIf { view.ended }
+                            // Só marca como travada quando as pastas existem (senão nunca travaria depois).
+                            if (endedFolders != null && lockedExams.add(view.examId)) onExamEnded(endedFolders)
                         }
                     }
                 }

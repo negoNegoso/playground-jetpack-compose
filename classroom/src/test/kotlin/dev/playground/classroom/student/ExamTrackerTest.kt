@@ -161,6 +161,15 @@ class ExamTrackerTest {
     }
 
     @Test
+    fun encerradaERecusadaSaiQuandoOutraComeca() {
+        tracker.started(info)
+        tracker.ended("p1", serverNowMillis = 100_000L)
+        tracker.refused("p1", "A prova já terminou.")
+        tracker.started(outra)
+        assertEquals(listOf("p2"), tracker.views.value.map { it.examId })
+    }
+
+    @Test
     fun encerradaSemComprovanteFicaQuandoOutraComeca() {
         tracker.started(info)
         tracker.ended("p1", serverNowMillis = 100_000L)

@@ -62,9 +62,11 @@ class ExamPanelViewModelTest {
         val exam = ExamWorkspace(workspace, folderStore)
         val examView = MutableStateFlow<ExamView?>(null)
         val folders = MutableStateFlow<ExamFolders?>(null)
+        val otherExamOpen = MutableStateFlow(false)
         val viewModel = ExamPanelViewModel(
             exam = examView,
             folders = folders,
+            otherExamOpen = otherExamOpen,
             examWorkspace = exam,
             workspace = workspace.snapshot,
             scope = scope.backgroundScope,
@@ -286,6 +288,23 @@ class ExamPanelViewModelTest {
 
         val receipt = TeacherMessage.ExamReceipt("p1", 0L, fileCount = 2, code = "ABC123", droppedFiles = 0, lateByNetwork = false)
         f.examView.value = view.copy(ended = true, receipt = receipt)
+        runCurrent()
+        assertNull(f.viewModel.state.value)
+    }
+
+    @Test
+    fun `entregue com outra prova aberta o painel fica so para leitura`() = runTest {
+        // Sem isso o painel some e volta a cada troca de aba, e o layout dos painéis do aluno recomeça.
+        val f = fixture()
+        f.start()
+        f.otherExamOpen.value = true
+        runCurrent()
+        val receipt = TeacherMessage.ExamReceipt("p1", 0L, fileCount = 2, code = "ABC123", droppedFiles = 0, lateByNetwork = false)
+        f.examView.value = view.copy(ended = true, receipt = receipt)
+        runCurrent()
+        assertEquals(false, assertNotNull(f.viewModel.state.value).essay?.enabled)
+
+        f.otherExamOpen.value = false
         runCurrent()
         assertNull(f.viewModel.state.value)
     }

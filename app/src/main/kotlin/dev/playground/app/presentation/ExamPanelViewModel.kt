@@ -52,6 +52,11 @@ class ExamPanelViewModel(
     private val saveDelayMillis: Long = DEFAULT_SAVE_DELAY_MILLIS,
     /** Recebe o erro quando o painel não consegue ser montado (padrão: registra no log do app). */
     private val onError: (Throwable) -> Unit = ::logPanelError,
+    /**
+     * Há outra prova aberta além da mostrada. Com ela, a prova entregue segue no painel só para leitura,
+     * para o painel não sumir e voltar a cada troca de aba (o layout dos painéis do aluno recomeçaria).
+     */
+    otherExamOpen: StateFlow<Boolean> = MutableStateFlow(false),
 ) {
     /**
      * O que é só do painel numa prova: questão aberta, texto digitado e resultado das gravações. Cada prova
@@ -89,15 +94,15 @@ class ExamPanelViewModel(
 
     /** Estado do painel; nulo sem prova ou depois que a entrega chegou ao professor. */
     val state: StateFlow<ExamPanelUiState?> =
-        combine(exam, folders, workspace, sessions, ticks) { view, examFolders, _, all, now ->
+        combine(combine(exam, otherExamOpen, ::Pair), folders, workspace, sessions, ticks) { (view, keepDelivered), examFolders, _, all, now ->
             val own = view?.let { all[it.examId] } ?: Session()
-            runCatching { toUiState(view, examFolders?.takeIf { it.examId == view?.examId }, own, now) }
+            runCatching { toUiState(view, examFolders?.takeIf { it.examId == view?.examId }, own, now, keepDelivered) }
                 .onSuccess { lastError = null }
                 .getOrElse { error ->
                     // O painel não some calado: registra (uma vez, não a cada tique) e mostra um aviso curto.
                     if (error.toString() != lastError) onError(error)
                     lastError = error.toString()
-                    view?.takeUnless { it.ended && it.receipt != null }?.let { ExamPanelUiState.failed(it.examId, PANEL_FAILED) }
+                    view?.takeUnless { it.ended && it.receipt != null && !keepDelivered }?.let { ExamPanelUiState.failed(it.examId, PANEL_FAILED) }
                 }
         }.stateIn(scope, SharingStarted.Eagerly, null)
 
@@ -131,12 +136,15 @@ class ExamPanelViewModel(
         updateSession(view.examId) { it.copy(drafts = it.drafts + (number to answer)) }
         val key = view.examId to number
         pendingSaves.remove(key)?.job?.cancel()
+        lateinit var entry: PendingSave
         val job = scope.launch(start = CoroutineStart.LAZY) {
             delay(saveDelayMillis)
-            pendingSaves.remove(key)
+            // Só a própria entrada: uma mais nova da mesma questão continua para o flush.
+            pendingSaves.remove(key, entry)
             save(folders, number, answer)
         }
-        pendingSaves[key] = PendingSave(folders, number, job)
+        entry = PendingSave(folders, number, job)
+        pendingSaves[key] = entry
         job.start()
     }
 
@@ -188,9 +196,10 @@ class ExamPanelViewModel(
         }
     }
 
-    private fun toUiState(view: ExamView?, folders: ExamFolders?, session: Session, now: Long): ExamPanelUiState? {
-        // Entregue: o painel some. Encerrada sem comprovante: fica só para leitura até a entrega chegar.
-        if (view == null || view.questions.isEmpty() || (view.ended && view.receipt != null)) return null
+    private fun toUiState(view: ExamView?, folders: ExamFolders?, session: Session, now: Long, keepDelivered: Boolean): ExamPanelUiState? {
+        // Entregue: o painel some (com outra prova aberta, fica só para leitura). Encerrada sem comprovante:
+        // fica só para leitura até a entrega chegar.
+        if (view == null || view.questions.isEmpty() || (view.ended && view.receipt != null && !keepDelivered)) return null
         val selected = session.selected.coerceIn(view.questions.indices)
         val question = view.questions[selected]
         val number = selected + 1

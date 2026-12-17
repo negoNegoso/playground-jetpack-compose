@@ -230,6 +230,47 @@ class ExamClientTest {
         Unit
     }
 
+    /** Sem rede, só a prova cujo horário acabou é encerrada e guardada como pendente; a outra segue aberta. */
+    @Test
+    fun fimLocalSemRedeSoDaProvaQueAcabou() = runBlocking {
+        val pendingDir = Files.createTempDirectory("pendentes-duas")
+        val server = ClassroomServer("Prof", parent, tcpPort = 0, discoveryPort = 0, keepAliveMillis = 50_000, readTimeoutMillis = 60_000)
+        val port = server.start()
+        val skew = java.util.concurrent.atomic.AtomicLong(0)
+        val client = ClassroomClient(
+            discovery = { listOf(TeacherEndpoint("127.0.0.1", port, "Prof")) },
+            parentScope = parent,
+            machine = { MachineInfo("PC-12", "aluno", "Linux") },
+            retryMillis = 10,
+            keepAliveMillis = 50_000,
+            examAnswers = { id -> mapOf("questao-1.md" to "Resposta de $id") },
+            pendingDir = pendingDir,
+            clock = { System.currentTimeMillis() + skew.get() },
+        )
+        client.start()
+        withTimeout(10_000) { while (client.state.value !is ConnectionState.Connected) delay(20) }
+        assertTrue(server.startExam("LDDM", pratica(mapOf("Main.kt" to "a")), emptyMap(), durationMinutes = 10))
+        assertTrue(server.startExam("PDMII", pratica(mapOf("Main.kt" to "b")), emptyMap(), durationMinutes = 60))
+        withTimeout(10_000) { while (client.exams.value.size < 2) delay(20) }
+        val ids = client.exams.value.associate { it.title to it.examId }
+
+        server.stop()
+        withTimeout(10_000) { while (client.state.value is ConnectionState.Connected) delay(20) }
+        skew.set(11 * 60_000L) // o relógio do aluno passa do fim da LDDM, não da PDMII
+        withTimeout(10_000) { while (PendingDelivery(pendingDir).all().isEmpty()) delay(50) }
+
+        val pending = PendingDelivery(pendingDir).all()
+        assertEquals(listOf(ids.getValue("LDDM")), pending.map { it.examId })
+        assertEquals(mapOf("questao-1.md" to "Resposta de ${ids.getValue("LDDM")}"), pending.single().files)
+        assertTrue(pending.single().lateByNetwork)
+        val (lddm, pdmii) = client.exams.value
+        assertTrue(lddm.ended)
+        assertFalse(pdmii.ended, "a PDMII ainda tem tempo")
+        client.stop()
+        pendingDir.toFile().deleteRecursively()
+        Unit
+    }
+
     /** Aluno que recebeu a prova [title] e fechou o app (o cliente para) antes do fim. */
     private suspend fun studentLeftDuringExam(server: ClassroomServer, port: Int, title: String): String {
         val first = ClassroomClient(

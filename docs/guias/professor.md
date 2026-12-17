@@ -88,7 +88,7 @@ rede. Libere: só a máquina do professor recebe conexões (portas 47810 UDP,
   ("Veja os arquivos do projeto."), sem dissertativa.
 - **Aplicar** pergunta para quem vai a prova:
   - *Todos os conectados*: todos os computadores conectados, mesmo os que já
-    estão em outra prova;
+    estão em outra prova, e também quem conectar depois;
   - *Semestre X*: quem escolheu esse semestre, inclusive quem conectar depois;
   - *Escolher computadores…*: marque os computadores conectados. Quem já
     está em outra prova mostra "também em: …" e pode ser marcado.
