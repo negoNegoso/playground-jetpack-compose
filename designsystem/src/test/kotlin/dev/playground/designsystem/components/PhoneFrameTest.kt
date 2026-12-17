@@ -70,6 +70,19 @@ class PhoneFrameTest {
         assertEquals(content(), screen)
     }
 
+    @Test
+    fun `camera aparece em moldura normal`() = runDesktopComposeUiTest(width = 300, height = 600) {
+        frame()
+        onNodeWithTag(PhoneFrameTags.CAMERA, useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun `camera some em moldura estreitissima para nao encostar na hora`() = runDesktopComposeUiTest(width = 120, height = 400) {
+        frame()
+        onNodeWithTag(PhoneFrameTags.CAMERA, useUnmergedTree = true).assertDoesNotExist()
+        onNodeWithText("09:41").assertIsDisplayed()
+    }
+
     private companion object {
         const val CONTENT = "conteudo"
     }

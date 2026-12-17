@@ -35,6 +35,9 @@ object PhoneFrameTags {
     /** Barra de status (hora, câmera e bateria). */
     const val STATUS_BAR = "phoneFrame.statusBar"
 
+    /** Câmera "furinho" no centro da barra de status (some em moldura estreitíssima). */
+    const val CAMERA = "phoneFrame.camera"
+
     /** Área da tela onde o app do aluno é desenhado, abaixo da barra de status. */
     const val SCREEN = "phoneFrame.screen"
 }
@@ -73,10 +76,13 @@ fun PhoneFrame(time: String, modifier: Modifier = Modifier, content: @Composable
     }
 }
 
-/** Barra de status falsa: hora à esquerda, câmera no centro, bateria à direita. */
+/**
+ * Barra de status falsa: hora à esquerda, câmera no centro, bateria à direita. A câmera só aparece
+ * com pelo menos [AcademicPhoneFrame.cameraMinStatusWidth], para não encostar na hora.
+ */
 @Composable
 private fun StatusBar(time: String, metrics: PhoneFrameMetrics) {
-    Box(
+    BoxWithConstraints(
         Modifier
             .fillMaxWidth()
             .height(metrics.statusBarHeight)
@@ -91,7 +97,15 @@ private fun StatusBar(time: String, metrics: PhoneFrameMetrics) {
             )
             BatteryIcon()
         }
-        Box(Modifier.align(Alignment.Center).size(AcademicPhoneFrame.camera).background(AcademicPhoneFrame.statusContent, CircleShape))
+        if (maxWidth >= AcademicPhoneFrame.cameraMinStatusWidth) {
+            Box(
+                Modifier
+                    .align(Alignment.Center)
+                    .size(AcademicPhoneFrame.camera)
+                    .background(AcademicPhoneFrame.statusContent, CircleShape)
+                    .testTag(PhoneFrameTags.CAMERA),
+            )
+        }
     }
 }
 

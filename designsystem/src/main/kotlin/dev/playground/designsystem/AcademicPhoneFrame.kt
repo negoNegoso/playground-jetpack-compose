@@ -57,6 +57,12 @@ object AcademicPhoneFrame {
     /** Diâmetro da câmera "furinho" no centro da barra de status. */
     val camera: Dp = 10.dp
 
+    /**
+     * Menor largura da barra de status (sem as margens) em que a câmera ainda aparece. Abaixo disso
+     * ela sai, para não encostar na hora (ex.: Preview estreitíssimo em janela de 360 dp).
+     */
+    val cameraMinStatusWidth: Dp = 120.dp
+
     /** Ícone de bateria à direita da barra de status. */
     val battery: DpSize = DpSize(20.dp, 10.dp)
 
