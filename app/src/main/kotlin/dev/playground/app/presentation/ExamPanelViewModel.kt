@@ -135,7 +135,7 @@ class ExamPanelViewModel(
     fun typeAnswer(text: String) {
         val (view, folders) = current() ?: return
         folders ?: return
-        if (view.ended) return
+        if (view.isClosed()) return
         val number = sessionOf(view.examId).selected + 1
         if (view.questions.getOrNull(number - 1)?.kind != ExamQuestionInfo.ESSAY) return
         val answer = text.take(ExamQuestionRules.MAX_ESSAY_ANSWER_CHARS)
@@ -241,7 +241,7 @@ class ExamPanelViewModel(
             text = text,
             savedText = savedText,
             counterText = "${grouped(text.length)} de ${grouped(ExamQuestionRules.MAX_ESSAY_ANSWER_CHARS)} caracteres",
-            enabled = folders != null && !view.ended,
+            enabled = folders != null && !view.isClosed(),
             saveError = session.errors[number]?.let { "A resposta não foi salva ($it). Avise o professor." },
         )
     }
@@ -304,3 +304,6 @@ class ExamPanelViewModel(
 
 /** Prova entregue: a mesma regra que tira o painel (assim o painel não some e volta entre duas abas). */
 private fun ExamView.isDelivered(): Boolean = ended && receipt != null
+
+/** Prova que não aceita mais resposta: acabou ou já foi entregue ("Entregar agora" vale como entrega final). */
+private fun ExamView.isClosed(): Boolean = ended || receipt != null
