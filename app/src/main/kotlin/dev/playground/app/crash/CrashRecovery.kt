@@ -8,13 +8,16 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.io.path.createDirectories
+import kotlin.io.path.deleteIfExists
+import kotlin.io.path.listDirectoryEntries
 import kotlin.io.path.writeText
 
 /**
  * Salva o trabalho do aluno quando o app cai ou é encerrado, e registra o erro para investigar depois.
  *
- * - Erro não tratado (na janela ou em outra thread): [onUncaughtError] grava tudo que ainda esperava a pausa e
- *   escreve `erro-<data>.txt` em [logDir].
+ * - Erro que derruba a janela: [onUncaughtError] grava tudo que ainda esperava a pausa e escreve
+ *   `erro-<data>.txt` em [logDir] (só os [MAX_LOGS] mais recentes ficam).
+ * - Erro sem dono em outra thread (o app segue aberto): [onBackgroundError] só registra, uma vez por erro.
  * - App encerrado pelo sistema (fechar à força, desligar, sair da sessão): [shutdownHook] grava tudo.
  *
  * Nunca lança: é o último recurso, e uma falha aqui não pode esconder o erro original.
@@ -30,6 +33,9 @@ class CrashRecovery(
     /** Último erro registrado: o Compose pode avisar o mesmo erro mais de uma vez. */
     private val lastError = AtomicReference<Throwable?>(null)
 
+    /** Erros de outras threads já registrados (tipo e mensagem): um erro que se repete não enche a pasta. */
+    private val backgroundSeen = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
     /** Define como gravar já tudo que está pendente (os painéis nascem depois deste objeto). */
     fun onSaveNow(action: () -> Unit) = saveNow.set(action)
 
@@ -40,6 +46,11 @@ class CrashRecovery(
         runCatching { writeLog(error, saveFailure) }
     }
 
+    /** Erro sem dono fora da janela (rede, timers): o app segue aberto, então só registra (uma vez por erro). */
+    fun onBackgroundError(error: Throwable) {
+        if (backgroundSeen.add("${error.javaClass.name}: ${error.message}")) runCatching { writeLog(error, saveFailure = null) }
+    }
+
     /** Thread para [Runtime.addShutdownHook]: grava o trabalho quando a JVM está terminando. */
     fun shutdownHook(): Thread = Thread({ save() }, "playground-salvar-ao-sair")
 
@@ -48,7 +59,7 @@ class CrashRecovery(
         Runtime.getRuntime().addShutdownHook(shutdownHook())
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
-            onUncaughtError(error)
+            onBackgroundError(error)
             previous?.uncaughtException(thread, error) ?: error.printStackTrace()
         }
     }
@@ -71,11 +82,16 @@ class CrashRecovery(
         }
         logDir.createDirectories()
         logDir.resolve("erro-${FILE_TIME.format(time)}.txt").writeText(text)
+        // O nome começa pela data: em ordem alfabética, os mais antigos vêm primeiro.
+        logDir.listDirectoryEntries("erro-*.txt").sorted().dropLast(MAX_LOGS).forEach { it.deleteIfExists() }
     }
 
     private fun stackTraceOf(error: Throwable): String = StringWriter().also { error.printStackTrace(PrintWriter(it)) }.toString()
 
     private companion object {
+        /** Registros guardados; os mais antigos saem. */
+        const val MAX_LOGS = 20
+
         val FILE_TIME: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd-HHmmss-SSS").withZone(ZoneId.systemDefault())
     }
 }

@@ -30,6 +30,16 @@ class FileSystemWorkspaceRepositoryTest {
     }
 
     @Test
+    fun `gravar troca o arquivo inteiro de uma vez e nao deixa temporario`() {
+        repository.createFile("aula/Main.kt", "versão longa do arquivo do aluno")
+
+        repository.writeFile("aula/Main.kt", "curta")
+
+        assertEquals("curta", root.resolve("aula/Main.kt").readText())
+        assertEquals(listOf("Main.kt"), root.resolve("aula").toFile().list()!!.toList())
+    }
+
+    @Test
     fun `impede escrita fora da pasta do workspace`() {
         assertFailsWith<IllegalArgumentException> { repository.writeFile("../fora.kt", "x") }
     }

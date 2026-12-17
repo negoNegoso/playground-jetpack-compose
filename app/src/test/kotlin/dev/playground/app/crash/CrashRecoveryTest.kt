@@ -71,4 +71,26 @@ class CrashRecoveryTest {
 
         assertEquals(1, logs.listDirectoryEntries().size)
     }
+
+    @Test
+    fun `erro de outra thread so e registrado e o mesmo erro repetido vira um registro so`() {
+        repeat(3) { recovery.onBackgroundError(java.net.SocketException("rede caiu")) }
+
+        assertEquals(emptyList(), events, "o app segue aberto: nada a gravar fora da hora")
+        assertEquals(1, logs.listDirectoryEntries().size)
+    }
+
+    @Test
+    fun `a pasta de registros guarda so os mais recentes`() {
+        var now = 1_700_000_000_000L
+        val many = CrashRecovery(logs, clock = { now })
+
+        repeat(25) {
+            now += 1_000
+            many.onUncaughtError(IllegalStateException("erro $it"))
+        }
+
+        val kept = logs.listDirectoryEntries().map { log -> Regex("erro (\\d+)").find(log.readText())!!.groupValues[1].toInt() }
+        assertEquals((5..24).toSet(), kept.toSet(), "os 5 mais antigos saem")
+    }
 }

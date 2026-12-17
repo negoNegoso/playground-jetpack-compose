@@ -1,10 +1,12 @@
 package dev.playground.app.workspace
 
 import java.io.IOException
+import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.FileVisitResult
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.SimpleFileVisitor
+import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
 import java.nio.file.attribute.BasicFileAttributes
 import kotlin.io.path.createDirectories
@@ -55,8 +57,19 @@ class FileSystemWorkspaceRepository(private val root: Path) : WorkspaceRepositor
         return WorkspaceSnapshot(files, folders)
     }
 
+    /**
+     * Grava num temporário oculto ao lado e troca de uma vez: o app encerrado no meio da gravação deixa o
+     * arquivo antigo inteiro, nunca pela metade. O temporário é oculto, então não aparece na árvore se sobrar.
+     */
     override fun writeFile(path: String, content: String) {
-        resolve(path).also { it.parent.createDirectories() }.writeText(content)
+        val target = resolve(path).also { it.parent.createDirectories() }
+        val temp = target.resolveSibling(".${target.fileName}.salvando")
+        temp.writeText(content)
+        try {
+            Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+        } catch (_: AtomicMoveNotSupportedException) {
+            Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING)
+        }
     }
 
     override fun createFile(path: String, content: String) {

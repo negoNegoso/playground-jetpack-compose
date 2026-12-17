@@ -61,6 +61,26 @@ class WorkspaceStoreTest {
     }
 
     @Test
+    fun `gravar tudo agora nao regrava o que ja esta no disco`() = runTest {
+        val disk = InMemoryWorkspaceRepository(WorkspaceSnapshot(mapOf("aula/Main.kt" to ""), setOf("aula")))
+        val writes = mutableListOf<String>()
+        val counting = object : WorkspaceRepository by disk {
+            override fun writeFile(path: String, content: String) {
+                writes += path
+                disk.writeFile(path, content)
+            }
+        }
+        val store = WorkspaceStore(counting, backgroundScope, ioDispatcher = StandardTestDispatcher(testScheduler))
+
+        store.updateFile("aula/Main.kt", "pronto")
+        advanceTimeBy(5_000)
+        runCurrent()
+        store.flushAll()
+
+        assertEquals(listOf("aula/Main.kt"), writes, "ao fechar o app, arquivo já gravado não é reescrito")
+    }
+
+    @Test
     fun `arquivo criado que ja existia no disco sai da memoria e nao e sobrescrito depois`() = runTest {
         val disk = InMemoryWorkspaceRepository(WorkspaceSnapshot(mapOf("contador/Main.kt" to "trabalho do aluno"), setOf("contador")))
         val blind = object : WorkspaceRepository by disk {
