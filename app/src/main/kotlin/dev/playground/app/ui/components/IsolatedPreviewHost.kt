@@ -1,26 +1,24 @@
 package dev.playground.app.ui.components
 
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.awt.ComposePanel
 import androidx.compose.ui.awt.SwingPanel
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.window.WindowExceptionHandler
 import java.awt.Dimension
 import javax.swing.SwingUtilities
 
 /**
- * Roda o código do aluno numa composição separada (ComposePanel próprio).
+ * Roda o código do aluno numa composição separada (ComposePanel próprio), dentro da moldura
+ * de celular ([FramedPreviewContent]).
  * Se ele lançar exceção, só este painel quebra: o editor continua vivo e o
  * erro é repassado para [onCrash].
  */
@@ -34,6 +32,8 @@ fun IsolatedPreviewHost(
     capture: GraphicsLayerPreviewCapture? = null,
 ) {
     val currentOnCrash = rememberUpdatedState(onCrash)
+    // Lida aqui, no tema do playground: em volta da moldura vai a cor do card do painel Preview.
+    val background = MaterialTheme.colorScheme.surfaceContainerLowest
     val panel = remember {
         ComposePanel().apply {
             // Tamanho fixo: sem isso o SwingPanel mede o conteúdo do aluno com altura
@@ -43,25 +43,13 @@ fun IsolatedPreviewHost(
                 SwingUtilities.invokeLater { currentOnCrash.value(error) }
             }
             setContent {
-                // Tema Material padrão, como num app Android novo: o visual do
-                // playground não vaza para o código do aluno.
                 val layer = rememberGraphicsLayer()
                 DisposableEffect(layer) {
                     capture?.attach(layer)
                     onDispose { capture?.detach(layer) }
                 }
-                MaterialTheme {
-                    // O desenho passa pela camada (para a foto) e vai para a tela normalmente.
-                    Surface(
-                        Modifier.fillMaxSize().drawWithContent {
-                            layer.record { this@drawWithContent.drawContent() }
-                            drawLayer(layer)
-                        },
-                    ) {
-                        // Box não repassa o tamanho mínimo: o layout do aluno mede como num app real.
-                        Box(Modifier.fillMaxSize()) { content() }
-                    }
-                }
+                val time by rememberStatusBarTime()
+                FramedPreviewContent(background = background, layer = layer, time = time, content = content)
             }
         }
     }
