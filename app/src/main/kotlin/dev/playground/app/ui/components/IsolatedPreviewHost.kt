@@ -65,6 +65,18 @@ fun IsolatedPreviewHost(
             }
         }
     }
-    DisposableEffect(panel) { onDispose { panel.removeAll() } }
     SwingPanel(factory = { panel }, modifier = modifier.fillMaxSize())
+    // Depois do SwingPanel: efeitos saem na ordem inversa, então o painel some antes de o SwingPanel soltá-lo.
+    DisposableEffect(panel) { onDispose { panel.release() } }
+}
+
+/**
+ * Tira o preview da tela antes de descartá-lo. No macOS o preview é uma camada Metal por cima da
+ * janela; esconder o painel enquanto ele ainda está vivo apaga essa camada na hora. Descartar direto
+ * (removeAll) a retirava sem o macOS aplicar a mudança, e o último quadro ficava por cima do editor
+ * quando o painel Preview era recolhido.
+ */
+private fun ComposePanel.release() {
+    isVisible = false
+    removeAll()
 }

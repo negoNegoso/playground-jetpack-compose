@@ -102,6 +102,8 @@ A visão geral dos módulos e camadas está em
   rede com servidor e cliente em loopback; telas com testes de UI do Compose
   em janela grande e pequena.
 - `./gradlew test` precisa passar antes do PR.
+- Testes com janela real (Swing/AWT, como o do preview recolhido) são pulados sem tela.
+  No Linux sem tela, rode `xvfb-run -a ./gradlew test`; o CI já roda assim.
 
 ### Estilo (ktlint)
 
