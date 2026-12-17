@@ -34,7 +34,7 @@ class ExamScreenPartsTest {
         onNodeWithText("Prova 1").assertIsDisplayed()
         onNodeWithText("Faltam 60:00").assertIsDisplayed()
         val time = onNodeWithText("Faltam 60:00").getUnclippedBoundsInRoot()
-        val button = onNodeWithText("Entregar agora").getUnclippedBoundsInRoot()
+        val button = onNodeWithText("Entregar agora…").getUnclippedBoundsInRoot()
         assertTrue(button.top >= time.bottom, "botão $button abaixo do tempo $time")
     }
 
@@ -42,7 +42,7 @@ class ExamScreenPartsTest {
     fun `em 1280 a faixa sem entrega nao mostra o botao`() = runComposeUiTest {
         inBox(1280.dp) { ExamBand(band.copy(canSubmitNow = false), onSubmitNow = {}) }
         onNodeWithText("Faltam 60:00").assertIsDisplayed()
-        onAllNodesWithText("Entregar agora").assertCountEquals(0)
+        onAllNodesWithText("Entregar agora…").assertCountEquals(0)
     }
 
     @Test

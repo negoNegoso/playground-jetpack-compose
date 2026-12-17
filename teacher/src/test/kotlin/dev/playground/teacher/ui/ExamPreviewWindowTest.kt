@@ -91,7 +91,7 @@ class ExamPreviewWindowTest {
         onAllNodes(hasSetTextAction()).assertCountEquals(0)
         onNodeWithText("0 de 20 000 caracteres").assertIsDisplayed()
         // A prévia não entrega nada: sem "Entregar agora".
-        onAllNodesWithText("Entregar agora").assertCountEquals(0)
+        onAllNodesWithText("Entregar agora…").assertCountEquals(0)
     }
 
     /** Achado 12 da revisão final: em 360 o alternador de largura quebra a linha em vez de cortar "1280 dp". */

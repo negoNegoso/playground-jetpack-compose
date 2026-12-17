@@ -4,9 +4,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
@@ -18,6 +20,7 @@ import dev.playground.app.exam.ExamWorkspace
 import dev.playground.app.exam.PasteGuard
 import dev.playground.app.examples.ExampleCatalog
 import dev.playground.app.export.AwtSaveLocationPicker
+import dev.playground.app.presentation.ExamPanelUiState
 import dev.playground.app.presentation.ExamPanelViewModel
 import dev.playground.app.presentation.PlaygroundViewModel
 import dev.playground.app.presentation.PreviewPipeline
@@ -31,6 +34,8 @@ import dev.playground.app.ui.components.classroom.ClassroomStatus
 import dev.playground.app.ui.components.classroom.SemesterChoiceDialog
 import dev.playground.app.ui.components.exam.ExamPanel
 import dev.playground.app.ui.components.exam.ExamPanelActions
+import dev.playground.app.ui.components.exam.SubmitExamDialog
+import dev.playground.app.ui.components.exam.SubmitExamUiState
 import dev.playground.app.workspace.FileSystemWorkspaceRepository
 import dev.playground.app.workspace.WorkspaceStore
 import dev.playground.classroom.discovery.TeacherEndpoint
@@ -154,7 +159,7 @@ private fun runPlayground() = application {
                     updateNotice?.let { notice ->
                         UpdateBadge(notice.text, notice.actionLabel, { if (installUpdate()) exitApplication() }, details = notice.details)
                     }
-                    classroom?.let { ClassroomSection(it) }
+                    classroom?.let { ClassroomSection(it, examState) }
                 },
                 banner = {
                     classroom?.let {
@@ -196,7 +201,7 @@ private class ExamPanelAdapter(
 }
 
 @Composable
-private fun ClassroomSection(controller: ClassroomController) {
+private fun ClassroomSection(controller: ClassroomController, examPanel: ExamPanelUiState?) {
     val state by controller.state.collectAsState()
     val actions = remember(controller) {
         object : ClassroomActions {
@@ -207,7 +212,28 @@ private fun ClassroomSection(controller: ClassroomController) {
     }
     ClassroomStatus(state, actions)
     val exam by controller.exam.collectAsState()
-    exam?.let { ExamBand(it, onSubmitNow = controller::submitNow) }
+    // "Entregar agora…" pergunta antes: a entrega antes do fim é a final (canvas: Aluno · Confirmar Entregar agora).
+    var confirm by remember { mutableStateOf<SubmitExamUiState?>(null) }
+    exam?.let { band ->
+        ExamBand(band, onSubmitNow = {
+            controller.examView.value?.let { view ->
+                confirm = SubmitExamUiState.of(view.examId, view.title, examPanel?.takeIf { it.examId == view.examId }?.tabs)
+            }
+        })
+    }
+    // A prova da janela acabou (ou foi entregue) com ela aberta: não há mais o que confirmar.
+    val exams by controller.exams.collectAsState()
+    val shown = confirm?.takeIf { state -> exams.any { it.examId == state.examId && !it.ended && it.receipt == null } }
+    shown?.let { state ->
+        SubmitExamDialog(
+            state,
+            onConfirm = {
+                controller.submitNow(state.examId)
+                confirm = null
+            },
+            onDismiss = { confirm = null },
+        )
+    }
 }
 
 /** Abas das provas abertas, acima dos painéis; só aparecem com duas provas ou mais. */
