@@ -193,14 +193,24 @@ class ExamRegistry(private val clock: () -> Long = System::currentTimeMillis) {
         expireIfDue()
         val mine = assigned.getOrPut(computer) { mutableSetOf() }
         val titles = openRunsOf(computer).mapTo(mutableSetOf()) { it.title }
+        val mineRuns = runsOf(computer)
         val claimed = _runs.value.filter { run ->
-            !run.ended && run.id !in mine && matches(run.target, computer, semesterId) && titles.add(run.title)
+            !run.ended && run.id !in mine && matches(run.target, computer, semesterId) &&
+                !mineRuns.any { it.title == run.title && it.wasOpenWhen(run) } && titles.add(run.title)
         }
         if (claimed.isEmpty()) return emptyList()
         claimed.forEach { mine += it.id }
         publishInExam()
         return claimed
     }
+
+    /**
+     * Esta prova (do aluno) já estava aberta quando [other] começou. Mesma prova aplicada a alvos que se
+     * cruzam (todos e um semestre): quem fez a primeira não recebe a segunda, nem depois que a primeira acaba.
+     * Aplicada de novo depois do fim, ela volta normalmente.
+     */
+    private fun ExamRun.wasOpenWhen(other: ExamRun): Boolean =
+        startedAtMillis <= other.startedAtMillis && (endedAtMillis ?: Long.MAX_VALUE) > other.startedAtMillis
 
     private fun matches(target: ExamTarget, computer: String, semesterId: String?): Boolean = when (target) {
         ExamTarget.AllFree -> true

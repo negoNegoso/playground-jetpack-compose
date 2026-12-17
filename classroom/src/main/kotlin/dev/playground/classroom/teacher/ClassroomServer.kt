@@ -177,10 +177,13 @@ class ClassroomServer(
     /** Manda a prova para os conectados que o alvo alcança, mesmo os que já estão em outra prova. */
     private fun offerExam(run: ExamRun) = synchronized(examOfferLock) {
         val lines by lazy { examLines(run) } // codifica as imagens uma vez para a turma toda
-        sessions.values.forEach { session ->
-            val semester = registry.students.value.firstOrNull { it.id == session.studentId }?.semesterId
-            exam.claim(session.studentId, semester).forEach { claimed ->
-                (if (claimed.id == run.id) lines else examLines(claimed)).forEach(session::enqueue)
+        // Uma vez por computador: com uma conexão antiga do mesmo computador ainda na lista, a prova vai para
+        // todas as conexões dele (a viva inclusive), não só para a primeira que aparecer.
+        sessions.values.groupBy { it.studentId }.forEach { (studentId, studentSessions) ->
+            val semester = registry.students.value.firstOrNull { it.id == studentId }?.semesterId
+            exam.claim(studentId, semester).forEach { claimed ->
+                val claimedLines = if (claimed.id == run.id) lines else examLines(claimed)
+                studentSessions.forEach { session -> claimedLines.forEach(session::enqueue) }
             }
         }
     }

@@ -75,10 +75,28 @@ class ExamRegistryVariasProvasTest {
     }
 
     @Test
+    fun mesmaProvaParaAlvosQueSeCruzamNaoVoltaDepoisDoFim() {
+        // LDDM para todos e, enquanto aberta, LDDM para o s1: quem é do s1 já fez a primeira e não recebe a segunda.
+        assertTrue(registry.start("LDDM", questions, emptyMap(), 30, ExamTarget.AllFree))
+        now += 1_000
+        assertTrue(registry.start("LDDM", questions, emptyMap(), 30, ExamTarget.Semester("s1")))
+        assertEquals(1, registry.claim("PC-01", "s1").size)
+        val geral = registry.runs.value.single { it.target == ExamTarget.AllFree }
+        now += 1_000
+        assertTrue(registry.end(geral.id))
+        assertEquals(emptyList(), registry.claim("PC-01", "s1").map { it.title })
+        // Quem chega depois do fim da geral ainda recebe a do s1.
+        assertEquals(listOf("LDDM"), registry.claim("PC-02", "s1").map { it.title })
+    }
+
+    @Test
     fun depoisDoFimAMesmaProvaPodeSerAplicadaDeNovo() {
         assertTrue(registry.start("LDDM", questions, emptyMap(), 30, ExamTarget.AllFree))
+        registry.claim("PC-01", null)
         assertTrue(registry.end(runOf("LDDM").id))
+        now += 1_000
         assertTrue(registry.start("LDDM", questions, emptyMap(), 30, ExamTarget.AllFree))
+        assertEquals(listOf("LDDM"), registry.claim("PC-01", null).map { it.title })
     }
 
     @Test

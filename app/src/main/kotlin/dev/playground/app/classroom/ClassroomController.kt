@@ -85,10 +85,8 @@ class ClassroomController private constructor(
         view?.let { folders[it.examId] }
     }.stateIn(scope, SharingStarted.Eagerly, null)
 
-    /** Há outra prova aberta (ainda sem comprovante) além da escolhida: o painel Prova não some na entregue. */
-    val otherExamOpen: StateFlow<Boolean> = combine(client.exams, examView) { views, view ->
-        views.any { it.examId != view?.examId && !(it.ended && it.receipt != null) }
-    }.stateIn(scope, SharingStarted.Eagerly, false)
+    /** Todas as provas que o aluno recebeu, na ordem em que chegaram. */
+    val exams: StateFlow<List<ExamView>> get() = client.exams
 
     /** Título do painel Prova: "Prova", ou "Prova · LDDM" com duas provas ou mais. */
     val examPanelTitle: StateFlow<String> = combine(client.exams, examView) { views, view ->

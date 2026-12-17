@@ -127,7 +127,7 @@ private fun runPlayground() = application {
                     it.examView,
                     it.examFolders,
                     examWorkspace,
-                    otherExamOpen = it.otherExamOpen,
+                    allExams = it.exams,
                     workspace = workspace.snapshot,
                     scope = scope,
                     onOpenFile = viewModel::openFile,

@@ -62,11 +62,10 @@ class ExamPanelViewModelTest {
         val exam = ExamWorkspace(workspace, folderStore)
         val examView = MutableStateFlow<ExamView?>(null)
         val folders = MutableStateFlow<ExamFolders?>(null)
-        val otherExamOpen = MutableStateFlow(false)
+        val allExams = MutableStateFlow<List<ExamView>>(emptyList())
         val viewModel = ExamPanelViewModel(
             exam = examView,
             folders = folders,
-            otherExamOpen = otherExamOpen,
             examWorkspace = exam,
             workspace = workspace.snapshot,
             scope = scope.backgroundScope,
@@ -76,6 +75,7 @@ class ExamPanelViewModelTest {
                 scope.testScheduler.currentTime
             },
             onError = { logged += it },
+            allExams = allExams,
         )
 
         fun start(v: ExamView = view) {
@@ -296,15 +296,19 @@ class ExamPanelViewModelTest {
     fun `entregue com outra prova aberta o painel fica so para leitura`() = runTest {
         // Sem isso o painel some e volta a cada troca de aba, e o layout dos painéis do aluno recomeça.
         val f = fixture()
-        f.start()
-        f.otherExamOpen.value = true
-        runCurrent()
         val receipt = TeacherMessage.ExamReceipt("p1", 0L, fileCount = 2, code = "ABC123", droppedFiles = 0, lateByNetwork = false)
-        f.examView.value = view.copy(ended = true, receipt = receipt)
+        val entregue = view.copy(ended = true, receipt = receipt)
+        val outra = view.copy(examId = "p2", title = "PDMII")
+        f.allExams.value = listOf(entregue, outra)
+        f.examView.value = outra
+        f.folders.value = f.exam.open(outra)
+        runCurrent()
+        // Troca de aba como no app: só a prova mostrada muda; a lista já estava em dia.
+        f.examView.value = entregue
         runCurrent()
         assertEquals(false, assertNotNull(f.viewModel.state.value).essay?.enabled)
 
-        f.otherExamOpen.value = false
+        f.allExams.value = listOf(entregue, outra.copy(ended = true, receipt = receipt.copy(examId = "p2")))
         runCurrent()
         assertNull(f.viewModel.state.value)
     }

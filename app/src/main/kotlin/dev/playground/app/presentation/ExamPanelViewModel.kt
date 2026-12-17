@@ -53,10 +53,11 @@ class ExamPanelViewModel(
     /** Recebe o erro quando o painel não consegue ser montado (padrão: registra no log do app). */
     private val onError: (Throwable) -> Unit = ::logPanelError,
     /**
-     * Há outra prova aberta além da mostrada. Com ela, a prova entregue segue no painel só para leitura,
-     * para o painel não sumir e voltar a cada troca de aba (o layout dos painéis do aluno recomeçaria).
+     * Todas as provas do aluno. Com outra ainda aberta, a prova entregue segue no painel só para leitura, para
+     * o painel não sumir e voltar a cada troca de aba (o layout dos painéis do aluno recomeçaria). Trocar de
+     * aba só muda [exam]; esta lista já está em dia, então o painel nunca vê um estado misturado.
      */
-    otherExamOpen: StateFlow<Boolean> = MutableStateFlow(false),
+    allExams: StateFlow<List<ExamView>> = MutableStateFlow(emptyList()),
 ) {
     /**
      * O que é só do painel numa prova: questão aberta, texto digitado e resultado das gravações. Cada prova
@@ -92,9 +93,14 @@ class ExamPanelViewModel(
     @OptIn(ExperimentalCoroutinesApi::class)
     private val ticks: Flow<Long> = exam.map { it != null && !it.ended }.distinctUntilChanged().flatMapLatest(::clockFor)
 
-    /** Estado do painel; nulo sem prova ou depois que a entrega chegou ao professor. */
+    /** A prova mostrada e se ela fica no painel mesmo entregue (há outra prova aberta). */
+    private val shownExam: Flow<Pair<ExamView?, Boolean>> = combine(exam, allExams) { view, all ->
+        view to all.any { it.examId != view?.examId && !it.isFinished() }
+    }
+
+    /** Estado do painel; nulo sem prova ou depois da entrega (com outra prova aberta, fica só para leitura). */
     val state: StateFlow<ExamPanelUiState?> =
-        combine(combine(exam, otherExamOpen, ::Pair), folders, workspace, sessions, ticks) { (view, keepDelivered), examFolders, _, all, now ->
+        combine(shownExam, folders, workspace, sessions, ticks) { (view, keepDelivered), examFolders, _, all, now ->
             val own = view?.let { all[it.examId] } ?: Session()
             runCatching { toUiState(view, examFolders?.takeIf { it.examId == view?.examId }, own, now, keepDelivered) }
                 .onSuccess { lastError = null }
@@ -295,3 +301,6 @@ class ExamPanelViewModel(
         internal fun grouped(value: Int): String = value.toString().reversed().chunked(3).joinToString(" ").reversed()
     }
 }
+
+/** Prova que acabou de vez para o aluno: entregue ou recusada. */
+private fun ExamView.isFinished(): Boolean = ended && (receipt != null || refusal != null)

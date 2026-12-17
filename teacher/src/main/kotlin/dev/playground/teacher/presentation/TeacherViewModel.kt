@@ -280,8 +280,8 @@ class TeacherViewModel(
             showNotice(
                 when {
                     started -> (listOf("Prova \"${template.title}\" começou.") + missing).joinToString(" ")
-                    target is ExamTarget.Computers -> "Os computadores escolhidos já estão em outra prova."
-                    else -> "Não foi possível começar a prova agora."
+                    target is ExamTarget.Computers -> "Os computadores escolhidos já estão na prova \"${template.title}\"."
+                    else -> "A prova \"${template.title}\" já está aberta para esses alunos."
                 },
             )
         }
@@ -391,7 +391,7 @@ class TeacherViewModel(
                 if (server.startExam(assignment.title, listOf(question), emptyMap(), durationMinutes)) {
                     "Prova \"${assignment.title}\" começou."
                 } else {
-                    "Já há uma prova em andamento. Encerre a atual antes de começar outra."
+                    "A prova \"${assignment.title}\" já está aberta para todos os conectados."
                 }
             }.getOrElse {
                 // A pasta cabe no limite do enunciado, mas a prova inteira passaria do que o aluno aceita.
