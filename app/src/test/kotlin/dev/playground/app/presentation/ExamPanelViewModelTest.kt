@@ -314,6 +314,22 @@ class ExamPanelViewModelTest {
     }
 
     @Test
+    fun `entregar agora trava a caixa antes do fim`() = runTest {
+        // Visto no teste regressivo da v3.0.0: depois de "Entregar agora" o aluno seguia digitando e nada disso ia.
+        val f = fixture()
+        f.start()
+        runCurrent()
+        val receipt = TeacherMessage.ExamReceipt("p1", 0L, fileCount = 2, code = "ABC123", droppedFiles = 0, lateByNetwork = false)
+        f.examView.value = view.copy(receipt = receipt)
+        runCurrent()
+        assertEquals(false, f.viewModel.state.value?.essay?.enabled)
+        f.viewModel.typeAnswer("depois de entregar")
+        advanceTimeBy(600)
+        runCurrent()
+        assertEquals("", f.workspace.snapshot.value.files["prova-1/questao-1.md"])
+    }
+
+    @Test
     fun `flush grava na hora o que ainda esperava`() = runTest {
         val f = fixture()
         f.start()

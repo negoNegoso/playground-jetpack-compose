@@ -56,7 +56,7 @@ class ClassroomController private constructor(
     private val frameIntervalMillis: Long,
     /** Abre as pastas da prova no playground. Devolve as pastas, ou nulo se não deu. */
     private val onExamStarted: (ExamView) -> ExamFolders?,
-    /** A prova acabou: as pastas dela ficam só para leitura (regra 14). */
+    /** A prova acabou ou foi entregue ("Entregar agora"): as pastas dela ficam só para leitura (regra 14). */
     private val onExamEnded: (ExamFolders) -> Unit,
     /** Arquivos da entrega montados a partir das pastas da prova. */
     private val examDelivery: (ExamFolders) -> Map<String, String>,
@@ -180,7 +180,7 @@ class ClassroomController private constructor(
                                     openedFolders.update { it + (view.examId to folders) }
                                 }
                             }
-                            val endedFolders = foldersByExam[view.examId]?.takeIf { view.ended }
+                            val endedFolders = foldersByExam[view.examId]?.takeIf { view.ended || view.receipt != null }
                             // Só marca como travada quando as pastas existem (senão nunca travaria depois).
                             if (endedFolders != null && lockedExams.add(view.examId)) onExamEnded(endedFolders)
                         }

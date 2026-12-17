@@ -92,7 +92,8 @@ Só funcionam as bibliotecas que vêm com o playground; nada é baixado.
   para leitura.
 - Se o app fechar no meio da prova, ao abrir de novo as mesmas pastas voltam,
   com o que você já tinha feito.
-- **Entregar agora** envia antes do fim. No fim, a entrega é automática.
+- **Entregar agora** envia antes do fim e vale como entrega final: a prova
+  fica só para leitura. No fim, a entrega é automática.
   O professor recebe `questao-N.md` das dissertativas e `questao-N/` com os
   arquivos de cada prática.
 - Você recebe um comprovante: "Entregue às HH:MM · código XXXXXX".
