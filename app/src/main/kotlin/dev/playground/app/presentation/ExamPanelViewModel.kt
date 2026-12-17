@@ -163,7 +163,6 @@ class ExamPanelViewModel(
         val answer = text.take(ExamQuestionRules.MAX_ESSAY_ANSWER_CHARS)
         updateSession(view.examId) { it.copy(drafts = it.drafts + (number to answer)) }
         val key = view.examId to number
-        pendingSaves.remove(key)?.job?.cancel()
         lateinit var entry: PendingSave
         val job = saveScope.launch(start = CoroutineStart.LAZY) {
             delay(saveDelayMillis)
@@ -176,7 +175,8 @@ class ExamPanelViewModel(
             deadlines.remove(key)?.cancel()
         }
         entry = PendingSave(folders, number, job)
-        pendingSaves[key] = entry
+        // Troca numa operação só: a gravação de emergência (outra thread) nunca vê a resposta fora da fila.
+        pendingSaves.put(key, entry)?.job?.cancel()
         job.start()
         deadlines.computeIfAbsent(key) {
             saveScope.launch {

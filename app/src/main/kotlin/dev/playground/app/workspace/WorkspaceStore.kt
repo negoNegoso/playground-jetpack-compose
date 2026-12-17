@@ -107,7 +107,6 @@ class WorkspaceStore(
         // Arquivo que saiu da memória (ex.: criação recusada) nunca é gravado por cima.
         if (path !in current || current[path] == content) return
         _snapshot.update { it.copy(files = it.files + (path to content)) }
-        pendingSaves.remove(path)?.cancel()
         lateinit var save: Job
         save = scope.launch(ioDispatcher, start = CoroutineStart.LAZY) {
             delay(saveDelayMillis)
@@ -120,7 +119,8 @@ class WorkspaceStore(
                 deadlines.remove(path)?.cancel()
             }
         }
-        pendingSaves[path] = save
+        // Troca numa operação só: a gravação de emergência (outra thread) nunca vê o arquivo fora da fila.
+        pendingSaves.put(path, save)?.cancel()
         save.start()
         deadlines.computeIfAbsent(path) {
             scope.launch(ioDispatcher) {
