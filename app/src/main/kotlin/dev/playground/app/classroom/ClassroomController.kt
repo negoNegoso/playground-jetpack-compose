@@ -131,6 +131,9 @@ class ClassroomController private constructor(
         examView.value?.let { client.submitNow(it.examId) }
     }
 
+    /** "Entregar agora" da prova [examId] (a escolhida quando o aluno abriu a confirmação). */
+    fun submitNow(examId: String) = client.submitNow(examId)
+
     private fun ticker(): Flow<Long> = flow {
         while (true) {
             emit(System.currentTimeMillis())
