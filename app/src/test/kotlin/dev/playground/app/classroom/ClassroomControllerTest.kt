@@ -139,6 +139,48 @@ class ClassroomControllerTest {
         scope.cancel()
     }
 
+    @Test
+    fun `duas provas ao mesmo tempo mostram abas e a nova nao rouba a escolhida`() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val server = dev.playground.classroom.teacher.ClassroomServer("Prof", scope, tcpPort = 0, discoveryPort = 0)
+        val port = server.start()
+        val locked = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val controller = ClassroomController.create(
+            MutableStateFlow(PlaygroundUiState()),
+            scope,
+            discovery = { listOf(dev.playground.classroom.discovery.TeacherEndpoint("127.0.0.1", port)) },
+            onExamStarted = { view -> ExamFolders(view.examId, view.title.lowercase(), emptyMap(), essays = setOf(1)) },
+            onExamEnded = { locked += it.answers },
+        )!!
+        kotlinx.coroutines.withTimeout(10_000) { while (!controller.state.value.isConnected) delay(20) }
+        val questions = listOf(dev.playground.classroom.protocol.ExamQuestion.Essay("Explique."))
+
+        assertTrue(server.startExam("LDDM", questions, emptyMap(), durationMinutes = 30))
+        kotlinx.coroutines.withTimeout(10_000) { while (controller.examFolders.value == null) delay(20) }
+        assertNull(controller.examTabs.value, "com uma prova só não há abas")
+        assertEquals("Prova", controller.examPanelTitle.value)
+
+        assertTrue(server.startExam("PDMII", questions, emptyMap(), durationMinutes = 60))
+        kotlinx.coroutines.withTimeout(10_000) { while (controller.examTabs.value == null) delay(20) }
+        val tabs = controller.examTabs.value!!
+        assertEquals(listOf("LDDM", "PDMII"), tabs.exams.map { it.title })
+        assertEquals(listOf(false, true), tabs.exams.map { it.isNew })
+        assertEquals("LDDM", controller.examView.value?.title, "a prova nova não rouba a tela")
+        assertEquals("lddm", controller.examFolders.value?.answers)
+        assertEquals("Prova · LDDM", controller.examPanelTitle.value)
+
+        controller.selectExam(tabs.exams[1].id)
+        kotlinx.coroutines.withTimeout(10_000) { while (controller.examFolders.value?.answers != "pdmii") delay(20) }
+        assertEquals("PDMII", controller.examView.value?.title)
+        kotlinx.coroutines.withTimeout(10_000) { while (controller.exam.value?.title != "PDMII") delay(20) }
+
+        assertTrue(server.endExam(tabs.exams[0].id))
+        kotlinx.coroutines.withTimeout(10_000) { while (locked.isEmpty()) delay(20) }
+        assertEquals(listOf("lddm"), locked.toList(), "só as pastas da prova que acabou travam")
+        server.stop()
+        scope.cancel()
+    }
+
     /** Achado 3 da revisão final: o app reabre depois do fim; as pastas guardadas viram a entrega, atrasada por rede. */
     @Test
     fun `app que reabre depois do fim entrega as pastas guardadas e trava`() = runBlocking {
@@ -158,8 +200,8 @@ class ClassroomControllerTest {
             dev.playground.classroom.protocol.ExamQuestion.Practical("Programe.", project = mapOf("Main.kt" to "fun main() {}")),
         )
         assertTrue(server.startExam("Prova 1", questions, emptyMap(), durationMinutes = null))
-        kotlinx.coroutines.withTimeout(10_000) { while (first.exam.value == null) delay(20) }
-        val saved = ExamFolders(first.exam.value!!.examId, "prova-1", mapOf(2 to "prova-1-questao-2"))
+        kotlinx.coroutines.withTimeout(10_000) { while (first.exams.value.lastOrNull() == null) delay(20) }
+        val saved = ExamFolders(first.exams.value.lastOrNull()!!.examId, "prova-1", mapOf(2 to "prova-1-questao-2"))
         first.stop()
         assertTrue(server.endExam())
 

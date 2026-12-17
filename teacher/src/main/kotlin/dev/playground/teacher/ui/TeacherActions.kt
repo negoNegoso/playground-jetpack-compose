@@ -25,7 +25,7 @@ interface TeacherActions {
 
     // Provas cadastradas: aplicar (começa uma prova nova) e duplicar.
 
-    /** Aplica a prova cadastrada [id] para [target] (todos os livres ou um semestre). */
+    /** Aplica a prova cadastrada [id] para [target] (todos os conectados, um semestre ou computadores escolhidos). */
     fun onApplyExamTemplate(id: String, target: ExamTarget)
     fun onDuplicateExamTemplate(id: String)
 

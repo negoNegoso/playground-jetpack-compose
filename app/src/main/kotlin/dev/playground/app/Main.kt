@@ -39,6 +39,7 @@ import dev.playground.designsystem.AcademicSizes
 import dev.playground.designsystem.AcademicTheme
 import dev.playground.designsystem.components.AnnouncementBanner
 import dev.playground.designsystem.components.ExamBand
+import dev.playground.designsystem.components.ExamSwitcher
 import dev.playground.designsystem.components.UpdateBadge
 import dev.playground.engine.EmbeddedKotlinCompiler
 import dev.playground.updater.AppId
@@ -122,10 +123,19 @@ private fun runPlayground() = application {
         LaunchedEffect(classroom) { classroom?.attachPreviewCapture(previewCapture) }
         val examPanel = remember(classroom) {
             classroom?.let {
-                ExamPanelViewModel(it.examView, it.examFolders, examWorkspace, workspace.snapshot, scope, onOpenFile = viewModel::openFile)
+                ExamPanelViewModel(
+                    it.examView,
+                    it.examFolders,
+                    examWorkspace,
+                    allExams = it.exams,
+                    workspace = workspace.snapshot,
+                    scope = scope,
+                    onOpenFile = viewModel::openFile,
+                )
             }.also(examPanelRef::set)
         }
         val examState by remember(examPanel) { examPanel?.state ?: MutableStateFlow(null) }.collectAsState()
+        val examPanelTitle by remember(classroom) { classroom?.examPanelTitle ?: MutableStateFlow("Prova") }.collectAsState()
         val installUpdate: () -> Boolean = {
             examPanel?.flushPendingAnswers()
             viewModel.flushPendingSaves()
@@ -146,8 +156,14 @@ private fun runPlayground() = application {
                     }
                     classroom?.let { ClassroomSection(it) }
                 },
-                banner = { classroom?.let { AnnouncementSection(it) } },
+                banner = {
+                    classroom?.let {
+                        ExamSwitcherSection(it)
+                        AnnouncementSection(it)
+                    }
+                },
                 previewCapture = previewCapture,
+                examPanelTitle = examPanelTitle,
                 examPanel = examPanel?.let { panel ->
                     examState?.let { state ->
                         { showEditor ->
@@ -192,6 +208,13 @@ private fun ClassroomSection(controller: ClassroomController) {
     ClassroomStatus(state, actions)
     val exam by controller.exam.collectAsState()
     exam?.let { ExamBand(it, onSubmitNow = controller::submitNow) }
+}
+
+/** Abas das provas abertas, acima dos painéis; só aparecem com duas provas ou mais. */
+@Composable
+private fun ExamSwitcherSection(controller: ClassroomController) {
+    val tabs by controller.examTabs.collectAsState()
+    tabs?.let { ExamSwitcher(it, onSelect = controller::selectExam) }
 }
 
 @Composable

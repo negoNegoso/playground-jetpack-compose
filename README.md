@@ -113,6 +113,11 @@ uma pasta solta.
 - **Entrega:** o professor recebe `questao-N.md` (dissertativas) e
   `questao-N/<arquivo>` (práticas). A prova rápida por pasta chega como uma
   prática só, em `questao-1/`.
+- **Várias provas por aluno (v3.0.0):** o mesmo aluno pode estar em várias
+  provas abertas ao mesmo tempo (ex.: LDDM e PDMII). O app mostra uma aba por
+  prova (`ExamSwitcher`) acima dos painéis; cada prova tem tempo, questões,
+  pastas e entrega próprios. No professor, *Aplicar* oferece *Todos os
+  conectados* e deixa marcar quem já está em outra prova.
 
 ## Instaladores
 
@@ -212,6 +217,9 @@ instalador). Os apps só instalam um arquivo cujo hash confere.
   reiniciar* instala na hora, ou a instalação acontece ao fechar o app.
   Windows (MSI por usuário) e macOS (troca do `.app`) são automáticos; no
   Linux o `.deb` pede administrador, então o app mostra o comando.
+- **v3.0.0 (protocolo 7):** alunos com a v2.x são recusados com o aviso para
+  atualizar; o caminho é o mesmo da v2.0.0 abaixo (instaladores da v3 no
+  Playground Professor antes da aula).
 - **v2.0.0 (protocolo 6):** alunos com a v1.x são recusados, e a atualização
   deles vem do professor (porta 47812). Atualize o Playground Professor para
   a v2 e carregue nele os instaladores da v2 (*Baixar da internet* ou

@@ -62,6 +62,7 @@ class ExamPanelViewModelTest {
         val exam = ExamWorkspace(workspace, folderStore)
         val examView = MutableStateFlow<ExamView?>(null)
         val folders = MutableStateFlow<ExamFolders?>(null)
+        val allExams = MutableStateFlow<List<ExamView>>(emptyList())
         val viewModel = ExamPanelViewModel(
             exam = examView,
             folders = folders,
@@ -74,6 +75,7 @@ class ExamPanelViewModelTest {
                 scope.testScheduler.currentTime
             },
             onError = { logged += it },
+            allExams = allExams,
         )
 
         fun start(v: ExamView = view) {
@@ -291,6 +293,43 @@ class ExamPanelViewModelTest {
     }
 
     @Test
+    fun `entregue com outra prova aberta o painel fica so para leitura`() = runTest {
+        // Sem isso o painel some e volta a cada troca de aba, e o layout dos painéis do aluno recomeça.
+        val f = fixture()
+        val receipt = TeacherMessage.ExamReceipt("p1", 0L, fileCount = 2, code = "ABC123", droppedFiles = 0, lateByNetwork = false)
+        val entregue = view.copy(ended = true, receipt = receipt)
+        val outra = view.copy(examId = "p2", title = "PDMII")
+        f.allExams.value = listOf(entregue, outra)
+        f.examView.value = outra
+        f.folders.value = f.exam.open(outra)
+        runCurrent()
+        // Troca de aba como no app: só a prova mostrada muda; a lista já estava em dia.
+        f.examView.value = entregue
+        runCurrent()
+        assertEquals(false, assertNotNull(f.viewModel.state.value).essay?.enabled)
+
+        f.allExams.value = listOf(entregue, outra.copy(ended = true, receipt = receipt.copy(examId = "p2")))
+        runCurrent()
+        assertNull(f.viewModel.state.value)
+    }
+
+    @Test
+    fun `entregar agora trava a caixa antes do fim`() = runTest {
+        // Visto no teste regressivo da v3.0.0: depois de "Entregar agora" o aluno seguia digitando e nada disso ia.
+        val f = fixture()
+        f.start()
+        runCurrent()
+        val receipt = TeacherMessage.ExamReceipt("p1", 0L, fileCount = 2, code = "ABC123", droppedFiles = 0, lateByNetwork = false)
+        f.examView.value = view.copy(receipt = receipt)
+        runCurrent()
+        assertEquals(false, f.viewModel.state.value?.essay?.enabled)
+        f.viewModel.typeAnswer("depois de entregar")
+        advanceTimeBy(600)
+        runCurrent()
+        assertEquals("", f.workspace.snapshot.value.files["prova-1/questao-1.md"])
+    }
+
+    @Test
     fun `flush grava na hora o que ainda esperava`() = runTest {
         val f = fixture()
         f.start()
@@ -349,6 +388,69 @@ class ExamPanelViewModelTest {
         val other = ExamFolders("p2", "prova-1", emptyMap(), essays = setOf(1))
 
         assertEquals("", f.viewModel.delivery(other)["questao-1.md"])
+    }
+
+    /** Segunda prova aberta ao mesmo tempo (v3.0.0). */
+    private val view2 = view.copy(examId = "p2", title = "Prova 2")
+
+    @Test
+    fun `trocar de prova antes da pausa grava o texto na prova em que foi digitado`() = runTest {
+        val f = fixture()
+        f.start()
+        runCurrent()
+        f.viewModel.typeAnswer("resposta da p1")
+        f.start(view2)
+        runCurrent()
+        advanceTimeBy(501)
+        runCurrent()
+
+        assertEquals("resposta da p1", f.workspace.snapshot.value.files["prova-1/questao-1.md"])
+        assertEquals("", f.workspace.snapshot.value.files["prova-2/questao-1.md"])
+        assertEquals("", f.viewModel.state.value?.essay?.text, "o painel da p2 começa vazio")
+    }
+
+    @Test
+    fun `voltar para a prova mantem a questao aberta`() = runTest {
+        val f = fixture()
+        f.start()
+        runCurrent()
+        f.viewModel.select(2)
+        f.start(view2)
+        runCurrent()
+        assertEquals(0, f.viewModel.state.value?.selected)
+        f.start()
+        runCurrent()
+        assertEquals(2, f.viewModel.state.value?.selected)
+    }
+
+    @Test
+    fun `entrega de uma prova leva o rascunho dela mesmo com outra escolhida`() = runTest {
+        val f = fixture()
+        f.start()
+        runCurrent()
+        val p1 = f.folders.value!!
+        f.viewModel.typeAnswer("rascunho da p1")
+        f.start(view2)
+        runCurrent()
+
+        assertEquals("rascunho da p1", f.viewModel.delivery(p1)["questao-1.md"])
+        assertEquals("", f.viewModel.delivery(f.folders.value!!)["questao-1.md"])
+    }
+
+    @Test
+    fun `flush grava o rascunho de cada prova na sua pasta`() = runTest {
+        val f = fixture()
+        f.start()
+        runCurrent()
+        f.viewModel.typeAnswer("da p1")
+        f.start(view2)
+        runCurrent()
+        f.viewModel.typeAnswer("da p2")
+        f.viewModel.flushPendingAnswers()
+        runCurrent()
+
+        assertEquals("da p1", f.workspace.snapshot.value.files["prova-1/questao-1.md"])
+        assertEquals("da p2", f.workspace.snapshot.value.files["prova-2/questao-1.md"])
     }
 
     @Test

@@ -294,6 +294,65 @@ class ExamServerTest {
         socket.close()
     }
 
+    @Test
+    fun alunoEmProvaRecebeAOutraQueComecaDepois() = runBlocking {
+        val (socket, channel) = connect("PC")
+        channel.send(StudentMessage.serializer(), hello("PC-04"))
+        channel.awaitMessage<TeacherMessage.Welcome>()
+        assertTrue(server.startExam("LDDM", pratica(mapOf("Main.kt" to "a")), emptyMap(), 30))
+        assertEquals("LDDM", channel.awaitMessage<TeacherMessage.ExamStarted>().exam.title)
+        assertTrue(server.startExam("PDMII", pratica(mapOf("Main.kt" to "b")), emptyMap(), 60))
+        assertEquals("PDMII", channel.awaitMessage<TeacherMessage.ExamStarted>().exam.title)
+        socket.close()
+    }
+
+    @Test
+    fun reconexaoRecebeAsDuasProvasAbertasUmaVezCada() = runBlocking {
+        assertTrue(server.startExam("LDDM", pratica(mapOf("Main.kt" to "a")), emptyMap(), 30))
+        assertTrue(server.startExam("PDMII", pratica(mapOf("Main.kt" to "b")), emptyMap(), 60))
+        val (first, firstChannel) = connect("PC")
+        firstChannel.send(StudentMessage.serializer(), hello("PC-05"))
+        firstChannel.awaitMessage<TeacherMessage.ExamStarted>()
+        firstChannel.awaitMessage<TeacherMessage.ExamStarted>()
+        first.close()
+
+        val (second, channel) = connect("PC")
+        channel.send(StudentMessage.serializer(), hello("PC-05"))
+        val seen = mutableListOf<String>()
+        while (seen.size < 2) seen += channel.awaitMessage<TeacherMessage.ExamStarted>().exam.title
+        // Marca de controle depois das duas: nenhuma terceira (repetida) pode vir antes dela.
+        server.sendAnnouncement("controle", to = "PC-05")
+        loop@ while (true) {
+            when (val m = channel.receive(TeacherMessage.serializer()) ?: error("conexão fechada")) {
+                is TeacherMessage.ExamStarted -> seen += m.exam.title
+                is TeacherMessage.AnnouncementSent -> break@loop
+                else -> Unit
+            }
+        }
+        assertEquals(listOf("LDDM", "PDMII"), seen)
+        second.close()
+    }
+
+    @Test
+    fun mesmaProvaAplicadaDuasVezesChegaUmaVez() = runBlocking {
+        val (socket, channel) = connect("PC")
+        channel.send(StudentMessage.serializer(), hello("PC-06"))
+        channel.awaitMessage<TeacherMessage.Welcome>()
+        assertTrue(server.startExam("LDDM", pratica(mapOf("Main.kt" to "a")), emptyMap(), 30))
+        assertFalse(server.startExam("LDDM", pratica(mapOf("Main.kt" to "a")), emptyMap(), 30), "clique duplo não abre outra")
+        server.sendAnnouncement("controle", to = "PC-06")
+        val seen = mutableListOf<String>()
+        loop@ while (true) {
+            when (val m = channel.receive(TeacherMessage.serializer()) ?: error("conexão fechada")) {
+                is TeacherMessage.ExamStarted -> seen += m.exam.id
+                is TeacherMessage.AnnouncementSent -> break@loop
+                else -> Unit
+            }
+        }
+        assertEquals(1, seen.size)
+        socket.close()
+    }
+
     private fun pratica(files: Map<String, String>) = listOf(ExamQuestion.Practical("Veja os arquivos do projeto.", project = files))
 
     private fun png(side: Int): ByteArray = ByteArrayOutputStream().also {

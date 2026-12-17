@@ -49,10 +49,11 @@ instaladores e publica a Release dessa tag.
 - **Menor** (`1.2.0`): funcionalidade nova.
 - **Patch** (`1.2.1`): correção.
 
-**Protocolo:** a versão atual é a **6** (release v2.0.0). A 6 trocou
-`ExamInfo.files` por `ExamInfo.questions` (lista de `ExamQuestionInfo`, com
-`ImageRef` opcional) e criou a mensagem `TeacherMessage.ExamImage`, uma por
-imagem de enunciado. A cada mudança incompatível, suba `VERSION`, escreva no
+**Protocolo:** a versão atual é a **7** (release v3.0.0). A 7 deixa o mesmo
+aluno em várias provas abertas ao mesmo tempo: vários `ExamStarted` convivem,
+cada um com seu `examId`, e a reconexão reenvia todas as provas abertas do
+aluno (e `ExamEnded` das encerradas sem entrega). A 6 (v2.0.0) trocou
+`ExamInfo.files` por `ExamInfo.questions` e criou `TeacherMessage.ExamImage`. A cada mudança incompatível, suba `VERSION`, escreva no
 KDoc o que mudou e faça a release maior.
 
 A tag é sempre `v` + versão. Não é possível criar a mesma tag duas vezes: o

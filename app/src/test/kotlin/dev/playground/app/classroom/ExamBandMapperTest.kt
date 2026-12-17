@@ -74,4 +74,28 @@ class ExamBandMapperTest {
 
         assertNull(ExamBandMapper.map(view(), remainingMillis = 1L, elapsedMillis = 0L)!!.warning)
     }
+
+    private val receipt = TeacherMessage.ExamReceipt("p1", 0L, 1, "ABC234", 0, lateByNetwork = false)
+
+    @Test
+    fun tempoCurtoDaAba() {
+        assertEquals("42:17", ExamBandMapper.shortTime(view(), remainingMillis = 2_537_000L))
+        assertEquals("1:12:05", ExamBandMapper.shortTime(view(), remainingMillis = 4_325_000L))
+        assertEquals("Sem horário", ExamBandMapper.shortTime(view(endsAt = null), remainingMillis = null))
+        assertEquals("Encerrada", ExamBandMapper.shortTime(view(ended = true), remainingMillis = 0L))
+        assertEquals("Entregue", ExamBandMapper.shortTime(view(ended = true, receipt = receipt), remainingMillis = 0L))
+    }
+
+    @Test
+    fun abasSoComDuasProvasOuMais() {
+        val one = listOf(view())
+        val selection = ExamSelection().reconcile(listOf("p1"))
+        assertNull(ExamBandMapper.tabs(one, selection) { 60_000L })
+        val two = one + view().copy(examId = "p2", title = "Prova 2")
+        val tabs = ExamBandMapper.tabs(two, selection.reconcile(listOf("p1", "p2"))) { 60_000L }!!
+        assertEquals("p1", tabs.selectedId)
+        assertEquals(listOf("Prova 1", "Prova 2"), tabs.exams.map { it.title })
+        assertEquals(listOf(false, true), tabs.exams.map { it.isNew })
+        assertEquals(listOf("01:00", "01:00"), tabs.exams.map { it.timeText })
+    }
 }

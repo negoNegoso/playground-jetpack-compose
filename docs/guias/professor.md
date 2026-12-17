@@ -87,13 +87,16 @@ rede. Libere: só a máquina do professor recebe conexões (portas 47810 UDP,
   mandam uma pasta como prova, sem cadastro. Vira uma questão prática só
   ("Veja os arquivos do projeto."), sem dissertativa.
 - **Aplicar** pergunta para quem vai a prova:
-  - *Todos os alunos livres*: quem não está em outra prova;
+  - *Todos os conectados*: todos os computadores conectados, mesmo os que já
+    estão em outra prova, e também quem conectar depois;
   - *Semestre X*: quem escolheu esse semestre, inclusive quem conectar depois;
   - *Escolher computadores…*: marque os computadores conectados. Quem já
-    está em outra prova aparece, mas não pode ser marcado.
-- Várias provas podem rodar ao mesmo tempo, uma barra para cada. Cada
-  computador fica em uma prova por vez. O filtro acima da grade mostra só os
-  alunos de uma prova.
+    está em outra prova mostra "também em: …" e pode ser marcado.
+- Várias provas podem rodar ao mesmo tempo, uma barra para cada, e o mesmo
+  aluno pode fazer várias delas juntas (ex.: LDDM e PDMII). Cada prova tem
+  tempo, questões e entrega próprios. Ninguém entra duas vezes numa prova
+  aberta de mesmo nome. O filtro acima da grade mostra só os alunos de uma
+  prova. A troca de semestre segue recusada para quem está em prova.
 - Na barra da prova, *+5 min* prorroga e *Encerrar prova* termina na hora.
 - As entregas ficam em `<pasta de entregas>/<prova>-<id>/<computador>/`, com
   `entrega.json` (horário, código do comprovante, arquivos). Dentro dela, a

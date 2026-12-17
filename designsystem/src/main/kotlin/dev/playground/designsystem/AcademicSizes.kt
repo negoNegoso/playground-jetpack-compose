@@ -63,6 +63,15 @@ object AcademicSizes {
     /** Altura mínima da faixa de um anexo já escolhido (resumo do projeto com Trocar e Remover). */
     val attachmentRowMinHeight: Dp = 36.dp
 
+    /** Altura mínima de uma aba do seletor de provas ([dev.playground.designsystem.components.ExamSwitcher]). */
+    val examTabMinHeight: Dp = 36.dp
+
+    /** Contorno da aba do seletor de provas. */
+    val examTabBorder: Dp = 1.dp
+
+    /** Ponto de "prova nova" na aba do seletor de provas. */
+    val examTabNewDot: Dp = 8.dp
+
     /** Altura máxima da imagem do enunciado na tela da prova (o resto vê-se ampliando). */
     val statementImageMaxHeight: Dp = 320.dp
 

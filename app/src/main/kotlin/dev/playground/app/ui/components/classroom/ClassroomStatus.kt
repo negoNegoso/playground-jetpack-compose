@@ -1,7 +1,7 @@
 package dev.playground.app.ui.components.classroom
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,10 +32,12 @@ interface ClassroomActions {
 @Composable
 fun ClassroomStatus(state: ClassroomUiState, actions: ClassroomActions, modifier: Modifier = Modifier) {
     var dialogOpen by remember { mutableStateOf(false) }
-    Row(
+    // FlowRow: em janela estreita o que não cabe desce de linha, em vez de espremer o último botão.
+    FlowRow(
         modifier,
-        verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(AcademicTheme.spacing.stackSm),
+        verticalArrangement = Arrangement.spacedBy(AcademicTheme.spacing.stackSm),
+        itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         if (state.showMonitoringNotice) StatusPill("Professor acompanhando", PillTone.Brand)
         if (state.isConnected) {

@@ -92,6 +92,8 @@ fun PlaygroundScreen(
      * para "Abrir Login.kt" levar o aluno ao código em qualquer largura.
      */
     examPanel: (@Composable (showEditor: () -> Unit) -> Unit)? = null,
+    /** Título do painel Prova em janela larga: "Prova", ou "Prova · LDDM" com várias provas ao mesmo tempo. */
+    examPanelTitle: String = "Prova",
 ) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         BoxWithConstraints {
@@ -128,6 +130,7 @@ fun PlaygroundScreen(
                     actions = screenActions,
                     previewCapture = previewCapture,
                     examPanel = examPanel,
+                    examPanelTitle = examPanelTitle,
                     modifier = Modifier.weight(1f),
                 )
                 StatusBar(
@@ -165,6 +168,7 @@ private fun WorkArea(
     actions: PlaygroundActions,
     previewCapture: GraphicsLayerPreviewCapture?,
     examPanel: (@Composable (showEditor: () -> Unit) -> Unit)?,
+    examPanelTitle: String,
     modifier: Modifier = Modifier,
 ) {
     val spacing = AcademicTheme.spacing
@@ -233,7 +237,7 @@ private fun WorkArea(
             } else {
                 if (examPanel != null) {
                     CollapsiblePanel(
-                        title = "Prova",
+                        title = examPanelTitle,
                         expanded = layout.exam,
                         onToggle = { toggle(StudioPanel.EXAM) },
                         modifier = if (layout.exam) {

@@ -17,6 +17,7 @@ import dev.playground.classroom.student.ConnectionState
 import dev.playground.classroom.student.ExamView
 import dev.playground.classroom.student.UpdateOffer
 import dev.playground.designsystem.components.ExamBandUiState
+import dev.playground.designsystem.components.ExamSwitcherUiState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -24,17 +25,14 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.distinctUntilChangedBy
-import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -58,7 +56,7 @@ class ClassroomController private constructor(
     private val frameIntervalMillis: Long,
     /** Abre as pastas da prova no playground. Devolve as pastas, ou nulo se não deu. */
     private val onExamStarted: (ExamView) -> ExamFolders?,
-    /** A prova acabou: as pastas dela ficam só para leitura (regra 14). */
+    /** A prova acabou ou foi entregue ("Entregar agora"): as pastas dela ficam só para leitura (regra 14). */
     private val onExamEnded: (ExamFolders) -> Unit,
     /** Arquivos da entrega montados a partir das pastas da prova. */
     private val examDelivery: (ExamFolders) -> Map<String, String>,
@@ -68,13 +66,32 @@ class ClassroomController private constructor(
     /** Pastas de cada prova no playground, para montar a entrega no fim. */
     private val foldersByExam = ConcurrentHashMap<String, ExamFolders>()
 
-    private val _examFolders = MutableStateFlow<ExamFolders?>(null)
+    /** Mesmas pastas, como fluxo: o painel acompanha as da prova escolhida. */
+    private val openedFolders = MutableStateFlow<Map<String, ExamFolders>>(emptyMap())
 
-    /** Pastas da prova que abriu por último no workspace (para o painel "Prova"); nulas sem prova aberta. */
-    val examFolders: StateFlow<ExamFolders?> = _examFolders.asStateFlow()
+    /** Provas cujas pastas já foram travadas no fim (cada uma uma vez só). */
+    private val lockedExams = ConcurrentHashMap.newKeySet<String>()
 
-    /** A prova em andamento como o aluno a recebeu (questões e imagens); nula sem prova. */
-    val examView: StateFlow<ExamView?> get() = client.exam
+    /** Qual das provas o aluno está vendo (várias ao mesmo tempo, v3.0.0). */
+    private val selection = MutableStateFlow(ExamSelection())
+
+    /** A prova escolhida como o aluno a recebeu (questões e imagens); nula sem prova. */
+    val examView: StateFlow<ExamView?> = combine(client.exams, selection) { views, chosen ->
+        views.firstOrNull { it.examId == chosen.selectedId } ?: views.firstOrNull()
+    }.stateIn(scope, SharingStarted.Eagerly, null)
+
+    /** Pastas da prova escolhida no workspace (para o painel "Prova"); nulas sem prova ou antes de abrirem. */
+    val examFolders: StateFlow<ExamFolders?> = combine(examView, openedFolders) { view, folders ->
+        view?.let { folders[it.examId] }
+    }.stateIn(scope, SharingStarted.Eagerly, null)
+
+    /** Todas as provas que o aluno recebeu, na ordem em que chegaram. */
+    val exams: StateFlow<List<ExamView>> get() = client.exams
+
+    /** Título do painel Prova: "Prova", ou "Prova · LDDM" com duas provas ou mais. */
+    val examPanelTitle: StateFlow<String> = combine(client.exams, examView) { views, view ->
+        if (views.size >= 2 && view != null) "Prova · ${view.title}" else "Prova"
+    }.stateIn(scope, SharingStarted.Eagerly, "Prova")
 
     private var frameJob: kotlinx.coroutines.Job? = null
 
@@ -91,15 +108,28 @@ class ClassroomController private constructor(
     }
         .stateIn(scope, SharingStarted.Eagerly, ClassroomUiState())
 
-    /** Faixa da prova no aluno (tempo, comprovante). Nula sem prova. Atualiza a cada segundo. */
-    val exam: StateFlow<ExamBandUiState?> = combine(client.exam, ticker()) { view, now ->
+    /** Faixa da prova escolhida (tempo, comprovante). Nula sem prova. Atualiza a cada segundo. */
+    val exam: StateFlow<ExamBandUiState?> = combine(examView, ticker()) { view, now ->
         // O tempo sai do rastreador (relógio do professor). O "now" só faz a faixa se redesenhar.
-        ExamBandMapper.map(view, remainingMillis = client.remainingMillisOrNull(), elapsedMillis = client.elapsedMillisOrNull())
-            .also { now.hashCode() }
+        ExamBandMapper.map(
+            view,
+            remainingMillis = view?.let { client.remainingMillisOrNull(it.examId) },
+            elapsedMillis = view?.let { client.elapsedMillisOrNull(it.examId) },
+        ).also { now.hashCode() }
     }.stateIn(scope, SharingStarted.Eagerly, null)
 
-    /** "Entregar agora": manda a cópia atual antes do fim. */
-    fun submitNow() = client.submitNow()
+    /** Abas das provas abertas (tempo de cada uma); nulas com menos de duas provas. Atualiza a cada segundo. */
+    val examTabs: StateFlow<ExamSwitcherUiState?> = combine(client.exams, selection, ticker()) { views, chosen, now ->
+        ExamBandMapper.tabs(views, chosen, client::remainingMillisOrNull).also { now.hashCode() }
+    }.stateIn(scope, SharingStarted.Eagerly, null)
+
+    /** O aluno abriu a prova [examId] no seletor. */
+    fun selectExam(examId: String) = selection.update { it.select(examId, client.exams.value.map(ExamView::examId)) }
+
+    /** "Entregar agora" da prova escolhida: manda a cópia atual antes do fim. */
+    fun submitNow() {
+        examView.value?.let { client.submitNow(it.examId) }
+    }
 
     private fun ticker(): Flow<Long> = flow {
         while (true) {
@@ -139,17 +169,21 @@ class ClassroomController private constructor(
         }
         scope.launch {
             runCatching {
-                client.exam.filterNotNull().filter { it.ended }.distinctUntilChangedBy { it.examId }.collect { view ->
-                    runCatching { foldersByExam[view.examId]?.let(onExamEnded) }
-                }
-            }
-        }
-        scope.launch {
-            runCatching {
-                client.exam.filterNotNull().distinctUntilChangedBy { it.examId }.collect { view ->
-                    runCatching {
-                        val folders = foldersByExam[view.examId] ?: onExamStarted(view)?.also { foldersByExam[view.examId] = it }
-                        _examFolders.value = folders
+                client.exams.collect { views ->
+                    selection.update { it.reconcile(views.map(ExamView::examId)) }
+                    // Cada prova nova abre as pastas dela; cada prova que acaba trava as dela, uma vez.
+                    views.forEach { view ->
+                        runCatching {
+                            if (!foldersByExam.containsKey(view.examId)) {
+                                onExamStarted(view)?.let { folders ->
+                                    foldersByExam[view.examId] = folders
+                                    openedFolders.update { it + (view.examId to folders) }
+                                }
+                            }
+                            val endedFolders = foldersByExam[view.examId]?.takeIf { view.ended || view.receipt != null }
+                            // Só marca como travada quando as pastas existem (senão nunca travaria depois).
+                            if (endedFolders != null && lockedExams.add(view.examId)) onExamEnded(endedFolders)
+                        }
                     }
                 }
             }
