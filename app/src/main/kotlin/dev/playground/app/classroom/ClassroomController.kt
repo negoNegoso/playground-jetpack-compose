@@ -128,8 +128,11 @@ class ClassroomController private constructor(
 
     /** "Entregar agora" da prova escolhida: manda a cópia atual antes do fim. */
     fun submitNow() {
-        examView.value?.let { client.submitNow(it.examId) }
+        examView.value?.let { submitNow(it.examId) }
     }
+
+    /** "Entregar agora" da prova [examId] (a escolhida quando o aluno abriu a confirmação). */
+    fun submitNow(examId: String) = client.submitNow(examId)
 
     private fun ticker(): Flow<Long> = flow {
         while (true) {

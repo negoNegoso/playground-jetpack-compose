@@ -163,7 +163,7 @@ class ExamLayoutTest {
         }
         onNodeWithText(examContent).assertIsDisplayed()
         onNodeWithText("PDMII 2026-2").assertIsDisplayed()
-        onNodeWithText("Entregar agora").assertIsDisplayed()
+        onNodeWithText("Entregar agora…").assertIsDisplayed()
         val connect = onNodeWithText("Conectar à aula…").fetchSemanticsNode().boundsInRoot
         assertTrue(connect.height < 30f, "o botão de conectar quebrou de linha (altura ${connect.height})")
         // Uma linha só: espremido, "Faltam 73:28" quebrava em duas ou mais.
