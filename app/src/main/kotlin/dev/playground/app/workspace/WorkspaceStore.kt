@@ -2,6 +2,7 @@ package dev.playground.app.workspace
 
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.BufferOverflow
@@ -14,10 +15,14 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Fonte da verdade dos arquivos. Mantém tudo em memória (resposta imediata ao
  * digitar) e grava no [repository] em segundo plano.
+ *
+ * No app, [scope] precisa viver mais que a tela ([dev.playground.app.crash.saveScope]): um erro não tratado
+ * na janela cancela o escopo dela, e as gravações pendentes iam junto.
  */
 class WorkspaceStore(
     private val repository: WorkspaceRepository,
@@ -25,6 +30,11 @@ class WorkspaceStore(
     /** Uma thread só: operações no disco acontecem na mesma ordem em que foram pedidas. */
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(1),
     private val saveDelayMillis: Long = 300,
+    /**
+     * Prazo máximo de um arquivo só na memória. Quem digita sem pausa adiaria a gravação para sempre, e um
+     * app encerrado à força (sem tempo de gravar nada) perderia tudo o que foi digitado desde a última pausa.
+     */
+    private val maxSaveDelayMillis: Long = 2_000,
 ) {
     /** Se nem listar a pasta der certo, o playground abre vazio (regra: sempre abre). */
     private val _snapshot = MutableStateFlow(runCatching { repository.load() }.getOrElse { WorkspaceSnapshot() })
@@ -32,7 +42,14 @@ class WorkspaceStore(
     /** Estado atual do workspace, já com o que ainda não foi gravado em disco. */
     val snapshot: StateFlow<WorkspaceSnapshot> = _snapshot.asStateFlow()
 
-    private val pendingSaves = mutableMapOf<String, Job>()
+    /** Gravações esperando a pausa. Mapa concorrente: [flushAll] também roda ao encerrar o app, em outra thread. */
+    private val pendingSaves = ConcurrentHashMap<String, Job>()
+
+    /** Gravação pelo prazo máximo de cada arquivo com mudança ainda só na memória (não é adiada a cada tecla). */
+    private val deadlines = ConcurrentHashMap<String, Job>()
+
+    /** Uma gravação no disco por vez: a de emergência (app encerrando) roda em outra thread. */
+    private val writeLock = Any()
 
     /** Pastas só para leitura (prova que terminou): nada dentro delas muda. */
     private val lockedFolders = MutableStateFlow<Set<String>>(emptySet())
@@ -90,10 +107,28 @@ class WorkspaceStore(
         // Arquivo que saiu da memória (ex.: criação recusada) nunca é gravado por cima.
         if (path !in current || current[path] == content) return
         _snapshot.update { it.copy(files = it.files + (path to content)) }
-        pendingSaves.remove(path)?.cancel()
-        pendingSaves[path] = scope.launch(ioDispatcher) {
+        lateinit var save: Job
+        save = scope.launch(ioDispatcher, start = CoroutineStart.LAZY) {
             delay(saveDelayMillis)
-            if (path in _snapshot.value.files) safely { writeFile(path, content) }
+            synchronized(writeLock) {
+                // Outra tecla (ou o flush) já tomou o lugar desta gravação: quem está na fila grava.
+                if (pendingSaves[path] !== save) return@synchronized
+                writeLatest(path)
+                // Gravado: sai da fila, para o app que fecha não reescrever o que já está no disco.
+                pendingSaves.remove(path, save)
+                deadlines.remove(path)?.cancel()
+            }
+        }
+        // Troca numa operação só: a gravação de emergência (outra thread) nunca vê o arquivo fora da fila.
+        pendingSaves.put(path, save)?.cancel()
+        save.start()
+        deadlines.computeIfAbsent(path) {
+            scope.launch(ioDispatcher) {
+                delay(maxSaveDelayMillis)
+                deadlines.remove(path)
+                // O texto mais novo, não o desta tecla: a pausa ainda grava o que vier depois.
+                writeLatest(path)
+            }
         }
     }
 
@@ -177,15 +212,27 @@ class WorkspaceStore(
 
     /** Grava já o que estava pendente antes de mover, para não perder digitação. */
     private fun flushPendingUnder(folder: String) {
-        val snapshot = _snapshot.value
         pendingSaves.keys.filter { folder.isEmpty() || WorkspacePaths.isSameOrInside(it, folder) }.toList().forEach { path ->
-            pendingSaves.remove(path)?.cancel()
-            snapshot.files[path]?.let { content -> safely { writeFile(path, content) } }
+            // Na trava: se a gravação da pausa já tirou o arquivo da fila, ela também já terminou de gravar.
+            synchronized(writeLock) {
+                pendingSaves.remove(path)?.cancel() ?: return@synchronized
+                deadlines.remove(path)?.cancel()
+                writeLatest(path)
+            }
         }
+    }
+
+    /**
+     * Grava o texto mais novo de [path], se o arquivo ainda existe. Uma gravação por vez ([writeLock], reentrante):
+     * ao encerrar o app, a gravação de emergência roda em outra thread junto com a da pausa.
+     */
+    private fun writeLatest(path: String) = synchronized(writeLock) {
+        _snapshot.value.files[path]?.let { latest -> safely { writeFile(path, latest) } }
     }
 
     private fun cancelPendingUnder(folder: String) {
         pendingSaves.keys.filter { WorkspacePaths.isSameOrInside(it, folder) }.forEach { pendingSaves.remove(it)?.cancel() }
+        deadlines.keys.filter { WorkspacePaths.isSameOrInside(it, folder) }.forEach { deadlines.remove(it)?.cancel() }
     }
 }
 

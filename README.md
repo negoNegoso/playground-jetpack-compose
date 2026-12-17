@@ -170,6 +170,9 @@ Os instaladores não são assinados, então o sistema avisa na primeira vez:
   O app fica no menu em *Desenvolvimento*.
 
 Os arquivos dos alunos ficam em `~/ComposePlayground` (pasta pessoal).
+Se o app cair por um erro inesperado, o trabalho é gravado antes de fechar e o
+erro fica registrado em `~/.compose-playground/erros/` (mande esse arquivo para
+investigar).
 
 ## Playground Professor (rede local, sem internet)
 

@@ -50,6 +50,8 @@ class ExamPanelViewModel(
     private val onOpenFile: (String) -> Unit,
     private val clock: () -> Long = System::currentTimeMillis,
     private val saveDelayMillis: Long = DEFAULT_SAVE_DELAY_MILLIS,
+    /** Prazo máximo de uma resposta só na memória, mesmo com o aluno digitando sem pausa. */
+    private val maxSaveDelayMillis: Long = DEFAULT_MAX_SAVE_DELAY_MILLIS,
     /** Recebe o erro quando o painel não consegue ser montado (padrão: registra no log do app). */
     private val onError: (Throwable) -> Unit = ::logPanelError,
     /**
@@ -57,7 +59,12 @@ class ExamPanelViewModel(
      * o painel não sumir e voltar a cada troca de aba (o layout dos painéis do aluno recomeçaria). Trocar de
      * aba só muda [exam]; esta lista já está em dia, então o painel nunca vê um estado misturado.
      */
-    allExams: StateFlow<List<ExamView>> = MutableStateFlow(emptyList()),
+    private val allExams: StateFlow<List<ExamView>> = MutableStateFlow(emptyList()),
+    /**
+     * Onde rodam as gravações das respostas. No app, um escopo que não depende da tela
+     * ([dev.playground.app.crash.saveScope]): um erro na tela não pode descartar o que o aluno digitou.
+     */
+    private val saveScope: CoroutineScope = scope,
 ) {
     /**
      * O que é só do painel numa prova: questão aberta, texto digitado e resultado das gravações. Cada prova
@@ -85,6 +92,12 @@ class ExamPanelViewModel(
      * de outra thread.
      */
     private val pendingSaves = ConcurrentHashMap<Pair<String, Int>, PendingSave>()
+
+    /**
+     * Gravação pelo prazo máximo ([maxSaveDelayMillis]) de cada resposta com texto ainda só na memória. Não é
+     * adiada a cada tecla: quem digita sem pausa também tem a resposta gravada.
+     */
+    private val deadlines = ConcurrentHashMap<Pair<String, Int>, Job>()
 
     /** Último erro registrado ao montar o painel, para não repetir o mesmo no log a cada tique. */
     @Volatile private var lastError: String? = null
@@ -118,6 +131,15 @@ class ExamPanelViewModel(
         return view to folders.value?.takeIf { it.examId == view.examId }
     }
 
+    /**
+     * Se a prova [examId] ainda aceita resposta. Encerrada, o fim da prova já gravou os rascunhos antes de travar
+     * as pastas: uma gravação atrasada só mostraria "não foi salva".
+     */
+    private fun isOpen(examId: String): Boolean {
+        val view = exam.value?.takeIf { it.examId == examId } ?: allExams.value.firstOrNull { it.examId == examId }
+        return view?.isClosed() != true
+    }
+
     /** Sessão da prova [examId] (vazia se ainda não há). */
     private fun sessionOf(examId: String): Session = sessions.value[examId] ?: Session()
 
@@ -141,24 +163,38 @@ class ExamPanelViewModel(
         val answer = text.take(ExamQuestionRules.MAX_ESSAY_ANSWER_CHARS)
         updateSession(view.examId) { it.copy(drafts = it.drafts + (number to answer)) }
         val key = view.examId to number
-        pendingSaves.remove(key)?.job?.cancel()
         lateinit var entry: PendingSave
-        val job = scope.launch(start = CoroutineStart.LAZY) {
+        val job = saveScope.launch(start = CoroutineStart.LAZY) {
             delay(saveDelayMillis)
-            // Só a própria entrada: uma mais nova da mesma questão continua para o flush.
-            pendingSaves.remove(key, entry)
+            // Prova encerrada: a entrada fica para o flush do fim da prova, que grava antes de travar as pastas.
+            if (!isOpen(view.examId)) return@launch
             save(folders, number, answer)
+            // Só depois de gravar sai da fila (e só a própria entrada: uma mais nova continua para o flush). Assim
+            // a gravação de emergência, que roda em outra thread, nunca encontra a fila vazia com o texto no ar.
+            pendingSaves.remove(key, entry)
+            deadlines.remove(key)?.cancel()
         }
         entry = PendingSave(folders, number, job)
-        pendingSaves[key] = entry
+        // Troca numa operação só: a gravação de emergência (outra thread) nunca vê a resposta fora da fila.
+        pendingSaves.put(key, entry)?.job?.cancel()
         job.start()
+        deadlines.computeIfAbsent(key) {
+            saveScope.launch {
+                delay(maxSaveDelayMillis)
+                deadlines.remove(key)
+                // O texto mais novo da caixa; a pausa ainda grava o que vier depois.
+                if (isOpen(view.examId)) sessionOf(view.examId).drafts[number]?.let { save(folders, number, it) }
+            }
+        }
     }
 
     /**
-     * Grava agora as respostas que ainda esperavam a pausa (fim da prova, app fechando). Chamar na thread
-     * do painel (a Main), a mesma das gravações; a entrega não depende disto (veja [delivery]).
+     * Grava agora as respostas que ainda esperavam a pausa (fim da prova, app fechando ou caindo). Chamar na
+     * thread do painel (a Main), a mesma das gravações; ao encerrar o app, a thread de saída também chama (a
+     * Main pode estar parada). A entrega não depende disto (veja [delivery]).
      */
     fun flushPendingAnswers() {
+        deadlines.keys.toList().forEach { deadlines.remove(it)?.cancel() }
         pendingSaves.keys.toList().forEach { key ->
             val pending = pendingSaves.remove(key) ?: return@forEach // já gravou sozinha
             pending.job.cancel()
@@ -281,6 +317,9 @@ class ExamPanelViewModel(
     companion object {
         /** Espera depois da última tecla antes de gravar a resposta. */
         const val DEFAULT_SAVE_DELAY_MILLIS = 500L
+
+        /** Prazo máximo de uma resposta só na memória enquanto o aluno digita sem pausa. */
+        const val DEFAULT_MAX_SAVE_DELAY_MILLIS = 2_000L
 
         private const val TICK_MILLIS = 1_000L
 
