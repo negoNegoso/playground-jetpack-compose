@@ -15,8 +15,9 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v4
+      # Tela virtual (Xvfb): testes com janela real, como o do preview recolhido, rodam também no CI.
       - name: Testes e cobertura
-        run: ./gradlew test koverLog koverHtmlReport --console=plain
+        run: xvfb-run -a -s "-screen 0 1280x800x24" ./gradlew test koverLog koverHtmlReport --console=plain
       - name: Relatório de cobertura
         if: always()
         uses: actions/upload-artifact@v4
