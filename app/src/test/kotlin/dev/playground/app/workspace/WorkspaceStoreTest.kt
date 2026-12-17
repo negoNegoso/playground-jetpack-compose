@@ -43,6 +43,44 @@ class WorkspaceStoreTest {
     }
 
     @Test
+    fun `digitando sem parar grava no disco pelo menos a cada 2 s`() = runTest {
+        val disk = InMemoryWorkspaceRepository(WorkspaceSnapshot(mapOf("aula/Main.kt" to ""), setOf("aula")))
+        val store = WorkspaceStore(disk, backgroundScope, ioDispatcher = StandardTestDispatcher(testScheduler))
+
+        // Uma tecla a cada 100 ms por 2,5 s: a pausa de 300 ms nunca chega.
+        repeat(25) { key ->
+            store.updateFile("aula/Main.kt", "x".repeat(key + 1))
+            advanceTimeBy(100)
+            runCurrent()
+        }
+
+        assertEquals("x".repeat(20), disk.snapshot.files["aula/Main.kt"], "aos 2 s grava o que havia, sem esperar a pausa")
+        advanceTimeBy(300)
+        runCurrent()
+        assertEquals("x".repeat(25), disk.snapshot.files["aula/Main.kt"], "a pausa grava o resto")
+    }
+
+    @Test
+    fun `gravar tudo agora nao regrava o que ja esta no disco`() = runTest {
+        val disk = InMemoryWorkspaceRepository(WorkspaceSnapshot(mapOf("aula/Main.kt" to ""), setOf("aula")))
+        val writes = mutableListOf<String>()
+        val counting = object : WorkspaceRepository by disk {
+            override fun writeFile(path: String, content: String) {
+                writes += path
+                disk.writeFile(path, content)
+            }
+        }
+        val store = WorkspaceStore(counting, backgroundScope, ioDispatcher = StandardTestDispatcher(testScheduler))
+
+        store.updateFile("aula/Main.kt", "pronto")
+        advanceTimeBy(5_000)
+        runCurrent()
+        store.flushAll()
+
+        assertEquals(listOf("aula/Main.kt"), writes, "ao fechar o app, arquivo já gravado não é reescrito")
+    }
+
+    @Test
     fun `arquivo criado que ja existia no disco sai da memoria e nao e sobrescrito depois`() = runTest {
         val disk = InMemoryWorkspaceRepository(WorkspaceSnapshot(mapOf("contador/Main.kt" to "trabalho do aluno"), setOf("contador")))
         val blind = object : WorkspaceRepository by disk {

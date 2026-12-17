@@ -12,7 +12,10 @@ import dev.playground.classroom.protocol.TeacherMessage
 import dev.playground.classroom.student.ExamView
 import dev.playground.classroom.student.QuestionImage
 import dev.playground.designsystem.components.StatementImageUiState
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -56,7 +59,12 @@ class ExamPanelViewModelTest {
     /** Erros que o painel registrou. */
     private val logged = mutableListOf<Throwable>()
 
-    private inner class Fixture(scope: TestScope, initial: WorkspaceSnapshot, saved: ExamFolders?) {
+    private inner class Fixture(
+        scope: TestScope,
+        initial: WorkspaceSnapshot,
+        saved: ExamFolders?,
+        screenScope: CoroutineScope = scope.backgroundScope,
+    ) {
         val workspace = WorkspaceStore(InMemoryWorkspaceRepository(initial), scope.backgroundScope, StandardTestDispatcher(scope.testScheduler))
         private val folderStore = ExamFolderStore(Files.createTempDirectory("painel").resolve("pastas.json")).also { store -> saved?.let(store::put) }
         val exam = ExamWorkspace(workspace, folderStore)
@@ -68,7 +76,8 @@ class ExamPanelViewModelTest {
             folders = folders,
             examWorkspace = exam,
             workspace = workspace.snapshot,
-            scope = scope.backgroundScope,
+            scope = screenScope,
+            saveScope = scope.backgroundScope,
             onOpenFile = { opened += it },
             clock = {
                 clockReads++
@@ -86,6 +95,22 @@ class ExamPanelViewModelTest {
 
     private fun TestScope.fixture(initial: WorkspaceSnapshot = WorkspaceSnapshot(), saved: ExamFolders? = null) =
         Fixture(this, initial, saved).also { runCurrent() }
+
+    @Test
+    fun `resposta digitada e gravada mesmo se a tela cair antes da pausa`() = runTest {
+        // A tela do app tem o próprio escopo: um erro não tratado nela cancela tudo que roda nele.
+        val screen = CoroutineScope(backgroundScope.coroutineContext + Job(backgroundScope.coroutineContext[Job]))
+        val f = Fixture(this, WorkspaceSnapshot(), null, screenScope = screen).also { runCurrent() }
+        f.start()
+        runCurrent()
+
+        f.viewModel.typeAnswer("O estado")
+        screen.cancel()
+        advanceTimeBy(1_000)
+        runCurrent()
+
+        assertEquals("O estado", f.workspace.snapshot.value.files["prova-1/questao-1.md"])
+    }
 
     @Test
     fun `sem prova o painel nao aparece`() = runTest {
@@ -128,6 +153,39 @@ class ExamPanelViewModelTest {
         assertEquals("O estado", f.workspace.snapshot.value.files["prova-1/questao-1.md"])
         assertEquals("Salvo há 1 s em questao-1.md", f.viewModel.state.value?.essay?.savedText)
         assertEquals("8 de 20 000 caracteres", f.viewModel.state.value?.essay?.counterText)
+    }
+
+    @Test
+    fun `digitando a resposta sem parar grava pelo menos a cada 2 s`() = runTest {
+        val f = fixture()
+        f.start()
+        runCurrent()
+
+        // Uma tecla a cada 100 ms por 2,5 s: a pausa de 500 ms nunca chega.
+        repeat(25) { key ->
+            f.viewModel.typeAnswer("x".repeat(key + 1))
+            advanceTimeBy(100)
+            runCurrent()
+        }
+
+        assertEquals("x".repeat(20), f.workspace.snapshot.value.files["prova-1/questao-1.md"], "aos 2 s grava o que havia")
+    }
+
+    @Test
+    fun `prova encerrada antes da gravacao atrasada nao mostra erro`() = runTest {
+        val f = fixture()
+        f.start()
+        runCurrent()
+
+        f.viewModel.typeAnswer("resposta")
+        // A prova acaba e as pastas travam com a gravação da pausa ainda na fila (ela não vê o fim).
+        f.examView.value = view.copy(ended = true)
+        f.folders.value?.let(f.exam::lock)
+        advanceTimeBy(3_000)
+        runCurrent()
+
+        assertNull(f.viewModel.state.value?.essay?.saveError, "nada de \"não foi salva\" depois do fim")
+        assertEquals("resposta", f.viewModel.delivery(f.folders.value!!)["questao-1.md"], "a entrega leva o texto")
     }
 
     @Test

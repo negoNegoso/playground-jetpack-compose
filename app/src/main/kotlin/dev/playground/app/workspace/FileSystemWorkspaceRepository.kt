@@ -5,9 +5,11 @@ import java.nio.file.FileVisitResult
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.SimpleFileVisitor
+import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
 import java.nio.file.attribute.BasicFileAttributes
 import kotlin.io.path.createDirectories
+import kotlin.io.path.deleteIfExists
 import kotlin.io.path.deleteRecursively
 import kotlin.io.path.exists
 import kotlin.io.path.moveTo
@@ -55,8 +57,26 @@ class FileSystemWorkspaceRepository(private val root: Path) : WorkspaceRepositor
         return WorkspaceSnapshot(files, folders)
     }
 
+    /**
+     * Grava num temporário oculto ao lado e troca de uma vez: o app encerrado no meio da gravação deixa o
+     * arquivo antigo inteiro, nunca pela metade. O temporário é oculto, então não aparece na árvore se sobrar.
+     */
     override fun writeFile(path: String, content: String) {
-        resolve(path).also { it.parent.createDirectories() }.writeText(content)
+        val target = resolve(path).also { it.parent.createDirectories() }
+        // Nome curto e oculto, qualquer que seja o tamanho do nome do arquivo do aluno.
+        val temp = Files.createTempFile(target.parent, ".salvando-", ".tmp")
+        try {
+            // Se nem o temporário pôde ser gravado (disco cheio), o erro sobe e o arquivo do aluno fica intacto.
+            temp.writeText(content)
+            try {
+                Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+            } catch (_: IOException) {
+                // Troca recusada (sistema sem troca atômica, antivírus segurando o arquivo no Windows): grava direto.
+                target.writeText(content)
+            }
+        } finally {
+            runCatching { temp.deleteIfExists() }
+        }
     }
 
     override fun createFile(path: String, content: String) {
