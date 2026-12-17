@@ -65,8 +65,9 @@ fun IsolatedPreviewHost(
             }
         }
     }
-    DisposableEffect(panel) { onDispose { panel.release() } }
     SwingPanel(factory = { panel }, modifier = modifier.fillMaxSize())
+    // Depois do SwingPanel: efeitos saem na ordem inversa, então o painel some antes de o SwingPanel soltá-lo.
+    DisposableEffect(panel) { onDispose { panel.release() } }
 }
 
 /**
