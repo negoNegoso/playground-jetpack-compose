@@ -111,14 +111,14 @@ class ClassroomClient(
     private val tracker = ExamTracker(clock)
     private val pending: PendingDelivery? = pendingDir?.let { PendingDelivery(it) }
 
-    /** A prova em andamento, para a tela do aluno. Nulo sem prova. */
-    val exam: StateFlow<ExamView?> = tracker.view
+    /** As provas do aluno (várias ao mesmo tempo), em ordem de chegada, para a tela. Vazia sem prova. */
+    val exams: StateFlow<List<ExamView>> = tracker.views
 
-    /** Segundos que faltam (prova com horário), no relógio do professor. Nulo sem horário ou sem prova. */
-    fun remainingMillisOrNull(): Long? = tracker.remainingMillis()
+    /** Quanto falta da prova [examId] (com horário), no relógio do professor. Nulo sem horário ou sem a prova. */
+    fun remainingMillisOrNull(examId: String): Long? = tracker.remainingMillis(examId)
 
-    /** Tempo de prova que já passou. Nulo sem prova. */
-    fun elapsedMillisOrNull(): Long? = tracker.elapsedMillis()
+    /** Tempo da prova [examId] que já passou. Nulo sem a prova. */
+    fun elapsedMillisOrNull(examId: String): Long? = tracker.elapsedMillis(examId)
 
     private val latestCode = MutableStateFlow<LiveCode?>(null)
     private val latestFrame = MutableStateFlow<FramePng?>(null)
@@ -154,8 +154,10 @@ class ClassroomClient(
         scope.launch {
             while (isActive) {
                 delay(OFFLINE_CHECK_MILLIS)
-                runCatching { checkOfflineEnd() }
-                runCatching { tracker.view.value?.let { tracker.imageTimedOut(it.examId) } }
+                tracker.views.value.forEach { view ->
+                    runCatching { checkOfflineEnd(view.examId) }
+                    runCatching { tracker.imageTimedOut(view.examId) }
+                }
             }
         }
     }
@@ -341,11 +343,11 @@ class ClassroomClient(
     }
 
     /**
-     * "Entregar agora": manda a cópia atual antes do fim. Pode repetir até o fim; vale a última.
+     * "Entregar agora" da prova [examId]: manda a cópia atual antes do fim. Pode repetir até o fim; vale a última.
      * Sem conexão, a cópia fica pendente e vai ao reconectar.
      */
-    fun submitNow() {
-        val view = tracker.view.value ?: return
+    fun submitNow(examId: String) {
+        val view = tracker.view(examId) ?: return
         if (view.ended || view.receipt != null) return
         scope.launch(BlockingIo.dispatcher) {
             runCatching {
@@ -364,12 +366,12 @@ class ClassroomClient(
      * entrega o que [endedExamAnswers] montar das pastas guardadas.
      */
     private fun endExam(channel: JsonLineChannel, message: TeacherMessage.ExamEnded) {
-        val view = tracker.view.value?.takeIf { it.examId == message.examId }
+        val view = tracker.view(message.examId)
         if (view == null) {
             submitReopened(channel, message.examId)
             return
         }
-        val late = tracker.lateForEnd()
+        val late = tracker.lateForEnd(message.examId)
         tracker.ended(message.examId, message.serverNowMillis)
         if (view.receipt != null) return
         submitExam(channel, message.examId, late)
@@ -392,13 +394,13 @@ class ClassroomClient(
     }
 
     /**
-     * Sem conexão no fim: o tempo acabou aqui. Guarda a cópia da pasta (atrasada por rede) para
+     * Sem conexão no fim da prova [examId]: o tempo acabou aqui. Guarda a cópia da pasta (atrasada por rede) para
      * entregar ao reconectar. Com conexão, quem avisa o fim é o professor.
      */
-    private fun checkOfflineEnd() {
-        val view = tracker.view.value ?: return
+    private fun checkOfflineEnd(examId: String) {
+        val view = tracker.view(examId) ?: return
         if (view.ended || view.receipt != null || view.endsAtMillis == null) return
-        if (tracker.remainingMillis() != 0L || _state.value is ConnectionState.Connected) return
+        if (tracker.remainingMillis(examId) != 0L || _state.value is ConnectionState.Connected) return
         tracker.endedLocally(view.examId)
         pending?.save(view.examId, fittedAnswers(view.examId), clock(), lateByNetwork = true)
     }

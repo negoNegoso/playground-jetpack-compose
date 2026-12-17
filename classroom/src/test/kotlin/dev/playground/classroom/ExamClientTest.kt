@@ -71,11 +71,11 @@ class ExamClientTest {
         client.start()
         withTimeout(10_000) { while (client.state.value !is ConnectionState.Connected) delay(20) }
         assertTrue(server.startExam("Prova 1", pratica(mapOf("Main.kt" to "fun main() {}")), emptyMap(), durationMinutes = null))
-        withTimeout(10_000) { while (client.exam.value == null) delay(20) }
+        withTimeout(10_000) { while (client.exams.value.lastOrNull() == null) delay(20) }
         assertTrue(server.endExam()) // prova sem horário: só termina quando o professor encerra
-        withTimeout(10_000) { while (client.exam.value?.receipt == null) delay(20) }
+        withTimeout(10_000) { while (client.exams.value.lastOrNull()?.receipt == null) delay(20) }
 
-        val view = client.exam.value!!
+        val view = client.exams.value.lastOrNull()!!
         assertNotNull(view.receipt)
         // Caminho direto: aceita no prazo, sem recusa antes e sem queda de conexão (nada de reenvio ao reconectar).
         assertFalse(view.receipt!!.lateByNetwork)
@@ -104,9 +104,9 @@ class ExamClientTest {
             ExamQuestion.Practical("Programe.", project = mapOf("Main.kt" to "fun main() {}")),
         )
         assertTrue(server.startExam("Prova Q", questions, mapOf("fig.png" to bytes), durationMinutes = null))
-        withTimeout(10_000) { while (client.exam.value?.images?.get("fig.png") !is QuestionImage.Ready) delay(20) }
+        withTimeout(10_000) { while (client.exams.value.lastOrNull()?.images?.get("fig.png") !is QuestionImage.Ready) delay(20) }
 
-        val view = client.exam.value!!
+        val view = client.exams.value.lastOrNull()!!
         assertEquals(listOf("essay", "practical"), view.questions.map { it.kind })
         assertContentEquals(bytes, (view.images.getValue("fig.png") as QuestionImage.Ready).bytes)
         client.stop()
@@ -141,11 +141,11 @@ class ExamClientTest {
         val now = AtomicLong(1_000_000L)
         val client = client(fake.localPort, clock = now::get)
         client.start()
-        withTimeout(10_000) { while (client.exam.value?.images?.get("hash.png") != QuestionImage.Failed) delay(20) }
-        assertEquals(QuestionImage.Loading, client.exam.value!!.images["sumiu.png"])
+        withTimeout(10_000) { while (client.exams.value.lastOrNull()?.images?.get("hash.png") != QuestionImage.Failed) delay(20) }
+        assertEquals(QuestionImage.Loading, client.exams.value.lastOrNull()!!.images["sumiu.png"])
 
         now.addAndGet(30_000L) // 30 s no relógio do aluno sem a segunda imagem chegar
-        withTimeout(10_000) { while (client.exam.value?.images?.get("sumiu.png") != QuestionImage.Failed) delay(20) }
+        withTimeout(10_000) { while (client.exams.value.lastOrNull()?.images?.get("sumiu.png") != QuestionImage.Failed) delay(20) }
         assertIs<ConnectionState.Connected>(client.state.value)
 
         client.stop()
@@ -173,11 +173,11 @@ class ExamClientTest {
         withTimeout(10_000) { while (client.state.value !is ConnectionState.Connected) delay(20) }
         val questions = listOf(ExamQuestion.Essay("Explique."), ExamQuestion.Practical("Programe.", project = mapOf("Main.kt" to "fun main() {}")))
         assertTrue(server.startExam("Prova G", questions, emptyMap(), durationMinutes = null))
-        withTimeout(10_000) { while (client.exam.value == null) delay(20) }
+        withTimeout(10_000) { while (client.exams.value.lastOrNull() == null) delay(20) }
         assertTrue(server.endExam())
-        withTimeout(10_000) { while (client.exam.value?.receipt == null) delay(20) }
+        withTimeout(10_000) { while (client.exams.value.lastOrNull()?.receipt == null) delay(20) }
 
-        val view = client.exam.value!!
+        val view = client.exams.value.lastOrNull()!!
         assertEquals(listOf(2), view.oversized)
         assertEquals(0, view.receipt!!.droppedFiles, "o professor recebe tudo que foi enviado, sem cortar nada")
         val delivery = server.exam.runs.value.single().deliveries.getValue("PC-09")
@@ -187,6 +187,46 @@ class ExamClientTest {
         client.stop()
         server.stop()
         pendingDir.toFile().deleteRecursively()
+        Unit
+    }
+
+    @Test
+    fun duasProvasAoMesmoTempoCadaFimEntregaSoAsRespostasDela() = runBlocking {
+        val server = ClassroomServer("Prof", parent, tcpPort = 0, discoveryPort = 0, keepAliveMillis = 50_000, readTimeoutMillis = 60_000)
+        val port = server.start()
+        val ids = mutableMapOf<String, String>() // título -> id, preenchido quando cada prova chega
+        val client = ClassroomClient(
+            discovery = { listOf(TeacherEndpoint("127.0.0.1", port, "Prof")) },
+            parentScope = parent,
+            machine = { MachineInfo("PC-11", "aluno", "Linux") },
+            retryMillis = 10,
+            keepAliveMillis = 50_000,
+            examAnswers = { id -> mapOf("questao-1.md" to "Resposta de " + ids.entries.first { it.value == id }.key) },
+        )
+        client.start()
+        withTimeout(10_000) { while (client.state.value !is ConnectionState.Connected) delay(20) }
+        assertTrue(server.startExam("LDDM", pratica(mapOf("Main.kt" to "a")), emptyMap(), durationMinutes = null))
+        assertTrue(server.startExam("PDMII", pratica(mapOf("Main.kt" to "b")), emptyMap(), durationMinutes = null))
+        withTimeout(10_000) { while (client.exams.value.size < 2) delay(20) }
+        client.exams.value.forEach { ids[it.title] = it.examId }
+
+        assertTrue(server.endExam(ids.getValue("LDDM")))
+        withTimeout(10_000) { while (client.exams.value.first().receipt == null) delay(20) }
+        val (lddm, pdmii) = client.exams.value
+        assertTrue(lddm.ended)
+        assertFalse(pdmii.ended, "a outra prova continua aberta")
+        assertNull(pdmii.receipt)
+        val runs = server.exam.runs.value.associateBy { it.title }
+        assertEquals("Resposta de LDDM", runs.getValue("LDDM").deliveries.getValue("PC-11").files["questao-1.md"])
+        assertTrue("PC-11" !in runs.getValue("PDMII").deliveries)
+
+        client.submitNow(ids.getValue("PDMII"))
+        withTimeout(10_000) { while (client.exams.value.last().receipt == null) delay(20) }
+        val pdmiiDelivery = server.exam.runs.value.single { it.title == "PDMII" }.deliveries.getValue("PC-11")
+        assertEquals("Resposta de PDMII", pdmiiDelivery.files["questao-1.md"])
+
+        client.stop()
+        server.stop()
         Unit
     }
 
@@ -202,9 +242,9 @@ class ExamClientTest {
         first.start()
         withTimeout(10_000) { while (first.state.value !is ConnectionState.Connected) delay(20) }
         assertTrue(server.startExam(title, pratica(mapOf("Main.kt" to "fun main() {}")), emptyMap(), durationMinutes = null))
-        withTimeout(10_000) { while (first.exam.value == null) delay(20) }
+        withTimeout(10_000) { while (first.exams.value.lastOrNull() == null) delay(20) }
         first.stop()
-        return first.exam.value!!.examId
+        return first.exams.value.lastOrNull()!!.examId
     }
 
     /** Achado 3 da revisão final: o app reabre depois do fim, sem a prova na memória, e ainda entrega (atrasada por rede). */
@@ -231,7 +271,7 @@ class ExamClientTest {
         assertTrue(delivery.lateByNetwork)
         assertEquals(mapOf("questao-1/Main.kt" to "fun main() { println(1) }"), delivery.files)
         assertEquals(listOf(examId), asked)
-        assertNull(reopened.exam.value, "sem a prova na memória, a tela não volta a mostrar a prova")
+        assertTrue(reopened.exams.value.isEmpty(), "sem a prova na memória, a tela não volta a mostrar a prova")
         reopened.stop()
         server.stop()
     }
