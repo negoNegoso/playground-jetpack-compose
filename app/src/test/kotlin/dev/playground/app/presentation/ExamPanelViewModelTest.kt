@@ -172,6 +172,23 @@ class ExamPanelViewModelTest {
     }
 
     @Test
+    fun `prova encerrada antes da gravacao atrasada nao mostra erro`() = runTest {
+        val f = fixture()
+        f.start()
+        runCurrent()
+
+        f.viewModel.typeAnswer("resposta")
+        // A prova acaba e as pastas travam com a gravação da pausa ainda na fila (ela não vê o fim).
+        f.examView.value = view.copy(ended = true)
+        f.folders.value?.let(f.exam::lock)
+        advanceTimeBy(3_000)
+        runCurrent()
+
+        assertNull(f.viewModel.state.value?.essay?.saveError, "nada de \"não foi salva\" depois do fim")
+        assertEquals("resposta", f.viewModel.delivery(f.folders.value!!)["questao-1.md"], "a entrega leva o texto")
+    }
+
+    @Test
     fun `cada tecla adia a gravacao e grava so o ultimo texto`() = runTest {
         val f = fixture()
         f.start()

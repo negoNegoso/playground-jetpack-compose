@@ -111,9 +111,14 @@ class WorkspaceStore(
         lateinit var save: Job
         save = scope.launch(ioDispatcher, start = CoroutineStart.LAZY) {
             delay(saveDelayMillis)
-            deadlines.remove(path)?.cancel()
-            // Gravado: sai da fila, para o app que fecha não reescrever o que já está no disco.
-            if (pendingSaves.remove(path, save)) writeLatest(path)
+            synchronized(writeLock) {
+                // Outra tecla (ou o flush) já tomou o lugar desta gravação: quem está na fila grava.
+                if (pendingSaves[path] !== save) return@synchronized
+                writeLatest(path)
+                // Gravado: sai da fila, para o app que fecha não reescrever o que já está no disco.
+                pendingSaves.remove(path, save)
+                deadlines.remove(path)?.cancel()
+            }
         }
         pendingSaves[path] = save
         save.start()
@@ -208,15 +213,18 @@ class WorkspaceStore(
     /** Grava já o que estava pendente antes de mover, para não perder digitação. */
     private fun flushPendingUnder(folder: String) {
         pendingSaves.keys.filter { folder.isEmpty() || WorkspacePaths.isSameOrInside(it, folder) }.toList().forEach { path ->
-            pendingSaves.remove(path)?.cancel() ?: return@forEach // a gravação da pausa já levou
-            deadlines.remove(path)?.cancel()
-            writeLatest(path)
+            // Na trava: se a gravação da pausa já tirou o arquivo da fila, ela também já terminou de gravar.
+            synchronized(writeLock) {
+                pendingSaves.remove(path)?.cancel() ?: return@synchronized
+                deadlines.remove(path)?.cancel()
+                writeLatest(path)
+            }
         }
     }
 
     /**
-     * Grava o texto mais novo de [path], se o arquivo ainda existe. Uma gravação por vez ([writeLock]): ao
-     * encerrar o app, a gravação de emergência roda em outra thread junto com a da pausa.
+     * Grava o texto mais novo de [path], se o arquivo ainda existe. Uma gravação por vez ([writeLock], reentrante):
+     * ao encerrar o app, a gravação de emergência roda em outra thread junto com a da pausa.
      */
     private fun writeLatest(path: String) = synchronized(writeLock) {
         _snapshot.value.files[path]?.let { latest -> safely { writeFile(path, latest) } }

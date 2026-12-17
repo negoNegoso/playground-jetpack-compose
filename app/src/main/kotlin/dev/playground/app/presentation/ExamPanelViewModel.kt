@@ -59,7 +59,7 @@ class ExamPanelViewModel(
      * o painel não sumir e voltar a cada troca de aba (o layout dos painéis do aluno recomeçaria). Trocar de
      * aba só muda [exam]; esta lista já está em dia, então o painel nunca vê um estado misturado.
      */
-    allExams: StateFlow<List<ExamView>> = MutableStateFlow(emptyList()),
+    private val allExams: StateFlow<List<ExamView>> = MutableStateFlow(emptyList()),
     /**
      * Onde rodam as gravações das respostas. No app, um escopo que não depende da tela
      * ([dev.playground.app.crash.saveScope]): um erro na tela não pode descartar o que o aluno digitou.
@@ -131,6 +131,15 @@ class ExamPanelViewModel(
         return view to folders.value?.takeIf { it.examId == view.examId }
     }
 
+    /**
+     * Se a prova [examId] ainda aceita resposta. Encerrada, o fim da prova já gravou os rascunhos antes de travar
+     * as pastas: uma gravação atrasada só mostraria "não foi salva".
+     */
+    private fun isOpen(examId: String): Boolean {
+        val view = exam.value?.takeIf { it.examId == examId } ?: allExams.value.firstOrNull { it.examId == examId }
+        return view?.isClosed() != true
+    }
+
     /** Sessão da prova [examId] (vazia se ainda não há). */
     private fun sessionOf(examId: String): Session = sessions.value[examId] ?: Session()
 
@@ -161,7 +170,7 @@ class ExamPanelViewModel(
             // Só a própria entrada: uma mais nova da mesma questão continua para o flush.
             pendingSaves.remove(key, entry)
             deadlines.remove(key)?.cancel()
-            save(folders, number, answer)
+            if (isOpen(view.examId)) save(folders, number, answer)
         }
         entry = PendingSave(folders, number, job)
         pendingSaves[key] = entry
@@ -171,7 +180,7 @@ class ExamPanelViewModel(
                 delay(maxSaveDelayMillis)
                 deadlines.remove(key)
                 // O texto mais novo da caixa; a pausa ainda grava o que vier depois.
-                sessionOf(view.examId).drafts[number]?.let { save(folders, number, it) }
+                if (isOpen(view.examId)) sessionOf(view.examId).drafts[number]?.let { save(folders, number, it) }
             }
         }
     }

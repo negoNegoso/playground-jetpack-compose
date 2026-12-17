@@ -1,7 +1,6 @@
 package dev.playground.app.workspace
 
 import java.io.IOException
-import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.FileVisitResult
 import java.nio.file.Files
 import java.nio.file.Path
@@ -10,6 +9,7 @@ import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
 import java.nio.file.attribute.BasicFileAttributes
 import kotlin.io.path.createDirectories
+import kotlin.io.path.deleteIfExists
 import kotlin.io.path.deleteRecursively
 import kotlin.io.path.exists
 import kotlin.io.path.moveTo
@@ -64,11 +64,14 @@ class FileSystemWorkspaceRepository(private val root: Path) : WorkspaceRepositor
     override fun writeFile(path: String, content: String) {
         val target = resolve(path).also { it.parent.createDirectories() }
         val temp = target.resolveSibling(".${target.fileName}.salvando")
-        temp.writeText(content)
         try {
+            temp.writeText(content)
             Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-        } catch (_: AtomicMoveNotSupportedException) {
-            Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING)
+        } catch (_: IOException) {
+            // Troca recusada (sistema sem troca atômica, antivírus segurando o arquivo no Windows): grava direto.
+            target.writeText(content)
+        } finally {
+            temp.deleteIfExists()
         }
     }
 
