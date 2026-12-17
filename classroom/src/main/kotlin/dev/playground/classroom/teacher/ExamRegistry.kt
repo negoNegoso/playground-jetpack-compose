@@ -112,6 +112,7 @@ class ExamRegistry(private val clock: () -> Long = System::currentTimeMillis) {
         target: ExamTarget = ExamTarget.AllFree,
     ): Boolean {
         if (durationMinutes != null && durationMinutes !in MIN_MINUTES..MAX_MINUTES) return false
+        expireIfDue() // prova com horário que acabou agora não conta como aberta
         val now = clock()
         val cleanTitle = AssignmentRules.sanitize(Assignment(title, emptyMap())).title
         val cleanQuestions = questions.map { question ->

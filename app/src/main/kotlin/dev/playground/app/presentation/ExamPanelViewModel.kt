@@ -95,7 +95,7 @@ class ExamPanelViewModel(
 
     /** A prova mostrada e se ela fica no painel mesmo entregue (há outra prova aberta). */
     private val shownExam: Flow<Pair<ExamView?, Boolean>> = combine(exam, allExams) { view, all ->
-        view to all.any { it.examId != view?.examId && !it.isFinished() }
+        view to all.any { it.examId != view?.examId && !it.isDelivered() }
     }
 
     /** Estado do painel; nulo sem prova ou depois da entrega (com outra prova aberta, fica só para leitura). */
@@ -302,5 +302,5 @@ class ExamPanelViewModel(
     }
 }
 
-/** Prova que acabou de vez para o aluno: entregue ou recusada. */
-private fun ExamView.isFinished(): Boolean = ended && (receipt != null || refusal != null)
+/** Prova entregue: a mesma regra que tira o painel (assim o painel não some e volta entre duas abas). */
+private fun ExamView.isDelivered(): Boolean = ended && receipt != null
