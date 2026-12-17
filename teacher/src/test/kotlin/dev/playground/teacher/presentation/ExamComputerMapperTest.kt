@@ -21,24 +21,24 @@ class ExamComputerMapperTest {
     fun listaSoOsConectadosEmOrdemDeNome() {
         val choices = ExamComputerMapper.map(
             students = listOf(aluno("PC03"), aluno("PC01"), aluno("PC02", offline = true)),
-            busy = emptySet(),
+            inExam = emptyMap(),
             semesterNames = emptyMap(),
         )
         assertEquals(listOf("PC01", "PC03"), choices.map { it.id })
     }
 
     @Test
-    fun detalheMostraSemestreOuQueJaEstaEmProva() {
+    fun detalheMostraSemestreEAsProvasEmQueJaEsta() {
         val choices = ExamComputerMapper.map(
             students = listOf(aluno("PC01", "s1"), aluno("PC02"), aluno("PC03", "s1")),
-            busy = setOf("PC03"),
+            inExam = mapOf("PC03" to listOf("LDDM", "PDMII")),
             semesterNames = mapOf("s1" to "2026/2"),
         )
         assertEquals(
             listOf(
-                ExamComputerChoice("PC01", "PC01", "Semestre 2026/2", busy = false),
-                ExamComputerChoice("PC02", "PC02", "Sem semestre", busy = false),
-                ExamComputerChoice("PC03", "PC03", "Já está em outra prova", busy = true),
+                ExamComputerChoice("PC01", "PC01", "Semestre 2026/2"),
+                ExamComputerChoice("PC02", "PC02", "Sem semestre"),
+                ExamComputerChoice("PC03", "PC03", "Semestre 2026/2 · também em: LDDM, PDMII"),
             ),
             choices,
         )

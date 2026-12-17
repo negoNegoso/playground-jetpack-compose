@@ -6,7 +6,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class ExamRegistryVariasProvasTest {
@@ -28,17 +27,37 @@ class ExamRegistryVariasProvasTest {
     fun cadaAlunoRecebeSoAProvaDoSeuSemestre() {
         registry.start("Prova A", questions, emptyMap(), 30, ExamTarget.Semester("s1"))
         registry.start("Prova B", questions, emptyMap(), 30, ExamTarget.Semester("s3"))
-        assertEquals("Prova A", registry.claim("PC-01", "s1")?.title)
-        assertEquals("Prova B", registry.claim("PC-02", "s3")?.title)
-        assertNull(registry.claim("PC-03", null))
+        assertEquals(listOf("Prova A"), registry.claim("PC-01", "s1").map { it.title })
+        assertEquals(listOf("Prova B"), registry.claim("PC-02", "s3").map { it.title })
+        assertEquals(emptyList(), registry.claim("PC-03", null))
     }
 
     @Test
-    fun computadorFicaEmUmaProvaSo() {
-        registry.start("Prova A", questions, emptyMap(), 30, ExamTarget.AllFree)
-        assertEquals("Prova A", registry.claim("PC-01", null)?.title)
-        registry.start("Prova B", questions, emptyMap(), 30, ExamTarget.AllFree)
-        assertEquals("Prova A", registry.claim("PC-01", null)?.title)
+    fun computadorFazDuasProvasAoMesmoTempo() {
+        registry.start("LDDM", questions, emptyMap(), 30, ExamTarget.AllFree)
+        registry.start("PDMII", questions, emptyMap(), 60, ExamTarget.Semester("s1"))
+        assertEquals(listOf("LDDM", "PDMII"), registry.claim("PC-01", "s1").map { it.title })
+        assertEquals(listOf("LDDM", "PDMII"), registry.openRunsOf("PC-01").map { it.title })
+        // Já está nas duas: não recebe de novo.
+        assertEquals(emptyList(), registry.claim("PC-01", "s1"))
+    }
+
+    @Test
+    fun provaQueComecaDepoisEntraParaQuemJaEstaEmOutra() {
+        registry.start("LDDM", questions, emptyMap(), 30, ExamTarget.AllFree)
+        assertEquals(listOf("LDDM"), registry.claim("PC-01", null).map { it.title })
+        registry.start("PDMII", questions, emptyMap(), 30, ExamTarget.AllFree)
+        assertEquals(listOf("PDMII"), registry.claim("PC-01", null).map { it.title })
+        assertEquals(2, registry.openRunsOf("PC-01").size)
+    }
+
+    @Test
+    fun mesmaProvaDuasVezesNaoDuplica() {
+        registry.start("LDDM", questions, emptyMap(), 30, ExamTarget.AllFree)
+        registry.start("LDDM", questions, emptyMap(), 30, ExamTarget.AllFree)
+        assertEquals(listOf("LDDM"), registry.claim("PC-01", null).map { it.title })
+        assertEquals(emptyList(), registry.claim("PC-01", null))
+        assertEquals(1, registry.openRunsOf("PC-01").size)
     }
 
     @Test
@@ -52,15 +71,18 @@ class ExamRegistryVariasProvasTest {
 
     @Test
     fun encerrarUmaNaoEncerraAOutra() {
-        registry.start("Prova A", questions, emptyMap(), 30, ExamTarget.Semester("s1"))
-        registry.start("Prova B", questions, emptyMap(), 30, ExamTarget.Semester("s3"))
+        registry.start("Prova A", questions, emptyMap(), 30, ExamTarget.AllFree)
+        registry.start("Prova B", questions, emptyMap(), 30, ExamTarget.AllFree)
+        registry.claim("PC-01", null)
         assertTrue(registry.end(runOf("Prova A").id))
         assertTrue(runOf("Prova A").ended)
         assertFalse(runOf("Prova B").ended)
+        assertEquals(listOf("Prova B"), registry.openRunsOf("PC-01").map { it.title })
+        assertEquals(listOf("Prova A", "Prova B"), registry.runsOf("PC-01").map { it.title })
     }
 
     @Test
-    fun entregaDeOutraProvaEhRecusada() {
+    fun entregaDeProvaEmQueNaoEstaEhRecusada() {
         registry.start("Prova A", questions, emptyMap(), 30, ExamTarget.AllFree)
         registry.start("Prova B", questions, emptyMap(), 30, ExamTarget.Semester("s3"))
         registry.claim("PC-01", null)
@@ -69,29 +91,45 @@ class ExamRegistryVariasProvasTest {
     }
 
     @Test
-    fun ocupadosMostraQuemEstaNumaProvaQueNaoTerminou() {
+    fun entregaDeCadaProvaFicaNaSuaProva() {
         registry.start("Prova A", questions, emptyMap(), 30, ExamTarget.AllFree)
+        registry.start("Prova B", questions, emptyMap(), 30, ExamTarget.AllFree)
         registry.claim("PC-01", null)
-        assertEquals(setOf("PC-01"), registry.busy.value)
-        registry.end(runOf("Prova A").id)
-        assertEquals(emptySet(), registry.busy.value)
+        val deA = StudentMessage.ExamSubmission(runOf("Prova A").id, mapOf("a.kt" to "A"), now, lateByNetwork = false)
+        val deB = StudentMessage.ExamSubmission(runOf("Prova B").id, mapOf("b.kt" to "B"), now, lateByNetwork = false)
+        assertIs<SubmitResult.Accepted>(registry.recordSubmission("PC-01", deA))
+        assertIs<SubmitResult.Accepted>(registry.recordSubmission("PC-01", deB))
+        assertEquals(setOf("a.kt"), runOf("Prova A").deliveries.getValue("PC-01").files.keys)
+        assertEquals(setOf("b.kt"), runOf("Prova B").deliveries.getValue("PC-01").files.keys)
     }
 
     @Test
-    fun provaParaComputadoresIgnoraQuemJaEstaEmOutraProva() {
+    fun inExamListaOsTitulosDasProvasAbertas() {
         registry.start("Prova A", questions, emptyMap(), 30, ExamTarget.AllFree)
+        registry.start("Prova B", questions, emptyMap(), 30, ExamTarget.AllFree)
         registry.claim("PC-01", null)
-        registry.start("Prova B", questions, emptyMap(), 30, ExamTarget.Computers(setOf("PC-01", "PC-02")))
-        assertEquals(ExamTarget.Computers(setOf("PC-02")), runOf("Prova B").target)
+        assertEquals(mapOf("PC-01" to listOf("Prova A", "Prova B")), registry.inExam.value)
         registry.end(runOf("Prova A").id)
-        assertNull(registry.claim("PC-01", null))
+        assertEquals(mapOf("PC-01" to listOf("Prova B")), registry.inExam.value)
+        registry.end(runOf("Prova B").id)
+        assertEquals(emptyMap(), registry.inExam.value)
     }
 
     @Test
-    fun provaParaComputadoresTodosOcupadosNaoComeca() {
+    fun provaParaComputadoresAceitaQuemEstaEmOutraProva() {
         registry.start("Prova A", questions, emptyMap(), 30, ExamTarget.AllFree)
         registry.claim("PC-01", null)
-        assertFalse(registry.start("Prova B", questions, emptyMap(), 30, ExamTarget.Computers(setOf("PC-01"))))
-        assertEquals(listOf("Prova A"), registry.runs.value.map { it.title })
+        assertTrue(registry.start("Prova B", questions, emptyMap(), 30, ExamTarget.Computers(setOf("PC-01", "PC-02"))))
+        assertEquals(ExamTarget.Computers(setOf("PC-01", "PC-02")), runOf("Prova B").target)
+        assertEquals(listOf("Prova B"), registry.claim("PC-01", null).map { it.title })
+    }
+
+    @Test
+    fun provaParaComputadoresTiraQuemJaTemProvaDeMesmoTitulo() {
+        registry.start("LDDM", questions, emptyMap(), 30, ExamTarget.AllFree)
+        registry.claim("PC-01", null)
+        assertFalse(registry.start("LDDM", questions, emptyMap(), 30, ExamTarget.Computers(setOf("PC-01"))))
+        assertTrue(registry.start("LDDM", questions, emptyMap(), 30, ExamTarget.Computers(setOf("PC-01", "PC-02"))))
+        assertEquals(ExamTarget.Computers(setOf("PC-02")), registry.runs.value.last().target)
     }
 }

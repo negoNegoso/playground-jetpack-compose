@@ -87,7 +87,7 @@ class TeacherViewModel(
     private data class Updates(val library: LibraryState, val self: UpdateState)
 
     /** Alunos, código ao vivo e aluno aberto juntos (mesmo motivo). */
-    private data class ExamSnapshot(val students: List<StudentPresence>, val runs: List<ExamRun>, val busy: Set<String>)
+    private data class ExamSnapshot(val students: List<StudentPresence>, val runs: List<ExamRun>, val inExam: Map<String, List<String>>)
 
     private data class Classroom(
         val exams: ExamSnapshot,
@@ -101,8 +101,8 @@ class TeacherViewModel(
         combine(
             serverState,
             combine(
-                // Recalcula também quando uma prova começa, termina ou recebe alguém (ocupados, filtro por prova).
-                combine(server.students, server.exam.runs, server.exam.busy, ::ExamSnapshot),
+                // Recalcula também quando uma prova começa, termina ou recebe alguém (quem está em prova, filtro por prova).
+                combine(server.students, server.exam.runs, server.exam.inExam, ::ExamSnapshot),
                 server.liveWork.work,
                 selectedStudent,
                 examFilter,
@@ -120,7 +120,7 @@ class TeacherViewModel(
             val visible = classroom.exams.students.filter { presence ->
                 filterRun == null ||
                     ExamAudience.reaches(filterRun.target, presence) ||
-                    server.exam.assignedRun(presence.id)?.id == filterRun.id
+                    server.exam.runsOf(presence.id).any { it.id == filterRun.id }
             }
             val cards = visible.map { presence ->
                 val live = classroom.live[presence.id]
@@ -144,7 +144,7 @@ class TeacherViewModel(
                 notice = noticeText,
                 examComputers = ExamComputerMapper.map(
                     students = classroom.exams.students,
-                    busy = classroom.exams.busy,
+                    inExam = classroom.exams.inExam,
                     semesterNames = names,
                 ),
             )

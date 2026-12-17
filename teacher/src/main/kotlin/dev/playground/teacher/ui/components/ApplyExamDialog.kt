@@ -30,8 +30,8 @@ import dev.playground.designsystem.components.SecondaryButton
 import dev.playground.teacher.presentation.ExamComputerChoice
 
 /**
- * "Aplicar para quem?" (regra 3 da etapa 4): todos os alunos livres, um semestre
- * ou computadores escolhidos. Tocar numa linha aplica e fecha; "Escolher computadores"
+ * "Aplicar para quem?" (regra 3 da etapa 4): todos os conectados, um semestre
+ * ou computadores escolhidos. Quem já está em outra prova também recebe (v3.0.0). Tocar numa linha aplica e fecha; "Escolher computadores"
  * abre a lista de marcar. Tudo rola se a janela for baixa.
  */
 @Composable
@@ -59,7 +59,7 @@ fun ApplyExamDialog(
                 }
             } else {
                 Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-                    TargetRow("Todos os alunos livres") { apply(ExamTarget.AllFree) }
+                    TargetRow("Todos os conectados") { apply(ExamTarget.AllFree) }
                     semesters.forEach { semester ->
                         TargetRow("Semestre ${semester.name}") { apply(ExamTarget.Semester(semester.id)) }
                     }
@@ -71,8 +71,8 @@ fun ApplyExamDialog(
         },
         confirmButton = {
             if (choosingComputers) {
-                // Só ids que ainda estão na lista e livres (alguém pode ter saído ou entrado em prova).
-                val valid = computers.filter { !it.busy && it.id in selected }.mapTo(mutableSetOf()) { it.id }
+                // Só ids que ainda estão na lista (alguém pode ter saído durante a escolha).
+                val valid = computers.filter { it.id in selected }.mapTo(mutableSetOf()) { it.id }
                 PrimaryButton(onClick = { apply(ExamTarget.Computers(valid)) }, enabled = valid.isNotEmpty()) {
                     Text("Aplicar para ${valid.size}", style = MaterialTheme.typography.labelLarge)
                 }
@@ -107,7 +107,7 @@ private fun ComputerChecklist(
             Text("Nenhum computador conectado.", style = MaterialTheme.typography.bodyLarge, color = AcademicTheme.colors.text)
         }
         computers.forEach { computer ->
-            ComputerRow(computer, checked = computer.id in selected && !computer.busy) { onToggle(computer.id) }
+            ComputerRow(computer, checked = computer.id in selected) { onToggle(computer.id) }
         }
     }
 }
@@ -117,18 +117,14 @@ private fun ComputerRow(computer: ExamComputerChoice, checked: Boolean, onToggle
     Row(
         Modifier
             .fillMaxWidth()
-            .toggleable(value = checked, enabled = !computer.busy, role = Role.Checkbox, onValueChange = { onToggle() })
+            .toggleable(value = checked, role = Role.Checkbox, onValueChange = { onToggle() })
             .padding(vertical = AcademicTheme.spacing.listRowVertical),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(AcademicTheme.spacing.stackSm),
     ) {
-        Checkbox(checked = checked, onCheckedChange = null, enabled = !computer.busy)
+        Checkbox(checked = checked, onCheckedChange = null)
         Column(Modifier.weight(1f)) {
-            Text(
-                computer.name,
-                style = MaterialTheme.typography.bodyLarge,
-                color = if (computer.busy) AcademicTheme.colors.textMuted else AcademicTheme.colors.text,
-            )
+            Text(computer.name, style = MaterialTheme.typography.bodyLarge, color = AcademicTheme.colors.text)
             Text(computer.detail, style = MaterialTheme.typography.bodySmall, color = AcademicTheme.colors.textMuted)
         }
     }

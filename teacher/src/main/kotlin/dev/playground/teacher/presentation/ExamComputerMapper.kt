@@ -8,32 +8,30 @@ import dev.playground.classroom.teacher.StudentPresence
 data class ExamComputerChoice(
     val id: String,
     val name: String,
-    /** "Semestre 2026/2", "Sem semestre" ou "Já está em outra prova". */
+    /** "Semestre 2026/2" ou "Sem semestre", seguido de " · também em: LDDM" se já está em provas abertas. */
     val detail: String,
-    /** Já está numa prova que não terminou: aparece, mas não pode ser marcado. */
-    val busy: Boolean,
 )
 
 /** Monta a lista de computadores que podem receber uma prova (regra 4b: alvo "computadores escolhidos"). */
 object ExamComputerMapper {
-    /** Só os conectados, em ordem de nome. [busy]: ids que já estão numa prova que não terminou. */
+    /**
+     * Só os conectados, em ordem de nome. [inExam]: títulos das provas abertas de cada computador; quem já está
+     * em prova pode ser marcado (v3.0.0: várias provas ao mesmo tempo), a linha só informa em quais.
+     */
     fun map(
         students: List<StudentPresence>,
-        busy: Set<String>,
+        inExam: Map<String, List<String>>,
         semesterNames: Map<String, String>,
     ): List<ExamComputerChoice> = students
         .filter { it.isOnline }
         .sortedBy { it.machine.hostName.lowercase() }
         .map { presence ->
-            val isBusy = presence.id in busy
+            val semester = presence.semesterId?.let(semesterNames::get)?.let { "Semestre $it" } ?: "Sem semestre"
+            val exams = inExam[presence.id].orEmpty()
             ExamComputerChoice(
                 id = presence.id,
                 name = presence.machine.hostName,
-                detail = when {
-                    isBusy -> "Já está em outra prova"
-                    else -> presence.semesterId?.let(semesterNames::get)?.let { "Semestre $it" } ?: "Sem semestre"
-                },
-                busy = isBusy,
+                detail = if (exams.isEmpty()) semester else "$semester · também em: ${exams.joinToString(", ")}",
             )
         }
 }
