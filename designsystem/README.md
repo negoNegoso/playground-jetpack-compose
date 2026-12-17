@@ -21,6 +21,7 @@ seguem o catálogo do canvas.
 | `AcademicTypography.kt` | Escala tipográfica (Hanken Grotesk embutida). |
 | `AcademicShapes.kt` | Raios de canto (cards em 16 dp). |
 | `AcademicSizes.kt` | Medidas fixas (barras, painéis, diálogos, imagem do enunciado, caixa da dissertativa, visualizador de imagem) e as larguras de painel em que a ação do cabeçalho vira ícone (`panelActionLabelMinWidth`) e a pílula de status sai (`panelStatusMinWidth`). |
+| `AcademicPhoneFrame.kt` | Cores e medidas da moldura de celular do preview (`PhoneFrame`), normais e compactas (até `compactMaxWidth`, 360 dp). Cores fixas de aparelho, fora do tema, porque a moldura vive na composição isolada do preview. |
 | `AcademicSpacing.kt` | Espaçamentos (`stackSm`, `stackMd`, `gutter`, …). |
 | `AcademicBreakpoints.kt` | Faixas de largura: `Compact` até 600 dp, `Medium` até 840 dp, `Expanded` acima. `widthClassOf(dp)` diz a faixa. |
 | `AcademicTheme.kt` | Monta o tema (`AcademicTheme { ... }`) e expõe `colors`, `spacing`. |
@@ -56,3 +57,4 @@ seguem o catálogo do canvas.
 | `ImageViewerDialog` | `ImageViewerDialog.kt` | Imagem ampliada em janela própria e redimensionável (`PlaygroundDialog`), com "−", "Caber", "+" e "Fechar"; rola quando o zoom passa da janela. Recebe o `ImageBitmap` de `decodeStatementImage`. |
 | `PanelTabs` | `PanelTabs.kt` | Abas que trocam o painel mostrado em janela estreita (ex.: "Prova", "Editor", "Preview" durante a prova em 360 dp). Dividem a largura por igual; a escolhida fica em vermelho com traço. |
 | `PanelActionButton` | `PanelActionButton.kt` | Ação no cabeçalho de um painel (ex.: "Salvar como imagem" no Preview), botão utilitário pequeno. `compact = true` deixa só o glifo (quadrado, sem a largura mínima do Material), com o rótulo como descrição e dica ao passar o mouse. Desativado, a dica mostra `hint` (ex.: "Rode o código para ter um preview."). |
+| `PhoneFrame` | `PhoneFrame.kt` | Moldura de celular em volta do preview do aluno: corpo, tela arredondada, barra de status com hora, câmera e bateria. A tela ocupa o espaço recebido (sem tamanho fixo de aparelho); até 360 dp de largura a moldura fica compacta. Não lê o tema. Tags de teste em `PhoneFrameTags`. |
