@@ -35,7 +35,7 @@ cara de emulador e o aluno sentir que está fazendo um app Android de verdade.
 3. Imagem pronta de celular. Descartada: estica mal, e a tela muda de formato o tempo todo.
 
 ## Decisões
-- `PhoneFrame(modifier, compact: Boolean, content)` no `designsystem/components`, com KDoc,
+- `PhoneFrame(time, modifier, content)` (decide sozinho o modo compacto pela própria largura) no `designsystem/components`, com KDoc,
   entra antes no catálogo do canvas "Playground: fluxos e telas" (Sistema → Catálogo) e na
   tela Aluno do preview, com variações por largura.
 - Barra de status ocupa altura de verdade (o conteúdo começa abaixo dela), como num celular.
