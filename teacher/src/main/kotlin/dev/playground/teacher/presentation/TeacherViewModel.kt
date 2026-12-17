@@ -87,7 +87,7 @@ class TeacherViewModel(
     private data class Updates(val library: LibraryState, val self: UpdateState)
 
     /** Alunos, código ao vivo e aluno aberto juntos (mesmo motivo). */
-    private data class ExamSnapshot(val students: List<StudentPresence>, val runs: List<ExamRun>, val busy: Set<String>)
+    private data class ExamSnapshot(val students: List<StudentPresence>, val runs: List<ExamRun>, val inExam: Map<String, List<String>>)
 
     private data class Classroom(
         val exams: ExamSnapshot,
@@ -101,8 +101,8 @@ class TeacherViewModel(
         combine(
             serverState,
             combine(
-                // Recalcula também quando uma prova começa, termina ou recebe alguém (ocupados, filtro por prova).
-                combine(server.students, server.exam.runs, server.exam.busy, ::ExamSnapshot),
+                // Recalcula também quando uma prova começa, termina ou recebe alguém (quem está em prova, filtro por prova).
+                combine(server.students, server.exam.runs, server.exam.inExam, ::ExamSnapshot),
                 server.liveWork.work,
                 selectedStudent,
                 examFilter,
@@ -120,7 +120,7 @@ class TeacherViewModel(
             val visible = classroom.exams.students.filter { presence ->
                 filterRun == null ||
                     ExamAudience.reaches(filterRun.target, presence) ||
-                    server.exam.assignedRun(presence.id)?.id == filterRun.id
+                    server.exam.runsOf(presence.id).any { it.id == filterRun.id }
             }
             val cards = visible.map { presence ->
                 val live = classroom.live[presence.id]
@@ -144,7 +144,7 @@ class TeacherViewModel(
                 notice = noticeText,
                 examComputers = ExamComputerMapper.map(
                     students = classroom.exams.students,
-                    busy = classroom.exams.busy,
+                    inExam = classroom.exams.inExam,
                     semesterNames = names,
                 ),
             )
@@ -280,8 +280,8 @@ class TeacherViewModel(
             showNotice(
                 when {
                     started -> (listOf("Prova \"${template.title}\" começou.") + missing).joinToString(" ")
-                    target is ExamTarget.Computers -> "Os computadores escolhidos já estão em outra prova."
-                    else -> "Não foi possível começar a prova agora."
+                    target is ExamTarget.Computers -> "Os computadores escolhidos já estão na prova \"${template.title}\"."
+                    else -> "A prova \"${template.title}\" já está aberta para esses alunos."
                 },
             )
         }
@@ -391,7 +391,7 @@ class TeacherViewModel(
                 if (server.startExam(assignment.title, listOf(question), emptyMap(), durationMinutes)) {
                     "Prova \"${assignment.title}\" começou."
                 } else {
-                    "Já há uma prova em andamento. Encerre a atual antes de começar outra."
+                    "A prova \"${assignment.title}\" já está aberta para todos os conectados."
                 }
             }.getOrElse {
                 // A pasta cabe no limite do enunciado, mas a prova inteira passaria do que o aluno aceita.

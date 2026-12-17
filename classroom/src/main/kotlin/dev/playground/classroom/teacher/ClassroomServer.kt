@@ -117,7 +117,7 @@ class ClassroomServer(
      * a prova dele já foi definida pelo semestre anterior. Falso se recusou.
      */
     fun changeSemester(studentId: String, semesterId: String?): Boolean {
-        if (exam.assignedRun(studentId)?.ended == false) return false
+        if (exam.openRunsOf(studentId).isNotEmpty()) return false
         registry.semesterChanged(studentId, semesterId)
         return true
     }
@@ -129,13 +129,16 @@ class ClassroomServer(
         broadcast(TeacherMessage.SemestersAvailable(options))
     }
 
-    /** Aluno escolheu o semestre ao conectar. Se há prova desse semestre, ele entra nela agora. */
+    /** Serializa "quem recebe qual prova" (conexão, semestre escolhido, prova nova): cada prova chega uma vez só. */
+    private val examOfferLock = Any()
+
+    /** Aluno escolheu o semestre ao conectar. Se há provas desse semestre, ele entra nelas agora (e continua nas que já fazia). */
     private fun chooseSemester(studentId: String, session: StudentSession?, semesterId: String?) {
         registry.semesterChanged(studentId, semesterId)
-        // Já em prova (regra 4a): continua nela e não recebe a prova de novo.
-        if (exam.assignedRun(studentId)?.ended == false) return
-        exam.claim(studentId, semesterId)?.let { run ->
-            session?.let { current -> examLines(run).forEach(current::enqueue) }
+        synchronized(examOfferLock) {
+            exam.claim(studentId, semesterId).forEach { run ->
+                session?.let { current -> examLines(run).forEach(current::enqueue) }
+            }
         }
     }
 
@@ -171,13 +174,16 @@ class ClassroomServer(
         return true
     }
 
-    /** Manda a prova para os conectados que o alvo alcança e ainda não estão em outra prova. */
-    private fun offerExam(run: ExamRun) {
+    /** Manda a prova para os conectados que o alvo alcança, mesmo os que já estão em outra prova. */
+    private fun offerExam(run: ExamRun) = synchronized(examOfferLock) {
         val lines by lazy { examLines(run) } // codifica as imagens uma vez para a turma toda
-        sessions.values.forEach { session ->
-            val semester = registry.students.value.firstOrNull { it.id == session.studentId }?.semesterId
-            if (exam.claim(session.studentId, semester)?.id == run.id) {
-                lines.forEach(session::enqueue)
+        // Uma vez por computador: com uma conexão antiga do mesmo computador ainda na lista, a prova vai para
+        // todas as conexões dele (a viva inclusive), não só para a primeira que aparecer.
+        sessions.values.groupBy { it.studentId }.forEach { (studentId, studentSessions) ->
+            val semester = registry.students.value.firstOrNull { it.id == studentId }?.semesterId
+            exam.claim(studentId, semester).forEach { claimed ->
+                val claimedLines = if (claimed.id == run.id) lines else examLines(claimed)
+                studentSessions.forEach { session -> claimedLines.forEach(session::enqueue) }
             }
         }
     }
@@ -351,17 +357,25 @@ class ClassroomServer(
             val welcomeSettings = _settings.value
             val welcomeUpdatePort = updatePort
             current.enqueue(encode(TeacherMessage.Welcome(teacherName, welcomeSettings, welcomeUpdatePort)))
-            sessions[sessionId] = current
+            // A sessão fica visível e recebe as provas no mesmo passo que offerExam: uma prova que começa
+            // agora chega uma vez só (por aqui ou por lá), nunca nas duas.
+            synchronized(examOfferLock) {
+                sessions[sessionId] = current
+                // Provas rodando quando o aluno conectou: ele entra em cada uma (nova ou de antes da queda) com o tempo que falta.
+                exam.claim(studentId, hello.semesterId)
+                exam.runsOf(studentId).forEach { run ->
+                    if (!run.ended) {
+                        examLines(run).forEach(current::enqueue)
+                    } else if (studentId !in run.deliveries) {
+                        // Encerrada sem entrega dele: quem caiu no meio manda a cópia da pasta, marcada como atrasada.
+                        current.enqueue(encode(TeacherMessage.ExamEnded(run.id, System.currentTimeMillis())))
+                    }
+                }
+            }
             // Mudou entre o Welcome e a sessão ficar visível? O broadcast não pegou este aluno: reenvia.
             _settings.value.takeIf { it != welcomeSettings }?.let { current.enqueue(encode(TeacherMessage.SettingsChanged(it))) }
             updatePort?.takeIf { it != welcomeUpdatePort }?.let { current.enqueue(encode(TeacherMessage.UpdateAvailable(it))) }
             semesterOptions.value.takeIf { it.isNotEmpty() }?.let { current.enqueue(encode(TeacherMessage.SemestersAvailable(it))) }
-            // Prova rodando quando o aluno conectou: ele entra com o tempo que falta.
-            (exam.claim(studentId, hello.semesterId) ?: exam.assignedRun(studentId))?.let { run ->
-                if (!run.ended) examLines(run).forEach(current::enqueue)
-                // Prova já encerrada: quem caiu no meio manda a cópia da pasta, marcada como atrasada.
-                else current.enqueue(encode(TeacherMessage.ExamEnded(run.id, System.currentTimeMillis())))
-            }
             registry.connected(sessionId, hello.machine, channel.remoteAddress, hello.status, hello.handRaised, hello.semesterId)
             val keepAliveLine = encode(TeacherMessage.KeepAlive)
             keepAlive = scope.launch {

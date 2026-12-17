@@ -26,9 +26,9 @@ import kotlin.test.assertNull
 class ApplyExamDialogTest {
     private val semesters = listOf(Semester("s1", "2026/2"), Semester("s2", "2027/1"))
     private val computers = listOf(
-        ExamComputerChoice("PC01", "PC01", "Semestre 2026/2", busy = false),
-        ExamComputerChoice("PC02", "PC02", "Sem semestre", busy = false),
-        ExamComputerChoice("PC03", "PC03", "Já está em outra prova", busy = true),
+        ExamComputerChoice("PC01", "PC01", "Semestre 2026/2"),
+        ExamComputerChoice("PC02", "PC02", "Sem semestre"),
+        ExamComputerChoice("PC03", "PC03", "Sem semestre · também em: LDDM"),
     )
 
     @Test
@@ -44,14 +44,14 @@ class ApplyExamDialogTest {
     }
 
     @Test
-    fun janelaGrandeAplicaParaTodosOsLivres() = runComposeUiTest {
+    fun janelaGrandeAplicaParaTodosOsConectados() = runComposeUiTest {
         var target: ExamTarget? = null
         setContent {
             AcademicTheme {
                 Box(Modifier.width(1280.dp)) { ApplyExamDialog("Prova 1", semesters, computers, onApply = { target = it }, onDismiss = {}) }
             }
         }
-        onNodeWithText("Todos os alunos livres").performClick()
+        onNodeWithText("Todos os conectados").performClick()
         assertEquals(ExamTarget.AllFree, target)
     }
 
@@ -73,18 +73,31 @@ class ApplyExamDialogTest {
     }
 
     @Test
-    fun janelaGrandeNaoDeixaMarcarQuemJaEstaEmProva() = runComposeUiTest {
+    fun janelaGrandeDeixaMarcarQuemJaEstaEmOutraProva() = runComposeUiTest {
         var target: ExamTarget? = null
         setContent {
             AcademicTheme {
-                Box(Modifier.width(1280.dp)) { ApplyExamDialog("Prova 1", semesters, computers, onApply = { target = it }, onDismiss = {}) }
+                Box(Modifier.width(1280.dp)) { ApplyExamDialog("Prova 2", semesters, computers, onApply = { target = it }, onDismiss = {}) }
             }
         }
         onNodeWithText("Escolher computadores", substring = true).performClick()
+        onNodeWithText("Sem semestre · também em: LDDM").assertExists()
         onNodeWithText("PC03").performClick()
-        onNodeWithText("Aplicar para 0").assertIsNotEnabled()
+        onNodeWithText("Aplicar para 1").assertIsEnabled().performClick()
+        assertEquals(ExamTarget.Computers(setOf("PC03")), target)
+    }
+
+    @Test
+    fun voltarDaListaMostraOsAlvos() = runComposeUiTest {
+        var target: ExamTarget? = null
+        setContent {
+            AcademicTheme {
+                Box(Modifier.width(360.dp)) { ApplyExamDialog("Prova 1", semesters, computers, onApply = { target = it }, onDismiss = {}) }
+            }
+        }
+        onNodeWithText("Escolher computadores", substring = true).performClick()
         onNodeWithText("Voltar").performClick()
-        onNodeWithText("Todos os alunos livres").assertExists()
+        onNodeWithText("Todos os conectados").assertExists()
         assertNull(target)
     }
 

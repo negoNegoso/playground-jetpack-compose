@@ -23,7 +23,7 @@ data class Delivery(
 
 /** Quem faz a prova (regra 3 da etapa 4): todos os livres, um semestre, ou computadores escolhidos. */
 sealed interface ExamTarget {
-    /** Todos os computadores livres, inclusive os que conectarem depois. */
+    /** Todos os computadores conectados ("Todos os conectados"), inclusive os que conectarem depois. */
     data object AllFree : ExamTarget
 
     /** Quem escolheu este semestre ao conectar, inclusive quem conectar depois (regras S2 e 6d). */
@@ -64,8 +64,9 @@ sealed interface SubmitResult {
 }
 
 /**
- * Provas da turma (etapas 4a e 4b). Várias provas podem rodar ao mesmo tempo, cada uma para um alvo.
- * Um computador fica em uma prova por vez (regra 4a). O relógio é o do professor: é dele que os alunos recebem o fim.
+ * Provas da turma (etapas 4a e 4b). Várias provas podem rodar ao mesmo tempo, cada uma para um alvo, e o mesmo
+ * computador pode estar em várias delas (v3.0.0), nunca em duas abertas com o mesmo título.
+ * O relógio é o do professor: é dele que os alunos recebem o fim.
  */
 class ExamRegistry(private val clock: () -> Long = System::currentTimeMillis) {
     private val _runs = MutableStateFlow<List<ExamRun>>(emptyList())
@@ -77,22 +78,30 @@ class ExamRegistry(private val clock: () -> Long = System::currentTimeMillis) {
     private val _current = MutableStateFlow<ExamRun?>(null)
     val current: StateFlow<ExamRun?> = _current.asStateFlow()
 
-    /** A prova em que o computador está, mesmo se já encerrou (para receber a cópia atrasada). */
+    /** Todas as provas da sessão em que o computador entrou, inclusive as encerradas (para a cópia atrasada), em ordem de início. */
     @Synchronized
-    fun assignedRun(computer: String): ExamRun? = assigned[computer]?.let { id -> _runs.value.firstOrNull { it.id == id } }
+    fun runsOf(computer: String): List<ExamRun> {
+        val ids = assigned[computer] ?: return emptyList()
+        return _runs.value.filter { it.id in ids }
+    }
 
-    /** Em qual prova cada computador está (regra 4a: uma por vez). */
-    private val assigned = mutableMapOf<String, String>()
+    /** Provas ainda abertas do computador, em ordem de início. */
+    @Synchronized
+    fun openRunsOf(computer: String): List<ExamRun> = runsOf(computer).filterNot { it.ended }
 
-    private val _busy = MutableStateFlow<Set<String>>(emptySet())
+    /** Em quais provas cada computador entrou (ids). */
+    private val assigned = mutableMapOf<String, MutableSet<String>>()
 
-    /** Computadores numa prova que ainda não terminou: não podem receber outra. */
-    val busy: StateFlow<Set<String>> = _busy.asStateFlow()
+    private val _inExam = MutableStateFlow<Map<String, List<String>>>(emptyMap())
+
+    /** Computador para os títulos das provas abertas em que ele está (sem entrada: em nenhuma). Para o diálogo "Aplicar". */
+    val inExam: StateFlow<Map<String, List<String>>> = _inExam.asStateFlow()
 
     /**
      * Inicia a prova para [target] com [questions] e os bytes das [images] (id para bytes), copiados agora.
      * Os projetos passam por [AssignmentRules.sanitize]; questão cuja imagem não veio em [images] fica sem imagem.
-     * Falso se a duração está fora de 5 a 360 minutos. A regra de composição só vale no cadastro.
+     * Falso se a duração está fora de 5 a 360 minutos, se já há prova aberta com o mesmo título para o mesmo
+     * alvo, ou se a lista de computadores fica vazia. A regra de composição só vale no cadastro.
      */
     @Synchronized
     fun start(
@@ -103,6 +112,7 @@ class ExamRegistry(private val clock: () -> Long = System::currentTimeMillis) {
         target: ExamTarget = ExamTarget.AllFree,
     ): Boolean {
         if (durationMinutes != null && durationMinutes !in MIN_MINUTES..MAX_MINUTES) return false
+        expireIfDue() // prova com horário que acabou agora não conta como aberta
         val now = clock()
         val cleanTitle = AssignmentRules.sanitize(Assignment(title, emptyMap())).title
         val cleanQuestions = questions.map { question ->
@@ -114,8 +124,12 @@ class ExamRegistry(private val clock: () -> Long = System::currentTimeMillis) {
             }
         }
         val copiedImages = cleanQuestions.mapNotNull { it.imageId }.distinct().associateWith { images.getValue(it).copyOf() }
-        // Quem já está em outra prova fica fora: não entra sozinho quando a outra terminar.
-        val finalTarget = if (target is ExamTarget.Computers) ExamTarget.Computers(target.names - _busy.value) else target
+        // Clique duplo em "Aplicar" para o mesmo alvo não abre uma segunda prova igual (ela ficaria vazia e,
+        // depois do fim da primeira, mandaria a mesma prova de novo a quem já entregou).
+        if (_runs.value.any { !it.ended && it.title == cleanTitle && it.target == target }) return false
+        // Quem já está numa prova aberta com o mesmo título fica fora (clique duplo em "Aplicar" não duplica).
+        val repeated = _inExam.value.filterValues { cleanTitle in it }.keys
+        val finalTarget = if (target is ExamTarget.Computers) ExamTarget.Computers(target.names - repeated) else target
         if (finalTarget is ExamTarget.Computers && finalTarget.names.isEmpty()) return false
         publish(
             _runs.value + ExamRun(
@@ -172,18 +186,32 @@ class ExamRegistry(private val clock: () -> Long = System::currentTimeMillis) {
     }
 
     /**
-     * A prova que este computador deve fazer agora, ou nulo. Um computador já em prova continua nela.
-     * Quem conecta depois entra na prova do seu alvo (regras 3 e 6d), se ela ainda não encerrou.
+     * As provas em que este computador entra agora: as abertas do seu alvo (regras 3 e 6d) em que ele ainda não
+     * está, em ordem de início. Pula a prova cujo título ele já tem numa prova aberta. Vazia se não há nenhuma nova.
      */
     @Synchronized
-    fun claim(computer: String, semesterId: String?): ExamRun? {
+    fun claim(computer: String, semesterId: String?): List<ExamRun> {
         expireIfDue()
-        assigned[computer]?.let { id -> _runs.value.firstOrNull { it.id == id && !it.ended }?.let { return it } }
-        val run = _runs.value.lastOrNull { !it.ended && matches(it.target, computer, semesterId) } ?: return null
-        assigned[computer] = run.id
-        publishBusy()
-        return run
+        val mine = assigned.getOrPut(computer) { mutableSetOf() }
+        val titles = openRunsOf(computer).mapTo(mutableSetOf()) { it.title }
+        val mineRuns = runsOf(computer)
+        val claimed = _runs.value.filter { run ->
+            !run.ended && run.id !in mine && matches(run.target, computer, semesterId) &&
+                !mineRuns.any { it.title == run.title && it.wasOpenWhen(run) } && titles.add(run.title)
+        }
+        if (claimed.isEmpty()) return emptyList()
+        claimed.forEach { mine += it.id }
+        publishInExam()
+        return claimed
     }
+
+    /**
+     * Esta prova (do aluno) já estava aberta quando [other] começou. Mesma prova aplicada a alvos que se
+     * cruzam (todos e um semestre): quem fez a primeira não recebe a segunda, nem depois que a primeira acaba.
+     * Aplicada de novo depois do fim, ela volta normalmente.
+     */
+    private fun ExamRun.wasOpenWhen(other: ExamRun): Boolean =
+        startedAtMillis <= other.startedAtMillis && (endedAtMillis ?: Long.MAX_VALUE) > other.startedAtMillis
 
     private fun matches(target: ExamTarget, computer: String, semesterId: String?): Boolean = when (target) {
         ExamTarget.AllFree -> true
@@ -192,19 +220,19 @@ class ExamRegistry(private val clock: () -> Long = System::currentTimeMillis) {
     }
 
     private fun publish(runs: List<ExamRun>) {
-        // Ocupados antes das provas: quem combina os dois nunca vê prova encerrada com aluno ainda ocupado.
-        _busy.value = busyIn(runs)
+        // "Em prova" antes das provas: quem combina os dois nunca vê prova encerrada com aluno ainda nela.
+        _inExam.value = inExamOf(runs)
         _runs.value = runs
         _current.value = runs.lastOrNull()
     }
 
-    private fun publishBusy() {
-        _busy.value = busyIn(_runs.value)
+    private fun publishInExam() {
+        _inExam.value = inExamOf(_runs.value)
     }
 
-    private fun busyIn(runs: List<ExamRun>): Set<String> {
-        val running = runs.filterNot { it.ended }.mapTo(mutableSetOf()) { it.id }
-        return assigned.filterValues { it in running }.keys.toSet()
+    private fun inExamOf(runs: List<ExamRun>): Map<String, List<String>> {
+        val open = runs.filterNot { it.ended }
+        return assigned.mapValues { (_, ids) -> open.filter { it.id in ids }.map { it.title } }.filterValues { it.isNotEmpty() }
     }
 
     /**
@@ -218,8 +246,8 @@ class ExamRegistry(private val clock: () -> Long = System::currentTimeMillis) {
         expireIfDue()
         val run = _runs.value.firstOrNull { it.id == submission.examId }
             ?: return SubmitResult.Refused("Nenhuma prova em andamento.")
-        val owner = assigned[computer] ?: run.id.takeIf { matches(run.target, computer, semesterId = null) }
-        if (owner != run.id) return SubmitResult.Refused("Entrega de outra prova.")
+        val isIn = assigned[computer]?.contains(run.id) == true || matches(run.target, computer, semesterId = null)
+        if (!isIn) return SubmitResult.Refused("Entrega de outra prova.")
 
         val kept = AssignmentRules.sanitize(Assignment(run.title, submission.files)).files
         val dropped = submission.files.size - kept.size

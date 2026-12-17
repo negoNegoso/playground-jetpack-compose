@@ -20,15 +20,22 @@ import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import dev.playground.app.classroom.ClassroomUiState
 import dev.playground.app.exam.PasteGuard
 import dev.playground.app.examples.Example
 import dev.playground.app.export.ExportTarget
 import dev.playground.app.presentation.DiagnosticItem
 import dev.playground.app.presentation.PlaygroundUiState
+import dev.playground.app.ui.components.classroom.ClassroomActions
+import dev.playground.app.ui.components.classroom.ClassroomStatus
+import dev.playground.classroom.discovery.TeacherEndpoint
 import dev.playground.designsystem.AcademicTheme
+import dev.playground.designsystem.components.ExamBand
+import dev.playground.designsystem.components.ExamBandUiState
 import dev.playground.designsystem.components.ExamQuestionTabs
 import dev.playground.designsystem.components.QuestionTabUiState
 import kotlin.test.Test
+import kotlin.test.assertTrue
 
 /** Onde fica o painel "Prova" em cada largura de janela. */
 @OptIn(ExperimentalTestApi::class)
@@ -117,6 +124,51 @@ class ExamLayoutTest {
         onNodeWithText("Prova").performClick()
         onNodeWithText("Abrir Login.kt").performClick()
         onNodeWithText(editorEmpty).assertIsDisplayed()
+    }
+
+    @Test
+    fun `em 360 a faixa da prova no rodape nao engole os paineis`() = footerFits(360)
+
+    @Test
+    fun `em 720 a faixa da prova no rodape nao fica espremida`() = footerFits(720)
+
+    /** Rodapé com aula e faixa da prova em [width] dp: nada quebra uma letra por linha e os painéis seguem visíveis. */
+    private fun footerFits(width: Int) = runDesktopComposeUiTest(width = width, height = 760) {
+        // Bug visto no app real: no rodapé estreito a faixa ficava com largura quase zero, crescia uma letra por
+        // linha e empurrava os painéis para fora da tela.
+        setContent {
+            AcademicTheme {
+                PlaygroundScreen(
+                    state = PlaygroundUiState(),
+                    examples = emptyList(),
+                    pasteGuard = PasteGuard(),
+                    actions = actions,
+                    statusBarTrailing = {
+                        ClassroomStatus(
+                            ClassroomUiState(showMonitoringNotice = true, isConnected = true),
+                            object : ClassroomActions {
+                                override fun connectTo(address: String): String? = null
+                                override fun connectTo(teacher: TeacherEndpoint) {}
+                                override fun toggleHand() {}
+                            },
+                        )
+                        ExamBand(
+                            ExamBandUiState("PDMII 2026-2", "Faltam 73:28", receiptText = null, refusal = null, canSubmitNow = true),
+                            onSubmitNow = {},
+                        )
+                    },
+                    examPanel = { Text(examContent) },
+                )
+            }
+        }
+        onNodeWithText(examContent).assertIsDisplayed()
+        onNodeWithText("PDMII 2026-2").assertIsDisplayed()
+        onNodeWithText("Entregar agora").assertIsDisplayed()
+        val connect = onNodeWithText("Conectar à aula…").fetchSemanticsNode().boundsInRoot
+        assertTrue(connect.height < 30f, "o botão de conectar quebrou de linha (altura ${connect.height})")
+        // Uma linha só: espremido, "Faltam 73:28" quebrava em duas ou mais.
+        val time = onNodeWithText("Faltam 73:28").fetchSemanticsNode().boundsInRoot
+        assertTrue(time.height < 30f, "o tempo quebrou de linha (altura ${time.height})")
     }
 
     @Test

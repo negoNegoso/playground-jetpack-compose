@@ -53,25 +53,32 @@ data class ExamView(
     val disconnected: Boolean = false,
     /** Questões (começam em 1) que não couberam inteiras na última entrega medida ([ExamDeliveryRules]); vazio se tudo coube. */
     val oversized: List<Int> = emptyList(),
+    /** Relógio local no último `ExamStarted` desta prova: o prazo das imagens conta daqui. */
+    val imagesRequestedAtMillis: Long = receivedAtMillis,
 )
 
-/** Estado da prova no aluno. Mensagens de outra prova são ignoradas. */
+/**
+ * Estado das provas no aluno (v3.0.0: várias ao mesmo tempo, cada uma independente). Toda mensagem leva o id
+ * da prova e só mexe nela; mensagem de prova desconhecida é ignorada.
+ */
 class ExamTracker(private val clock: () -> Long) {
-    private val _view = MutableStateFlow<ExamView?>(null)
+    private val _views = MutableStateFlow<List<ExamView>>(emptyList())
 
-    /** A prova em andamento, ou nulo sem prova. */
-    val view: StateFlow<ExamView?> = _view.asStateFlow()
+    /** As provas que o aluno tem, em ordem de chegada (abertas e encerradas ainda à espera da troca). Vazia sem prova. */
+    val views: StateFlow<List<ExamView>> = _views.asStateFlow()
 
-    /** Relógio local no último [started]: o prazo das imagens conta daqui. */
-    @Volatile
-    private var imagesRequestedAtMillis = 0L
+    /** A prova [examId], ou nula se o aluno não a tem. */
+    fun view(examId: String): ExamView? = _views.value.firstOrNull { it.examId == examId }
 
     /**
      * A prova [info] começou (ou chegou de novo, ao reconectar). As imagens citadas começam em
-     * [QuestionImage.Loading]; numa reconexão da mesma prova, as que já estão prontas continuam prontas.
+     * [QuestionImage.Loading]; numa reconexão da mesma prova, as que já estão prontas continuam prontas e ela
+     * fica no mesmo lugar da lista. Uma prova nova entra no fim e tira da lista as encerradas que já têm
+     * comprovante (como a prova nova substituía a velha quando havia uma só).
      */
+    @Synchronized
     fun started(info: ExamInfo) {
-        val previous = _view.value?.takeIf { it.examId == info.id }
+        val previous = view(info.id)
         // Reconectar no meio da prova: o professor manda a prova de novo, mas o comprovante já recebido continua valendo.
         val keptReceipt = previous?.receipt
         val questions = limited(info.questions)
@@ -79,18 +86,24 @@ class ExamTracker(private val clock: () -> Long) {
             val kept = previous?.images?.get(ref.id) as? QuestionImage.Ready
             ref.id to (kept?.takeIf { matches(it.bytes, ref) } ?: QuestionImage.Loading)
         }
-        imagesRequestedAtMillis = clock()
-        _view.value = ExamView(
+        val now = clock()
+        val view = ExamView(
             examId = info.id,
             title = info.title,
             questions = questions,
             images = images,
             endsAtMillis = info.endsAtMillis,
             serverNowMillis = info.serverNowMillis,
-            startedAtMillis = info.serverNowMillis,
-            receivedAtMillis = clock(),
+            // Reconexão: o tempo de prova continua contando do início de verdade.
+            startedAtMillis = previous?.startedAtMillis ?: info.serverNowMillis,
+            receivedAtMillis = now,
             receipt = keptReceipt,
+            imagesRequestedAtMillis = now,
         )
+        _views.update { list ->
+            if (previous != null) list.map { if (it.examId == info.id) view else it }
+            else list.filterNot { it.ended && (it.receipt != null || it.refusal != null) } + view
+        }
     }
 
     /**
@@ -108,14 +121,12 @@ class ExamTracker(private val clock: () -> Long) {
 
     /**
      * Prazo das imagens da prova [examId]: as que estão em [QuestionImage.Loading] há [IMAGE_TIMEOUT_MILLIS]
-     * ou mais (desde o último [started]) viram [QuestionImage.Failed]. Antes disso, não muda nada.
+     * ou mais (desde o último [started] dela) viram [QuestionImage.Failed]. Antes disso, não muda nada.
      */
-    fun imageTimedOut(examId: String) {
-        if (clock() - imagesRequestedAtMillis < IMAGE_TIMEOUT_MILLIS) return
-        update(examId) { view ->
-            if (view.images.values.none { it == QuestionImage.Loading }) return@update view
-            view.copy(images = view.images.mapValues { (_, state) -> if (state == QuestionImage.Loading) QuestionImage.Failed else state })
-        }
+    fun imageTimedOut(examId: String) = update(examId) { view ->
+        val waiting = clock() - view.imagesRequestedAtMillis < IMAGE_TIMEOUT_MILLIS
+        if (waiting || view.images.values.none { it == QuestionImage.Loading }) return@update view
+        view.copy(images = view.images.mapValues { (_, state) -> if (state == QuestionImage.Loading) QuestionImage.Failed else state })
     }
 
     /** Altera o fim da prova [examId] (prorrogação), no relógio do professor. */
@@ -135,20 +146,21 @@ class ExamTracker(private val clock: () -> Long) {
 
     fun refused(examId: String, reason: String) = update(examId) { it.copy(refusal = reason) }
 
-    fun markDisconnected() = _view.update { it?.copy(disconnected = true) }
+    /** A conexão caiu: vale para todas as provas que o aluno tem. */
+    fun markDisconnected() = _views.update { list -> list.map { it.copy(disconnected = true) } }
 
-    /** Segundos que faltam, ou null se a prova não tem horário. */
-    fun remainingMillis(): Long? = _view.value?.let {
+    /** Quanto falta da prova [examId], ou nulo se ela não tem horário (ou o aluno não a tem). */
+    fun remainingMillis(examId: String): Long? = view(examId)?.let {
         ExamClock.remainingMillis(it.endsAtMillis, it.serverNowMillis, clock() - it.receivedAtMillis)
     }
 
-    /** Tempo de prova que já passou, no relógio do professor (vale para prova sem horário também). */
-    fun elapsedMillis(): Long? = _view.value?.let {
+    /** Tempo da prova [examId] que já passou, no relógio do professor (vale para prova sem horário também). Nulo sem a prova. */
+    fun elapsedMillis(examId: String): Long? = view(examId)?.let {
         it.serverNowMillis + (clock() - it.receivedAtMillis) - it.startedAtMillis
     }
 
-    /** A entrega do fim deve ir marcada como atrasada por rede: o aluno ficou sem conexão durante a prova. */
-    fun lateForEnd(): Boolean = _view.value?.disconnected == true
+    /** A entrega do fim da prova [examId] deve ir marcada como atrasada por rede: o aluno ficou sem conexão durante ela. */
+    fun lateForEnd(examId: String): Boolean = view(examId)?.disconnected == true
 
     /**
      * Qualquer máquina da rede pode se passar por professor: fica só o que uma prova permite. Tipos desconhecidos
@@ -187,7 +199,7 @@ class ExamTracker(private val clock: () -> Long) {
         bytes.size == ref.bytes && ExamImageRules.sha256(bytes) == ref.sha256 && ExamImageRules.check(bytes) is ImageCheck.Ok
 
     private fun update(examId: String, change: (ExamView) -> ExamView) {
-        _view.update { v -> if (v != null && v.examId == examId) change(v) else v }
+        _views.update { list -> list.map { if (it.examId == examId) change(it) else it } }
     }
 
     companion object {

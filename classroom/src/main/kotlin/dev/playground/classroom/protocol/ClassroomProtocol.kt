@@ -9,8 +9,9 @@ object ClassroomProtocol {
     /**
      * Sobe quando uma mudança quebra a compatibilidade entre versões dos apps. O professor recusa o aluno
      * com versão diferente e pede para atualizar. 6: a prova leva questões e as imagens vão em mensagens próprias.
+     * 7: o mesmo aluno pode estar em várias provas abertas ao mesmo tempo (vários `ExamStarted` convivem).
      */
-    const val VERSION = 6
+    const val VERSION = 7
 
     /** Maior foto (PNG) aceita: em base64 cabe na linha de [MAX_MESSAGE_CHARS] com folga. */
     const val MAX_FRAME_BYTES = 512 * 1024
