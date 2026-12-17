@@ -40,6 +40,16 @@ class FileSystemWorkspaceRepositoryTest {
     }
 
     @Test
+    fun `arquivo com nome no limite do sistema continua sendo gravado`() {
+        val name = "a".repeat(250) + ".kt"
+        repository.createFile("aula/$name", "")
+
+        repository.writeFile("aula/$name", "fun App() {}")
+
+        assertEquals("fun App() {}", root.resolve("aula/$name").readText())
+    }
+
+    @Test
     fun `impede escrita fora da pasta do workspace`() {
         assertFailsWith<IllegalArgumentException> { repository.writeFile("../fora.kt", "x") }
     }

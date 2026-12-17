@@ -63,7 +63,8 @@ class FileSystemWorkspaceRepository(private val root: Path) : WorkspaceRepositor
      */
     override fun writeFile(path: String, content: String) {
         val target = resolve(path).also { it.parent.createDirectories() }
-        val temp = target.resolveSibling(".${target.fileName}.salvando")
+        // Nome curto e oculto, qualquer que seja o tamanho do nome do arquivo do aluno.
+        val temp = Files.createTempFile(target.parent, ".salvando-", ".tmp")
         try {
             // Se nem o temporário pôde ser gravado (disco cheio), o erro sobe e o arquivo do aluno fica intacto.
             temp.writeText(content)
