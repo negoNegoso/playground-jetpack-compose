@@ -167,10 +167,13 @@ class ExamPanelViewModel(
         lateinit var entry: PendingSave
         val job = saveScope.launch(start = CoroutineStart.LAZY) {
             delay(saveDelayMillis)
-            // Só a própria entrada: uma mais nova da mesma questão continua para o flush.
+            // Prova encerrada: a entrada fica para o flush do fim da prova, que grava antes de travar as pastas.
+            if (!isOpen(view.examId)) return@launch
+            save(folders, number, answer)
+            // Só depois de gravar sai da fila (e só a própria entrada: uma mais nova continua para o flush). Assim
+            // a gravação de emergência, que roda em outra thread, nunca encontra a fila vazia com o texto no ar.
             pendingSaves.remove(key, entry)
             deadlines.remove(key)?.cancel()
-            if (isOpen(view.examId)) save(folders, number, answer)
         }
         entry = PendingSave(folders, number, job)
         pendingSaves[key] = entry

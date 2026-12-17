@@ -65,13 +65,16 @@ class FileSystemWorkspaceRepository(private val root: Path) : WorkspaceRepositor
         val target = resolve(path).also { it.parent.createDirectories() }
         val temp = target.resolveSibling(".${target.fileName}.salvando")
         try {
+            // Se nem o temporário pôde ser gravado (disco cheio), o erro sobe e o arquivo do aluno fica intacto.
             temp.writeText(content)
-            Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-        } catch (_: IOException) {
-            // Troca recusada (sistema sem troca atômica, antivírus segurando o arquivo no Windows): grava direto.
-            target.writeText(content)
+            try {
+                Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+            } catch (_: IOException) {
+                // Troca recusada (sistema sem troca atômica, antivírus segurando o arquivo no Windows): grava direto.
+                target.writeText(content)
+            }
         } finally {
-            temp.deleteIfExists()
+            runCatching { temp.deleteIfExists() }
         }
     }
 
