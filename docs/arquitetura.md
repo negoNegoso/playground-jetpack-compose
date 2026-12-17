@@ -180,6 +180,21 @@ sequenceDiagram
 | `~/.playground-professor/entregas-provas/` | Entregas recebidas, uma pasta por prova e uma por computador. |
 | `~/.compose-playground/pastas-das-provas.json` | Pastas de cada prova no aluno, por `examId` (as últimas 20), para o app reabrir as mesmas pastas. |
 | `~/ComposePlayground/<prova>/` e `<prova>-questao-N/` | Respostas e projetos da prova (aluno). |
+| `~/.compose-playground/erros/erro-<data>.txt` | Registro de cada erro inesperado do app do aluno (pilha e versão). |
+
+### Gravação do trabalho do aluno
+
+- Tudo que o aluno digita fica na memória na hora e vai para o disco depois de
+  uma pausa (300 ms no editor, 500 ms na caixa da dissertativa) ou, digitando
+  sem pausa, no máximo a cada 2 s.
+- As gravações rodam no `saveScope` (pacote `crash`), que vive o app inteiro e
+  não depende da janela: um erro não tratado na tela cancela o escopo dela, mas
+  não as gravações.
+- `CrashRecovery` grava tudo que estava pendente quando a janela cai (antes do
+  aviso de erro padrão do Compose), quando o app é encerrado pelo sistema
+  (gancho de saída da JVM) e quando outra thread lança um erro sem dono, e
+  escreve o registro em `~/.compose-playground/erros/`. Só um encerramento
+  brusco (falta de energia, `kill -9`) perde algo: no máximo os últimos 2 s.
 
 ## Fluxo: atualização automática
 

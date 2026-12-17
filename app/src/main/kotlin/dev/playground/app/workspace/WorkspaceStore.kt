@@ -14,10 +14,14 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Fonte da verdade dos arquivos. Mantém tudo em memória (resposta imediata ao
  * digitar) e grava no [repository] em segundo plano.
+ *
+ * No app, [scope] precisa viver mais que a tela ([dev.playground.app.crash.saveScope]): um erro não tratado
+ * na janela cancela o escopo dela, e as gravações pendentes iam junto.
  */
 class WorkspaceStore(
     private val repository: WorkspaceRepository,
@@ -25,6 +29,11 @@ class WorkspaceStore(
     /** Uma thread só: operações no disco acontecem na mesma ordem em que foram pedidas. */
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(1),
     private val saveDelayMillis: Long = 300,
+    /**
+     * Prazo máximo de um arquivo só na memória. Quem digita sem pausa adiaria a gravação para sempre, e um
+     * app encerrado à força (sem tempo de gravar nada) perderia tudo o que foi digitado desde a última pausa.
+     */
+    private val maxSaveDelayMillis: Long = 2_000,
 ) {
     /** Se nem listar a pasta der certo, o playground abre vazio (regra: sempre abre). */
     private val _snapshot = MutableStateFlow(runCatching { repository.load() }.getOrElse { WorkspaceSnapshot() })
@@ -32,7 +41,11 @@ class WorkspaceStore(
     /** Estado atual do workspace, já com o que ainda não foi gravado em disco. */
     val snapshot: StateFlow<WorkspaceSnapshot> = _snapshot.asStateFlow()
 
-    private val pendingSaves = mutableMapOf<String, Job>()
+    /** Gravações esperando a pausa. Mapa concorrente: [flushAll] também roda ao encerrar o app, em outra thread. */
+    private val pendingSaves = ConcurrentHashMap<String, Job>()
+
+    /** Gravação pelo prazo máximo de cada arquivo com mudança ainda só na memória (não é adiada a cada tecla). */
+    private val deadlines = ConcurrentHashMap<String, Job>()
 
     /** Pastas só para leitura (prova que terminou): nada dentro delas muda. */
     private val lockedFolders = MutableStateFlow<Set<String>>(emptySet())
@@ -93,7 +106,16 @@ class WorkspaceStore(
         pendingSaves.remove(path)?.cancel()
         pendingSaves[path] = scope.launch(ioDispatcher) {
             delay(saveDelayMillis)
+            deadlines.remove(path)?.cancel()
             if (path in _snapshot.value.files) safely { writeFile(path, content) }
+        }
+        deadlines.computeIfAbsent(path) {
+            scope.launch(ioDispatcher) {
+                delay(maxSaveDelayMillis)
+                deadlines.remove(path)
+                // O texto mais novo, não o desta tecla: a pausa ainda grava o que vier depois.
+                _snapshot.value.files[path]?.let { latest -> safely { writeFile(path, latest) } }
+            }
         }
     }
 
@@ -180,12 +202,14 @@ class WorkspaceStore(
         val snapshot = _snapshot.value
         pendingSaves.keys.filter { folder.isEmpty() || WorkspacePaths.isSameOrInside(it, folder) }.toList().forEach { path ->
             pendingSaves.remove(path)?.cancel()
+            deadlines.remove(path)?.cancel()
             snapshot.files[path]?.let { content -> safely { writeFile(path, content) } }
         }
     }
 
     private fun cancelPendingUnder(folder: String) {
         pendingSaves.keys.filter { WorkspacePaths.isSameOrInside(it, folder) }.forEach { pendingSaves.remove(it)?.cancel() }
+        deadlines.keys.filter { WorkspacePaths.isSameOrInside(it, folder) }.forEach { deadlines.remove(it)?.cancel() }
     }
 }
 
