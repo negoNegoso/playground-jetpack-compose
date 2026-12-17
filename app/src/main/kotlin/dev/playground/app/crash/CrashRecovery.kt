@@ -30,8 +30,11 @@ class CrashRecovery(
 ) {
     private val saveNow = AtomicReference<() -> Unit> { }
 
-    /** Último erro registrado: o Compose pode avisar o mesmo erro mais de uma vez. */
-    private val lastError = AtomicReference<Throwable?>(null)
+    /**
+     * Último erro registrado (assinatura e hora): o Compose pode avisar o mesmo erro mais de uma vez, até com
+     * objetos diferentes.
+     */
+    private val lastError = AtomicReference<Pair<String, Long>?>(null)
 
     /** Erros de outras threads já registrados (tipo e mensagem): um erro que se repete não enche a pasta. */
     private val backgroundSeen = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
@@ -41,14 +44,17 @@ class CrashRecovery(
 
     /** Erro que ninguém tratou: grava o trabalho primeiro e depois registra o erro. */
     fun onUncaughtError(error: Throwable) {
-        if (lastError.getAndSet(error) === error) return
+        val now = clock()
+        val signature = signatureOf(error)
+        val previous = lastError.getAndSet(signature to now)
+        if (previous != null && previous.first == signature && now - previous.second < REPEAT_WINDOW_MILLIS) return
         val saveFailure = save()
         runCatching { writeLog(error, saveFailure) }
     }
 
     /** Erro sem dono fora da janela (rede, timers): o app segue aberto, então só registra (uma vez por erro). */
     fun onBackgroundError(error: Throwable) {
-        if (backgroundSeen.add("${error.javaClass.name}: ${error.message}")) runCatching { writeLog(error, saveFailure = null) }
+        if (backgroundSeen.add(signatureOf(error))) runCatching { writeLog(error, saveFailure = null) }
     }
 
     /** Thread para [Runtime.addShutdownHook]: grava o trabalho quando a JVM está terminando. */
@@ -86,11 +92,17 @@ class CrashRecovery(
         logDir.listDirectoryEntries("erro-*.txt").sorted().dropLast(MAX_LOGS).forEach { it.deleteIfExists() }
     }
 
+    /** Tipo, mensagem e onde aconteceu: o mesmo erro, mesmo em outro objeto. */
+    private fun signatureOf(error: Throwable): String = "${error.javaClass.name}: ${error.message} @ ${error.stackTrace.firstOrNull()}"
+
     private fun stackTraceOf(error: Throwable): String = StringWriter().also { error.printStackTrace(PrintWriter(it)) }.toString()
 
     private companion object {
         /** Registros guardados; os mais antigos saem. */
         const val MAX_LOGS = 20
+
+        /** O mesmo erro de novo dentro deste intervalo é o mesmo aviso repetido. */
+        const val REPEAT_WINDOW_MILLIS = 10_000L
 
         val FILE_TIME: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd-HHmmss-SSS").withZone(ZoneId.systemDefault())
     }

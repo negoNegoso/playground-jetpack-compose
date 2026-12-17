@@ -93,4 +93,18 @@ class CrashRecoveryTest {
         val kept = logs.listDirectoryEntries().map { log -> Regex("erro (\\d+)").find(log.readText())!!.groupValues[1].toInt() }
         assertEquals((5..24).toSet(), kept.toSet(), "os 5 mais antigos saem")
     }
+
+    @Test
+    fun `o mesmo erro repetido logo em seguida vira um registro so`() {
+        // O Compose avisa o erro do menu de contexto duas vezes, com objetos diferentes.
+        val error = { IllegalStateException("ação não mapeada") }
+        var now = 1_700_000_000_000L
+        val twice = CrashRecovery(logs, clock = { now })
+
+        twice.onUncaughtError(error())
+        now += 5
+        twice.onUncaughtError(error())
+
+        assertEquals(1, logs.listDirectoryEntries().size)
+    }
 }
