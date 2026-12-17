@@ -221,9 +221,10 @@ private fun ClassroomSection(controller: ClassroomController, examPanel: ExamPan
             }
         })
     }
-    // A prova acabou (ou foi entregue) com a janela aberta: não há mais o que confirmar.
-    if (exam?.canSubmitNow != true) confirm = null
-    confirm?.let { state ->
+    // A prova da janela acabou (ou foi entregue) com ela aberta: não há mais o que confirmar.
+    val exams by controller.exams.collectAsState()
+    val shown = confirm?.takeIf { state -> exams.any { it.examId == state.examId && !it.ended && it.receipt == null } }
+    shown?.let { state ->
         SubmitExamDialog(
             state,
             onConfirm = {
