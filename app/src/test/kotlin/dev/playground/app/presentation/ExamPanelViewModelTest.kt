@@ -351,6 +351,69 @@ class ExamPanelViewModelTest {
         assertEquals("", f.viewModel.delivery(other)["questao-1.md"])
     }
 
+    /** Segunda prova aberta ao mesmo tempo (v3.0.0). */
+    private val view2 = view.copy(examId = "p2", title = "Prova 2")
+
+    @Test
+    fun `trocar de prova antes da pausa grava o texto na prova em que foi digitado`() = runTest {
+        val f = fixture()
+        f.start()
+        runCurrent()
+        f.viewModel.typeAnswer("resposta da p1")
+        f.start(view2)
+        runCurrent()
+        advanceTimeBy(501)
+        runCurrent()
+
+        assertEquals("resposta da p1", f.workspace.snapshot.value.files["prova-1/questao-1.md"])
+        assertEquals("", f.workspace.snapshot.value.files["prova-2/questao-1.md"])
+        assertEquals("", f.viewModel.state.value?.essay?.text, "o painel da p2 começa vazio")
+    }
+
+    @Test
+    fun `voltar para a prova mantem a questao aberta`() = runTest {
+        val f = fixture()
+        f.start()
+        runCurrent()
+        f.viewModel.select(2)
+        f.start(view2)
+        runCurrent()
+        assertEquals(0, f.viewModel.state.value?.selected)
+        f.start()
+        runCurrent()
+        assertEquals(2, f.viewModel.state.value?.selected)
+    }
+
+    @Test
+    fun `entrega de uma prova leva o rascunho dela mesmo com outra escolhida`() = runTest {
+        val f = fixture()
+        f.start()
+        runCurrent()
+        val p1 = f.folders.value!!
+        f.viewModel.typeAnswer("rascunho da p1")
+        f.start(view2)
+        runCurrent()
+
+        assertEquals("rascunho da p1", f.viewModel.delivery(p1)["questao-1.md"])
+        assertEquals("", f.viewModel.delivery(f.folders.value!!)["questao-1.md"])
+    }
+
+    @Test
+    fun `flush grava o rascunho de cada prova na sua pasta`() = runTest {
+        val f = fixture()
+        f.start()
+        runCurrent()
+        f.viewModel.typeAnswer("da p1")
+        f.start(view2)
+        runCurrent()
+        f.viewModel.typeAnswer("da p2")
+        f.viewModel.flushPendingAnswers()
+        runCurrent()
+
+        assertEquals("da p1", f.workspace.snapshot.value.files["prova-1/questao-1.md"])
+        assertEquals("da p2", f.workspace.snapshot.value.files["prova-2/questao-1.md"])
+    }
+
     @Test
     fun `relogio so anda com prova em andamento`() = runTest {
         val f = fixture()

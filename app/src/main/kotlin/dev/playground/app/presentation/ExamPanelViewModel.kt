@@ -11,6 +11,7 @@ import dev.playground.classroom.student.QuestionImage
 import dev.playground.designsystem.components.QuestionTabUiState
 import dev.playground.designsystem.components.StatementImageUiState
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -37,8 +38,9 @@ import java.util.concurrent.ConcurrentHashMap
  * um aviso na caixa.
  */
 class ExamPanelViewModel(
+    /** A prova mostrada no painel (com várias provas ao mesmo tempo, a escolhida pelo aluno). */
     private val exam: StateFlow<ExamView?>,
-    /** Pastas da prova em andamento no workspace; nulas até a prova abrir (ou se não abriu). */
+    /** Pastas da prova mostrada no workspace; nulas até a prova abrir (ou se não abriu). */
     private val folders: StateFlow<ExamFolders?>,
     private val examWorkspace: ExamWorkspace,
     /** Arquivos do workspace: a aba da prática vira "respondida" quando o código muda. */
@@ -51,9 +53,11 @@ class ExamPanelViewModel(
     /** Recebe o erro quando o painel não consegue ser montado (padrão: registra no log do app). */
     private val onError: (Throwable) -> Unit = ::logPanelError,
 ) {
-    /** O que é só do painel: questão aberta, texto digitado e resultado das gravações. Zera a cada prova. */
+    /**
+     * O que é só do painel numa prova: questão aberta, texto digitado e resultado das gravações. Cada prova
+     * tem a sua; trocar de prova e voltar mantém tudo (v3.0.0: várias provas ao mesmo tempo).
+     */
     private data class Session(
-        val examId: String? = null,
         val selected: Int = 0,
         /** Texto da caixa por número da questão (começa em 1); sem entrada, vale o que está no disco. */
         val drafts: Map<Int, String> = emptyMap(),
@@ -64,10 +68,17 @@ class ExamPanelViewModel(
         val viewer: Int? = null,
     )
 
-    private val session = MutableStateFlow(Session())
+    /** Sessão de cada prova, pelo id. */
+    private val sessions = MutableStateFlow<Map<String, Session>>(emptyMap())
 
-    /** Gravações esperando a pausa, por número da questão. Mapa concorrente: o fim da prova pode chegar de outra thread. */
-    private val pendingSaves = ConcurrentHashMap<Int, Job>()
+    /** Uma gravação esperando a pausa: as pastas são as da prova em que o aluno digitou, mesmo se ele trocar de prova. */
+    private data class PendingSave(val folders: ExamFolders, val number: Int, val job: Job)
+
+    /**
+     * Gravações esperando a pausa, por prova e número da questão. Mapa concorrente: o fim da prova pode chegar
+     * de outra thread.
+     */
+    private val pendingSaves = ConcurrentHashMap<Pair<String, Int>, PendingSave>()
 
     /** Último erro registrado ao montar o painel, para não repetir o mesmo no log a cada tique. */
     @Volatile private var lastError: String? = null
@@ -78,9 +89,8 @@ class ExamPanelViewModel(
 
     /** Estado do painel; nulo sem prova ou depois que a entrega chegou ao professor. */
     val state: StateFlow<ExamPanelUiState?> =
-        combine(exam, folders, workspace, session, ticks) { view, examFolders, _, session, now ->
-            // Sessão de outra prova (a nova acabou de começar) não vale: o painel começa do zero.
-            val own = session.takeIf { view != null && it.examId == view.examId } ?: Session(examId = view?.examId)
+        combine(exam, folders, workspace, sessions, ticks) { view, examFolders, _, all, now ->
+            val own = view?.let { all[it.examId] } ?: Session()
             runCatching { toUiState(view, examFolders?.takeIf { it.examId == view?.examId }, own, now) }
                 .onSuccess { lastError = null }
                 .getOrElse { error ->
@@ -91,40 +101,43 @@ class ExamPanelViewModel(
                 }
         }.stateIn(scope, SharingStarted.Eagerly, null)
 
-    init {
-        scope.launch {
-            exam.map { it?.examId }.distinctUntilChanged().collect { examId ->
-                pendingSaves.values.forEach(Job::cancel)
-                pendingSaves.clear()
-                session.value = Session(examId = examId)
-            }
-        }
-    }
-
     /** Prova e pastas atuais, só se as pastas são desta prova. */
     private fun current(): Pair<ExamView, ExamFolders?>? {
         val view = exam.value ?: return null
         return view to folders.value?.takeIf { it.examId == view.examId }
     }
 
-    /** Abre a aba da questão [index]. */
-    fun select(index: Int) = session.update { it.copy(selected = index) }
+    /** Sessão da prova [examId] (vazia se ainda não há). */
+    private fun sessionOf(examId: String): Session = sessions.value[examId] ?: Session()
+
+    /** Muda a sessão da prova [examId]. */
+    private fun updateSession(examId: String, change: (Session) -> Session) =
+        sessions.update { all -> all + (examId to change(all[examId] ?: Session())) }
+
+    /** Abre a aba da questão [index] da prova mostrada. */
+    fun select(index: Int) {
+        val view = exam.value ?: return
+        updateSession(view.examId) { it.copy(selected = index) }
+    }
 
     /** O aluno digitou na caixa da dissertativa aberta: mostra já e grava depois de uma pausa. */
     fun typeAnswer(text: String) {
         val (view, folders) = current() ?: return
         folders ?: return
-        if (view.ended || session.value.examId != view.examId) return
-        val number = session.value.selected + 1
+        if (view.ended) return
+        val number = sessionOf(view.examId).selected + 1
         if (view.questions.getOrNull(number - 1)?.kind != ExamQuestionInfo.ESSAY) return
         val answer = text.take(ExamQuestionRules.MAX_ESSAY_ANSWER_CHARS)
-        session.update { it.copy(drafts = it.drafts + (number to answer)) }
-        pendingSaves.remove(number)?.cancel()
-        pendingSaves[number] = scope.launch {
+        updateSession(view.examId) { it.copy(drafts = it.drafts + (number to answer)) }
+        val key = view.examId to number
+        pendingSaves.remove(key)?.job?.cancel()
+        val job = scope.launch(start = CoroutineStart.LAZY) {
             delay(saveDelayMillis)
-            pendingSaves.remove(number)
+            pendingSaves.remove(key)
             save(folders, number, answer)
         }
+        pendingSaves[key] = PendingSave(folders, number, job)
+        job.start()
     }
 
     /**
@@ -132,11 +145,10 @@ class ExamPanelViewModel(
      * do painel (a Main), a mesma das gravações; a entrega não depende disto (veja [delivery]).
      */
     fun flushPendingAnswers() {
-        val folders = current()?.second ?: return
-        pendingSaves.keys.toList().forEach { number ->
-            val pending = pendingSaves.remove(number) ?: return@forEach // já gravou sozinha
-            pending.cancel()
-            session.value.drafts[number]?.let { save(folders, number, it) }
+        pendingSaves.keys.toList().forEach { key ->
+            val pending = pendingSaves.remove(key) ?: return@forEach // já gravou sozinha
+            pending.job.cancel()
+            sessionOf(pending.folders.examId).drafts[pending.number]?.let { save(pending.folders, pending.number, it) }
         }
     }
 
@@ -146,7 +158,7 @@ class ExamPanelViewModel(
      * thread (a entrega sai na thread de rede): só lê estados imutáveis.
      */
     fun delivery(folders: ExamFolders): Map<String, String> {
-        val drafts = session.value.takeIf { it.examId == folders.examId }?.drafts.orEmpty()
+        val drafts = sessionOf(folders.examId).drafts
         return examWorkspace.delivery(folders, drafts)
     }
 
@@ -159,15 +171,18 @@ class ExamPanelViewModel(
     /** Amplia a imagem da questão [index], se ela chegou. */
     fun openImage(index: Int) {
         val view = current()?.first ?: return
-        if (imageOf(view, index) is StatementImageUiState.Ready) session.update { it.copy(viewer = index) }
+        if (imageOf(view, index) is StatementImageUiState.Ready) updateSession(view.examId) { it.copy(viewer = index) }
     }
 
     /** Fecha a imagem ampliada. */
-    fun closeImage() = session.update { it.copy(viewer = null) }
+    fun closeImage() {
+        val view = exam.value ?: return
+        updateSession(view.examId) { it.copy(viewer = null) }
+    }
 
     private fun save(folders: ExamFolders, number: Int, answer: String) {
         val error = runCatching { examWorkspace.writeAnswer(folders, number, answer) }.getOrElse { it.message ?: "erro desconhecido" }
-        session.update {
+        updateSession(folders.examId) {
             if (error == null) it.copy(savedAt = it.savedAt + (number to clock()), errors = it.errors - number)
             else it.copy(errors = it.errors + (number to error))
         }
