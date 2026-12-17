@@ -31,8 +31,9 @@ Não é preciso instalar Java nem ter internet: tudo vai embutido.
 1. Seus arquivos ficam em `~/ComposePlayground` (pasta pessoal). Cada pasta
    de primeiro nível é um projeto.
 2. Escreva `@Composable fun App()` em qualquer arquivo `.kt` do projeto.
-3. Depois de uma pausa na digitação, o preview aparece ao lado. Clique,
-   estado e animação funcionam.
+3. Depois de uma pausa na digitação, o preview aparece ao lado, dentro de
+   uma moldura de celular (com barra de status e hora), como num emulador.
+   A tela acompanha o tamanho do painel. Clique, estado e animação funcionam.
 4. Erros de compilação aparecem no painel de problemas; clique num erro para
    ir à linha.
 5. O menu **Exemplos** traz códigos prontos para estudar.
@@ -54,7 +55,7 @@ Só funcionam as bibliotecas que vêm com o playground; nada é baixado.
   bloqueado, com aviso.
 - **Exportar** salva o arquivo aberto, o projeto atual (.zip) ou tudo (.zip).
 - **Salvar como imagem** (na barra do Preview) grava o preview atual como PNG,
-  em tamanho real. O botão só funciona depois que o código tem um preview.
+  em tamanho real, só a tela, sem a moldura. O botão só funciona depois que o código tem um preview.
 
 ## 4. Na aula
 
