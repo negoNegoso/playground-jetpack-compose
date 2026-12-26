@@ -51,6 +51,8 @@ class ClassroomServer(
     val exam: ExamRegistry = ExamRegistry(),
     /** Onde as entregas são gravadas. Sem ele, a entrega não recebe comprovante. */
     private val deliveries: ExamDeliveryStore? = null,
+    /** Teto de conexões abertas (total e por endereço): uma máquina abrindo conexões sem parar não derruba o professor. */
+    private val limiter: ConnectionLimiter = ConnectionLimiter(),
 ) {
     /**
      * Escopo próprio, com handler que engole exceções: o escopo do app vem da
@@ -332,7 +334,18 @@ class ClassroomServer(
     private fun acceptLoop(server: ServerSocket) {
         while (scope.isActive && !server.isClosed) {
             val socket = runCatching { server.accept() }.getOrNull() ?: continue
-            scope.launch { handle(socket) }
+            val address = socket.inetAddress?.hostAddress ?: "?"
+            if (!limiter.tryAcquire(address)) {
+                runCatching { socket.close() }
+                continue
+            }
+            scope.launch {
+                try {
+                    handle(socket)
+                } finally {
+                    limiter.release(address)
+                }
+            }
         }
     }
 

@@ -47,10 +47,10 @@ class UpdateSignature(publicKeyBase64: String) {
          * Chave pública oficial (par da `UPDATE_SIGNING_KEY` do GitHub). Gerada com
          * `./gradlew :updater:gerarChaveDeAssinatura`; ver docs/seguranca.md.
          */
-        const val OFFICIAL_PUBLIC_KEY = ""
+        const val OFFICIAL_PUBLIC_KEY = "9kwjJ21aBKaif7xhT5MPpJD1C9Z07ss8EU4dWiiv7eM="
 
-        /** A verificação usada pelos apps instalados. */
-        val Official = UpdateSignature(OFFICIAL_PUBLIC_KEY)
+        /** A verificação usada pelos apps instalados (lazy: depende dos prefixos DER declarados abaixo). */
+        val Official: UpdateSignature by lazy { UpdateSignature(OFFICIAL_PUBLIC_KEY) }
 
         private const val ALGORITHM = "Ed25519"
         private const val CONTEXT = "compose-playground-update/1"
