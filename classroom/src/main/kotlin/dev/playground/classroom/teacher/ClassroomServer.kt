@@ -87,6 +87,8 @@ class ClassroomServer(
         val server = ServerSocket(tcpPort).also { serverSocket = it }
         responder = DiscoveryResponder(teacherName, server.localPort, discoveryPort).also { r -> scope.launch { runCatching { r.run() } } }
         scope.launch { runCatching { acceptLoop(server) } }
+        // Provas que voltaram do disco (o app fechou no meio): o horário delas volta a ser conferido.
+        if (exam.runs.value.isNotEmpty()) watchExams()
         return server.localPort
     }
 

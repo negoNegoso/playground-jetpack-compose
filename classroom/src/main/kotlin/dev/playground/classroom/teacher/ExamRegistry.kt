@@ -11,7 +11,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.util.UUID
 
-/** Uma entrega já aceita: o que foi gravado e o que o aluno recebe de volta. */
+/**
+ * Uma entrega já aceita: o que foi gravado e o que o aluno recebe de volta.
+ *
+ * @property files arquivos recebidos; vazio numa entrega que voltou do disco ([ExamSessionStore]), cujos arquivos
+ *   já estão em [ExamDeliveryStore].
+ * @property fileCount quantos arquivos entraram (vai no comprovante).
+ */
 data class Delivery(
     val files: Map<String, String>,
     val code: String,
@@ -19,6 +25,7 @@ data class Delivery(
     val receivedAtMillis: Long,
     val lateByNetwork: Boolean,
     val droppedFiles: Int,
+    val fileCount: Int = files.size,
 )
 
 /** Quem faz a prova (regra 3 da etapa 4): todos os livres, um semestre, ou computadores escolhidos. */
@@ -67,15 +74,22 @@ sealed interface SubmitResult {
  * Provas da turma (etapas 4a e 4b). Várias provas podem rodar ao mesmo tempo, cada uma para um alvo, e o mesmo
  * computador pode estar em várias delas (v3.0.0), nunca em duas abertas com o mesmo título.
  * O relógio é o do professor: é dele que os alunos recebem o fim.
+ *
+ * Com [store], as provas sobrevivem ao app do professor fechar ou cair: começam com o que estava no disco e
+ * cada mudança é gravada.
  */
-class ExamRegistry(private val clock: () -> Long = System::currentTimeMillis) {
-    private val _runs = MutableStateFlow<List<ExamRun>>(emptyList())
+class ExamRegistry(
+    private val store: ExamSessionStore? = null,
+    private val clock: () -> Long = System::currentTimeMillis,
+) {
+    private val restored = store?.load()
+    private val _runs = MutableStateFlow(restored?.runs.orEmpty())
 
     /** Todas as provas da sessão, em ordem de início (encerradas continuam, para entregas atrasadas). */
     val runs: StateFlow<List<ExamRun>> = _runs.asStateFlow()
 
     /** A prova iniciada por último: é o que a barra do professor mostra enquanto houver uma só. */
-    private val _current = MutableStateFlow<ExamRun?>(null)
+    private val _current = MutableStateFlow(restored?.runs?.lastOrNull())
     val current: StateFlow<ExamRun?> = _current.asStateFlow()
 
     /** Todas as provas da sessão em que o computador entrou, inclusive as encerradas (para a cópia atrasada), em ordem de início. */
@@ -90,9 +104,10 @@ class ExamRegistry(private val clock: () -> Long = System::currentTimeMillis) {
     fun openRunsOf(computer: String): List<ExamRun> = runsOf(computer).filterNot { it.ended }
 
     /** Em quais provas cada computador entrou (ids). */
-    private val assigned = mutableMapOf<String, MutableSet<String>>()
+    private val assigned: MutableMap<String, MutableSet<String>> =
+        restored?.assigned?.mapValuesTo(mutableMapOf()) { it.value.toMutableSet() } ?: mutableMapOf()
 
-    private val _inExam = MutableStateFlow<Map<String, List<String>>>(emptyMap())
+    private val _inExam = MutableStateFlow(inExamOf(_runs.value))
 
     /** Computador para os títulos das provas abertas em que ele está (sem entrada: em nenhuma). Para o diálogo "Aplicar". */
     val inExam: StateFlow<Map<String, List<String>>> = _inExam.asStateFlow()
@@ -131,9 +146,11 @@ class ExamRegistry(private val clock: () -> Long = System::currentTimeMillis) {
         val repeated = _inExam.value.filterValues { cleanTitle in it }.keys
         val finalTarget = if (target is ExamTarget.Computers) ExamTarget.Computers(target.names - repeated) else target
         if (finalTarget is ExamTarget.Computers && finalTarget.names.isEmpty()) return false
+        val id = UUID.randomUUID().toString().take(8)
+        store?.saveImages(id, copiedImages)
         publish(
             _runs.value + ExamRun(
-                id = UUID.randomUUID().toString().take(8),
+                id = id,
                 title = cleanTitle,
                 questions = cleanQuestions,
                 images = copiedImages,
@@ -202,6 +219,7 @@ class ExamRegistry(private val clock: () -> Long = System::currentTimeMillis) {
         if (claimed.isEmpty()) return emptyList()
         claimed.forEach { mine += it.id }
         publishInExam()
+        persist()
         return claimed
     }
 
@@ -224,6 +242,11 @@ class ExamRegistry(private val clock: () -> Long = System::currentTimeMillis) {
         _inExam.value = inExamOf(runs)
         _runs.value = runs
         _current.value = runs.lastOrNull()
+        persist()
+    }
+
+    private fun persist() {
+        store?.save(_runs.value, assigned)
     }
 
     private fun publishInExam() {
@@ -286,7 +309,7 @@ class ExamRegistry(private val clock: () -> Long = System::currentTimeMillis) {
     private fun receiptOf(examId: String, delivery: Delivery) = TeacherMessage.ExamReceipt(
         examId = examId,
         receivedAtMillis = delivery.receivedAtMillis,
-        fileCount = delivery.files.size,
+        fileCount = delivery.fileCount,
         code = delivery.code,
         droppedFiles = delivery.droppedFiles,
         lateByNetwork = delivery.lateByNetwork,
