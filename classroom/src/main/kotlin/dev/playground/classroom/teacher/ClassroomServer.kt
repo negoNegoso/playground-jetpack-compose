@@ -51,6 +51,8 @@ class ClassroomServer(
     val exam: ExamRegistry = ExamRegistry(),
     /** Onde as entregas são gravadas. Sem ele, a entrega não recebe comprovante. */
     private val deliveries: ExamDeliveryStore? = null,
+    /** Teto de conexões abertas (total e por endereço): uma máquina abrindo conexões sem parar não derruba o professor. */
+    private val limiter: ConnectionLimiter = ConnectionLimiter(),
 ) {
     /**
      * Escopo próprio, com handler que engole exceções: o escopo do app vem da
@@ -85,6 +87,8 @@ class ClassroomServer(
         val server = ServerSocket(tcpPort).also { serverSocket = it }
         responder = DiscoveryResponder(teacherName, server.localPort, discoveryPort).also { r -> scope.launch { runCatching { r.run() } } }
         scope.launch { runCatching { acceptLoop(server) } }
+        // Provas que voltaram do disco (o app fechou no meio): o horário delas volta a ser conferido.
+        if (exam.runs.value.isNotEmpty()) watchExams()
         return server.localPort
     }
 
@@ -323,6 +327,7 @@ class ClassroomServer(
     }
 
     fun stop() {
+        exam.flush() // a última mudança das provas chega ao disco antes de o app fechar
         runCatching { serverSocket?.close() }
         runCatching { responder?.close() }
         sessions.values.forEach { it.close() }
@@ -332,7 +337,18 @@ class ClassroomServer(
     private fun acceptLoop(server: ServerSocket) {
         while (scope.isActive && !server.isClosed) {
             val socket = runCatching { server.accept() }.getOrNull() ?: continue
-            scope.launch { handle(socket) }
+            val address = socket.inetAddress?.hostAddress ?: "?"
+            if (!limiter.tryAcquire(address)) {
+                runCatching { socket.close() }
+                continue
+            }
+            scope.launch {
+                try {
+                    handle(socket)
+                } finally {
+                    limiter.release(address)
+                }
+            }
         }
     }
 

@@ -178,6 +178,7 @@ sequenceDiagram
 | `~/.playground-professor/provas-cadastradas.json` | Provas cadastradas (professor). |
 | `~/.playground-professor/imagens-das-provas/` | Imagens das questões, uma por id (`<id>.png` ou `<id>.jpg`). |
 | `~/.playground-professor/entregas-provas/` | Entregas recebidas, uma pasta por prova e uma por computador. |
+| `~/.playground-professor/provas-em-andamento/` | Provas da sessão (`ExamSessionStore`): o app do professor reabre com elas se fechar ou cair no meio (últimas 24 h). |
 | `~/.compose-playground/pastas-das-provas.json` | Pastas de cada prova no aluno, por `examId` (as últimas 20), para o app reabrir as mesmas pastas. |
 | `~/ComposePlayground/<prova>/` e `<prova>-questao-N/` | Respostas e projetos da prova (aluno). |
 | `~/.compose-playground/erros/erro-<data>.txt` | Registro de cada erro inesperado do app do aluno (pilha e versão). |

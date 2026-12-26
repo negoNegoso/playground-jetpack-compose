@@ -172,7 +172,11 @@ private fun runPlayground(recovery: CrashRecovery, saves: CoroutineScope) = appl
                 saveNow()
                 updates.install()
             }
-            onClose = { installUpdate() }
+            // Fechar no meio da prova não instala a atualização: o app voltaria mais devagar (ou com outra versão).
+            onClose = {
+                val examOpen = classroom?.exams?.value?.any { !it.ended && it.receipt == null } == true
+                if (examOpen) saveNow() else installUpdate()
+            }
             val updateNotice by remember(updates) { updates.state.map(UpdateNotice::from) }.collectAsState(null)
 
             AcademicTheme {

@@ -2,6 +2,7 @@ package dev.playground.updater
 
 import dev.playground.updater.install.InstallPlan
 import dev.playground.updater.install.Installer
+import dev.playground.updater.signing.UpdateSignature
 import dev.playground.updater.source.UpdateDownloader
 import dev.playground.updater.source.UpdateSource
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -34,8 +35,11 @@ sealed interface UpdateState {
 }
 
 /**
- * Atualização automática. Falhas (sem internet, professor caiu, hash errado)
+ * Atualização automática. Falhas (sem internet, professor caiu, hash errado, assinatura inválida)
  * só voltam ao estado anterior: nunca afetam o app nem o modo prova.
+ *
+ * Só baixa um instalador cuja entrada no manifesto foi assinada pela chave oficial ([signature]):
+ * na rede da aula qualquer máquina pode se apresentar como professor.
  */
 class UpdateManager(
     private val app: AppId,
@@ -45,6 +49,7 @@ class UpdateManager(
     private val installer: Installer,
     parentScope: CoroutineScope,
     private val downloader: UpdateDownloader = UpdateDownloader(),
+    private val signature: UpdateSignature = UpdateSignature.Official,
 ) {
     private val scope = CoroutineScope(
         parentScope.coroutineContext + SupervisorJob(parentScope.coroutineContext[Job]) + CoroutineExceptionHandler { _, _ -> },
@@ -90,6 +95,7 @@ class UpdateManager(
                 val known = (before as? UpdateState.Ready)?.version ?: (before as? UpdateState.Manual)?.version ?: current!!
                 if (version <= known) return
                 val (name, file) = manifest.fileFor(app, platform!!) ?: return
+                if (!signature.verify(manifest.version, name, file)) return
                 _state.value = UpdateState.Downloading(version, source.label, 0f)
                 val path = downloader.download(source, name, file, downloadsDir.resolve(version.toString()).resolve(name)) { progress ->
                     _state.value = UpdateState.Downloading(version, source.label, progress)
