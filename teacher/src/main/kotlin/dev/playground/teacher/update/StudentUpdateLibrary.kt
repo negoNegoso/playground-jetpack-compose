@@ -4,6 +4,7 @@ import dev.playground.updater.AppId
 import dev.playground.updater.AppVersion
 import dev.playground.updater.Sha256
 import dev.playground.updater.UpdateManifest
+import dev.playground.updater.signing.UpdateSignature
 import dev.playground.updater.source.UpdateDownloader
 import dev.playground.updater.source.UpdateSource
 import kotlinx.coroutines.Dispatchers
@@ -40,11 +41,13 @@ sealed interface LibraryState {
 /**
  * Instaladores do playground do aluno guardados na máquina do professor, para
  * distribuir na aula sem internet. Vêm da internet (em casa) ou de uma pasta
- * baixada da release (pen drive). Só entram arquivos com SHA-256 conferido.
+ * baixada da release (pen drive). Só entram arquivos com SHA-256 conferido e
+ * assinatura oficial ([signature]): o playground do aluno recusaria os outros.
  */
 class StudentUpdateLibrary(
     private val root: Path,
     private val downloader: UpdateDownloader = UpdateDownloader(),
+    private val signature: UpdateSignature = UpdateSignature.Official,
 ) {
     private val current: Path = root.resolve("atual")
     private val mutex = Mutex()
@@ -65,8 +68,8 @@ class StudentUpdateLibrary(
     /** Baixa da release os instaladores de aluno e troca a versão guardada só se todos conferirem. */
     suspend fun downloadFromInternet(source: UpdateSource = UpdateSource.internet()) = replace("Baixando da internet…") { staging ->
         val manifest = downloader.manifest(source)
-        val wanted = manifest.files.filterKeys(::isStudentInstaller)
-        if (wanted.isEmpty()) throw IOException("A release não tem instaladores do playground")
+        val wanted = manifest.files.filter { (name, file) -> isStudentInstaller(name) && signature.verify(manifest.version, name, file) }
+        if (wanted.isEmpty()) throw IOException("A release não tem instaladores do playground com assinatura oficial")
         wanted.entries.forEachIndexed { index, (name, file) ->
             downloader.download(source, name, file, staging.resolve(name)) { progress ->
                 _state.value = LibraryState.Working("Baixando $name", (index + progress) / wanted.size)
@@ -82,10 +85,10 @@ class StudentUpdateLibrary(
         val manifest = UpdateManifest.decode(manifestFile.readText())
         val found = manifest.files.filter { (name, file) ->
             val path = folder.resolve(name)
-            isStudentInstaller(name) && path.isRegularFile() && Files.size(path) == file.size &&
-                Sha256.of(path).equals(file.sha256, ignoreCase = true)
+            isStudentInstaller(name) && signature.verify(manifest.version, name, file) && path.isRegularFile() &&
+                Files.size(path) == file.size && Sha256.of(path).equals(file.sha256, ignoreCase = true)
         }
-        if (found.isEmpty()) throw IOException("Nenhum instalador do playground conferiu com o atualizacao.json")
+        if (found.isEmpty()) throw IOException("Nenhum instalador do playground conferiu com o atualizacao.json e a assinatura oficial")
         found.keys.forEach { Files.copy(folder.resolve(it), staging.resolve(it), StandardCopyOption.REPLACE_EXISTING) }
         manifest.copy(files = found)
     }

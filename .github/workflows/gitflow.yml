@@ -76,6 +76,8 @@ jobs:
     needs: preparar
     if: needs.preparar.outputs.tag != ''
     uses: ./.github/workflows/instaladores.yml
+    # O manifesto é assinado com o segredo UPDATE_SIGNING_KEY: o workflow chamado só o vê com inherit.
+    secrets: inherit
     with:
       versao: ${{ needs.preparar.outputs.versao }}
     permissions:

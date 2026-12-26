@@ -127,7 +127,11 @@ jobs:
           merge-multiple: true
 
       - name: Manifesto da atualização automática
-        run: python3 .github/scripts/manifesto.py "$VERSAO" saida
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: |
+          pip install --quiet cryptography
+          python3 .github/scripts/manifesto.py "$VERSAO" saida
 
       - name: Publicar pre-release do PR
         run: |
@@ -193,8 +197,13 @@ jobs:
           path: saida
           merge-multiple: true
       # Os apps instalados procuram releases/latest/download/atualizacao.json.
+      # Assinado com o segredo UPDATE_SIGNING_KEY: sem ele os apps recusam a release, então o job falha antes.
       - name: Manifesto da atualização automática
-        run: python3 .github/scripts/manifesto.py "${TAG#v}" saida
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: |
+          pip install --quiet cryptography
+          python3 .github/scripts/manifesto.py "${TAG#v}" saida --exigir-assinatura
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.TAG }}
