@@ -143,7 +143,7 @@ fun main() = application {
             pendingExit?.let { reason ->
                 CloseWithOpenExamDialog(
                     updating = reason == ExitReason.Update,
-                    onConfirm = { exit(reason) },
+                    onConfirm = { pendingExit = null; exit(reason) },
                     onDismiss = { pendingExit = null },
                 )
             }
