@@ -327,6 +327,7 @@ class ClassroomServer(
     }
 
     fun stop() {
+        exam.flush() // a última mudança das provas chega ao disco antes de o app fechar
         runCatching { serverSocket?.close() }
         runCatching { responder?.close() }
         sessions.values.forEach { it.close() }

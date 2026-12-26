@@ -48,7 +48,10 @@ fun main() = application {
     val exit: (ExitReason) -> Unit = { reason ->
         // Atualização baixada e pronta é instalada ao fechar.
         val installing = viewModelRef?.installSelfUpdate() == true
-        if (reason == ExitReason.Close || installing) exitApplication()
+        if (reason == ExitReason.Close || installing) {
+            viewModelRef?.stop() // grava as provas em andamento antes de a JVM encerrar
+            exitApplication()
+        }
     }
     val requestExit: (ExitReason) -> Unit = { reason ->
         if (viewModelRef?.hasOpenExams() == true) pendingExit = reason else exit(reason)

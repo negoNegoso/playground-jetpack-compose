@@ -245,6 +245,11 @@ class ExamRegistry(
         persist()
     }
 
+    /** Espera a última mudança chegar ao disco: chamar antes de o app fechar. */
+    fun flush() {
+        store?.awaitWrites()
+    }
+
     private fun persist() {
         store?.save(_runs.value, assigned)
     }

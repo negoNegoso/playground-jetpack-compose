@@ -8,6 +8,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.io.path.ExperimentalPathApi
 import kotlin.io.path.deleteRecursively
@@ -63,9 +64,9 @@ class ExamSessionStore(
         if (pending.getAndSet(session) == null) writer.execute(::flush)
     }
 
-    /** Espera a gravação pendente (usado nos testes e ao fechar). */
-    fun awaitWrites() {
-        writer.submit {}.get()
+    /** Espera a gravação pendente, no máximo [timeoutMillis] (ao fechar o app e nos testes). */
+    fun awaitWrites(timeoutMillis: Long = 5_000) {
+        runCatching { writer.submit {}.get(timeoutMillis, TimeUnit.MILLISECONDS) }
     }
 
     private fun flush() {
