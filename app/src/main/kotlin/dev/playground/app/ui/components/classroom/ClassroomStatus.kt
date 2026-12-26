@@ -40,6 +40,8 @@ fun ClassroomStatus(state: ClassroomUiState, actions: ClassroomActions, modifier
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         if (state.showMonitoringNotice) StatusPill("Professor acompanhando", PillTone.Brand)
+        // Texto fixo (não o motivo enviado pela rede): o playground só é recusado por versão diferente.
+        if (state.needsUpdate) StatusPill(NEEDS_UPDATE_TEXT, PillTone.Warning)
         if (state.isConnected) {
             if (state.isHandRaised) {
                 PrimaryButton(onClick = actions::toggleHand, size = ButtonSize.Small) {
@@ -69,3 +71,6 @@ fun ClassroomStatus(state: ClassroomUiState, actions: ClassroomActions, modifier
         )
     }
 }
+
+/** Aviso de versão recusada pelo professor; a atualização chega pelo próprio professor ou pela internet. */
+internal const val NEEDS_UPDATE_TEXT = "Versão diferente da do professor: atualize o playground"

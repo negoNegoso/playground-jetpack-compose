@@ -107,13 +107,18 @@ rede. Libere: só a máquina do professor recebe conexões (portas 47810 UDP,
   segundos. Aluno sem rede no fim entrega assim que reconectar, marcada como
   atrasada por rede (`entrega.json`); ela nunca substitui uma entrega que já
   chegou no prazo. O código do comprovante confere com o que o aluno recebeu.
+- Se o app fechar ou cair no meio da prova, abra de novo: as provas das
+  últimas 24 horas voltam com o mesmo horário, e os alunos reconectam sozinhos
+  e continuam. Fechar (ou atualizar) com prova aberta pede confirmação, porque
+  enquanto o app está fechado ninguém recebe o fim da prova nem comprovante.
 
 ## 6. Atualizar os playgrounds da sala
 
 1. Em casa, com internet: *Baixar da internet* (ou *Importar pasta…* com os
    arquivos de uma release).
 2. Na aula, cada playground com versão mais antiga que se conecta baixa a
-   versão nova da sua máquina.
+   versão nova da sua máquina. Só entram instaladores com a assinatura
+   oficial do projeto: uma pasta montada à mão ou alterada é recusada.
 3. Playgrounds com protocolo antigo são recusados com aviso para atualizar.
    A v2.0.0 mudou o protocolo (6): alunos na v1.x são recusados e se
    atualizam pela sua máquina. Carregue os instaladores da v2 no Playground

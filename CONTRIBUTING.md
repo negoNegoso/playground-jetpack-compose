@@ -26,7 +26,8 @@ o trabalho do dia a dia fica na `develop`.
 2. Fazer o teste regressivo e a aceitação nessa branch.
 3. Abrir PR `release/vX.Y.Z` -> `main` e fazer o merge.
 4. O workflow **Gitflow** cria a tag `vX.Y.Z` sozinho e o workflow **Instaladores**
-   publica a Release com os instaladores e o `atualizacao.json`.
+   publica a Release com os instaladores e o `atualizacao.json` assinado (segredo
+   `UPDATE_SIGNING_KEY`; sem ele a Release não sai, ver [segurança](docs/seguranca.md)).
 5. O merge back leva a `main` para a `develop` sozinho. Se houver conflito,
    o workflow abre um PR `main` -> `develop` para resolver.
 

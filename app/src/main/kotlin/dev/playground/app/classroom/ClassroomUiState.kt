@@ -17,4 +17,6 @@ data class ClassroomUiState(
     val announcement: String? = null,
     /** Semestres para escolher ao conectar. Vazio quando não há o que escolher ou o aluno já escolheu. */
     val semesterChoices: List<SemesterOption> = emptyList(),
+    /** O professor recusou por versão diferente: mostra o aviso para atualizar (regra de mudança de protocolo). */
+    val needsUpdate: Boolean = false,
 )
