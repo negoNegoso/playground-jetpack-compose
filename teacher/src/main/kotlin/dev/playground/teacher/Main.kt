@@ -3,8 +3,10 @@ package dev.playground.teacher
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
@@ -28,6 +30,7 @@ import dev.playground.teacher.presentation.ExamPreviewUiState
 import dev.playground.teacher.presentation.TeacherViewModel
 import dev.playground.teacher.ui.TeacherActions
 import dev.playground.teacher.ui.TeacherScreen
+import dev.playground.teacher.ui.components.CloseWithOpenExamDialog
 import dev.playground.teacher.update.StudentUpdateLibrary
 import dev.playground.teacher.update.StudentUpdatesController
 import dev.playground.teacher.update.SwingFolderPicker
@@ -40,9 +43,18 @@ private val dataDir: Path = Path.of(System.getProperty("user.home"), ".playgroun
 
 fun main() = application {
     var viewModelRef: TeacherViewModel? = null
-    Window(
+    // Fechar (ou atualizar, que fecha) com prova aberta pede confirmação: guarda a ação até o professor decidir.
+    var pendingExit by remember { mutableStateOf<ExitReason?>(null) }
+    val exit: (ExitReason) -> Unit = { reason ->
         // Atualização baixada e pronta é instalada ao fechar.
-        onCloseRequest = { viewModelRef?.installSelfUpdate(); exitApplication() },
+        val installing = viewModelRef?.installSelfUpdate() == true
+        if (reason == ExitReason.Close || installing) exitApplication()
+    }
+    val requestExit: (ExitReason) -> Unit = { reason ->
+        if (viewModelRef?.hasOpenExams() == true) pendingExit = reason else exit(reason)
+    }
+    Window(
+        onCloseRequest = { requestExit(ExitReason.Close) },
         title = "Playground Professor",
         state = rememberWindowState(size = AcademicSizes.teacherWindow),
     ) {
@@ -88,9 +100,7 @@ fun main() = application {
                 override fun onImportStudentUpdate() {
                     folderPicker.pick()?.let(viewModel::importStudentUpdate)
                 }
-                override fun onInstallSelfUpdate() {
-                    if (viewModel.installSelfUpdate()) exitApplication()
-                }
+                override fun onInstallSelfUpdate() = requestExit(ExitReason.Update)
                 override fun onSendAssignment(studentId: String?) {
                     assignmentPicker.pick()?.let { viewModel.sendAssignment(it, studentId) }
                 }
@@ -127,9 +137,19 @@ fun main() = application {
                 actions = actions,
                 examFilePicker = examFilePicker,
             )
+            pendingExit?.let { reason ->
+                CloseWithOpenExamDialog(
+                    updating = reason == ExitReason.Update,
+                    onConfirm = { exit(reason) },
+                    onDismiss = { pendingExit = null },
+                )
+            }
         }
     }
 }
+
+/** Por que o app vai fechar: o X da janela ou o botão de atualizar. */
+private enum class ExitReason { Close, Update }
 
 private const val EXAM_MINUTES = 30
 private const val EXTENSION_MINUTES = 5
