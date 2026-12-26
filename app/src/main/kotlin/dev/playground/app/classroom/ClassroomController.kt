@@ -101,10 +101,13 @@ class ClassroomController private constructor(
     private val semesterChosen = MutableStateFlow(false)
     private val assignmentLimiter = RateLimiter(MAX_ASSIGNMENTS_PER_MINUTE, windowMillis = 60_000)
 
-    val state: StateFlow<ClassroomUiState> = combine(client.state, client.handRaised, announcement, client.semesters, semesterChosen) {
-            state, handRaised, announcement, semesters, chosen,
+    private val connection = combine(client.state, client.versionRejected, ::Pair)
+
+    val state: StateFlow<ClassroomUiState> = combine(connection, client.handRaised, announcement, client.semesters, semesterChosen) {
+            (state, versionRejected), handRaised, announcement, semesters, chosen,
         ->
         toUiState(state, handRaised, announcement, semesters.takeUnless { chosen }.orEmpty())
+            .copy(needsUpdate = versionRejected && state !is ConnectionState.Connected)
     }
         .stateIn(scope, SharingStarted.Eagerly, ClassroomUiState())
 

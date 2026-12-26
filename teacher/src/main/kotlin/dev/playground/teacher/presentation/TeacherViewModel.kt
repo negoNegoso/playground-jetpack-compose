@@ -461,6 +461,9 @@ class TeacherViewModel(
     /** true: o app deve fechar para o instalador trocar os arquivos. */
     fun installSelfUpdate(): Boolean = selfUpdate.install()
 
+    /** Há prova aberta: fechar o app deixa os alunos sem professor até ele abrir de novo (as provas voltam do disco). */
+    fun hasOpenExams(): Boolean = server.exam.runs.value.any { !it.ended }
+
     fun stop() {
         studentUpdates.stop()
         server.stop()

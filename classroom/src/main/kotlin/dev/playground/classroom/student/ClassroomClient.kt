@@ -88,6 +88,14 @@ class ClassroomClient(
 
     val state: StateFlow<ConnectionState> = _state.asStateFlow()
 
+    private val _versionRejected = MutableStateFlow(false)
+
+    /**
+     * O professor recusou este playground por versão diferente (mudança de protocolo): o aluno precisa ver o aviso
+     * para atualizar. Fica ligado entre as tentativas e desliga quando um professor aceita a conexão.
+     */
+    val versionRejected: StateFlow<Boolean> = _versionRejected.asStateFlow()
+
     private val _updateOffers = MutableSharedFlow<UpdateOffer>(extraBufferCapacity = 4, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
     /** Professores avisando que têm versão nova do playground. */
@@ -280,10 +288,12 @@ class ClassroomClient(
         )
         when (val reply = channel.receive(TeacherMessage.serializer())) {
             is TeacherMessage.Welcome -> {
+                _versionRejected.value = false
                 _state.value = ConnectionState.Connected(teacher, reply.teacherName, reply.settings)
                 reply.updatePort?.let { _updateOffers.tryEmit(UpdateOffer(teacher.host, it)) }
             }
             is TeacherMessage.Rejected -> {
+                _versionRejected.value = true
                 reply.updatePort?.let { _updateOffers.tryEmit(UpdateOffer(teacher.host, it)) }
                 throw IllegalStateException(reply.reason)
             }

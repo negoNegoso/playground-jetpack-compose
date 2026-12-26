@@ -5,6 +5,7 @@ import dev.playground.updater.install.InstallPlan
 import dev.playground.updater.install.Installer
 import dev.playground.updater.install.MacDmgInstaller
 import dev.playground.updater.install.WindowsMsiInstaller
+import dev.playground.updater.signing.UpdateSignature
 import dev.playground.updater.source.UpdateSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -36,6 +37,7 @@ class UpdaterTest {
         start()
     }
     private val source = UpdateSource("teste", "http://127.0.0.1:${server.address.port}")
+    private val keys = UpdateSignature.generateKeyPair()
 
     @AfterTest
     fun tearDown() {
@@ -43,14 +45,23 @@ class UpdaterTest {
         scope.cancel()
     }
 
-    private fun publish(version: String, content: ByteArray = installerBytes, hash: String = Sha256.of(content.inputStream())) {
+    private fun publish(
+        version: String,
+        content: ByteArray = installerBytes,
+        hash: String = Sha256.of(content.inputStream()),
+        size: Long = content.size.toLong(),
+        signWith: String? = keys.privateKey,
+        signedVersion: String = version,
+    ) {
         val name = Platform.Windows.installerName(AppId.Student)
+        val unsigned = ManifestFile(hash, size)
+        val entry = unsigned.copy(signature = signWith?.let { UpdateSignature.sign(it, signedVersion, name, unsigned) })
         files[name] = content
-        files[UpdateManifest.FILE_NAME] = UpdateManifest(version, mapOf(name to ManifestFile(hash, content.size.toLong()))).encode().toByteArray()
+        files[UpdateManifest.FILE_NAME] = UpdateManifest(version, mapOf(name to entry)).encode().toByteArray()
     }
 
     private fun manager(current: String?, installer: Installer = Installer { InstallPlan.Automatic {} }) =
-        UpdateManager(AppId.Student, Platform.Windows, AppVersion.parse(current), dir, installer, scope)
+        UpdateManager(AppId.Student, Platform.Windows, AppVersion.parse(current), dir, installer, scope, signature = UpdateSignature(keys.publicKey))
 
     @Test
     fun `versoes sao comparadas numericamente`() {
@@ -93,6 +104,49 @@ class UpdaterTest {
         manager.check(source)
         assertEquals(UpdateState.Idle, manager.state.value)
         assertTrue(Files.walk(dir).noneMatch { it.fileName.toString().endsWith(".msi") })
+    }
+
+    @Test
+    fun `manifesto sem assinatura e recusado sem baixar nada`() = runBlocking {
+        publish("1.2.0", signWith = null)
+        val manager = manager("1.1.0")
+        manager.check(source)
+        assertEquals(UpdateState.Idle, manager.state.value)
+        assertTrue(Files.walk(dir).noneMatch { it.fileName.toString().endsWith(".msi") })
+    }
+
+    @Test
+    fun `assinatura de outra chave e recusada`() = runBlocking {
+        publish("1.2.0", signWith = UpdateSignature.generateKeyPair().privateKey)
+        val manager = manager("1.1.0")
+        manager.check(source)
+        assertEquals(UpdateState.Idle, manager.state.value)
+    }
+
+    @Test
+    fun `instalador antigo assinado nao vira versao nova`() = runBlocking {
+        publish("9.0.0", signedVersion = "1.0.0")
+        val manager = manager("1.1.0")
+        manager.check(source)
+        assertEquals(UpdateState.Idle, manager.state.value)
+    }
+
+    @Test
+    fun `servidor que manda mais que o tamanho do manifesto e cortado`() = runBlocking {
+        publish("1.2.0", content = ByteArray(2 * 1024 * 1024), size = installerBytes.size.toLong())
+        val manager = manager("1.1.0")
+        manager.check(source)
+        assertEquals(UpdateState.Idle, manager.state.value)
+        assertTrue(Files.walk(dir).noneMatch { Files.isRegularFile(it) })
+    }
+
+    @Test
+    fun `sem chave publica configurada nada e aceito`() {
+        val entry = ManifestFile("ab", 1)
+        val signed = entry.copy(signature = UpdateSignature.sign(keys.privateKey, "1.0.0", "a.msi", entry))
+        assertTrue(UpdateSignature(keys.publicKey).verify("1.0.0", "a.msi", signed))
+        assertTrue(!UpdateSignature("").isConfigured)
+        assertTrue(!UpdateSignature("").verify("1.0.0", "a.msi", signed))
     }
 
     @Test

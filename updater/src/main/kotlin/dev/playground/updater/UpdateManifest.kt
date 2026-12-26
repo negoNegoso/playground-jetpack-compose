@@ -28,6 +28,11 @@ data class UpdateManifest(val version: String, val files: Map<String, ManifestFi
     }
 }
 
-/** Um instalador da release: hash e tamanho em bytes, conferidos antes de instalar. */
+/**
+ * Um instalador da release: hash e tamanho em bytes, conferidos antes de instalar.
+ *
+ * @property signature assinatura Ed25519 da entrada (ver [dev.playground.updater.signing.UpdateSignature]);
+ *   sem ela, o app não instala o arquivo.
+ */
 @Serializable
-data class ManifestFile(val sha256: String, val size: Long)
+data class ManifestFile(val sha256: String, val size: Long, val signature: String? = null)
